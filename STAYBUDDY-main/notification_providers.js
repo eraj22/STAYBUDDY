@@ -10,7 +10,7 @@ async function sendExternalDelivery({ channel, recipient, subject, body }) {
     if (mode === "fake") return { delivered: true, provider: "fake", providerReference: `fake-${channel}-${Date.now()}` };
     if (channel === "email") {
       if (!recipient.email) return { delivered: false, provider: "smtp", error: "Recipient has no email address" };
-      if (!process.env.BREVO_API_KEY && (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)) return { delivered: false, provider: "smtp", error: "Email credentials are not configured" };
+      if (!process.env.GMAIL_REFRESH_TOKEN && !process.env.BREVO_API_KEY && (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)) return { delivered: false, provider: "smtp", error: "Email credentials are not configured" };
       const transport = createMailer();
       const info = await transport.sendMail({ from: process.env.EMAIL_FROM || process.env.EMAIL_USER, to: recipient.email, subject, text: body });
       return { delivered: true, provider: transport.provider, providerReference: info.messageId || null };
