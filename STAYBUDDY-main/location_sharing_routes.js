@@ -1,5 +1,5 @@
 function registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification }) {
-  const durations = new Set([60, 480, 1440]);
+  const durations = new Set([0, 60, 480, 1440]);
   const sessionResponse = (row) => ({ id: row.id, student_user_id: row.student_user_id, started_at: row.started_at, expires_at: row.expires_at, revoked_at: row.revoked_at, history_enabled: row.history_enabled, geofencing_enabled: row.geofencing_enabled });
   async function activeLink(parentId, studentId) { const r = await pool.query("SELECT 1 FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active'", [parentId, studentId]); return r.rowCount > 0; }
   function distanceMeters(latitudeOne, longitudeOne, latitudeTwo, longitudeTwo) {
@@ -45,17 +45,22 @@ function registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, is
     return transitions;
   }
   async function expireSessions(client) {
-    const expired = await client.query("UPDATE location_sharing_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL AND expires_at<=NOW() RETURNING id,student_user_id");
+    const expired = await client.query("UPDATE location_sharing_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND expires_at<=NOW() RETURNING id,student_user_id");
     for (const row of expired.rows) await client.query("INSERT INTO location_sharing_audit_events (session_id,event_type,details) VALUES ($1,'expired',$2::jsonb)", [row.id, JSON.stringify({ student_user_id: row.student_user_id })]);
   }
   app.post("/api/student/location-sharing/sessions", requireAuth, requireRole("student"), async (req, res) => {
-    const duration = Number(req.body.duration_minutes);
+    const rawDuration = req.body.duration_minutes;
+    const duration = rawDuration === 0 || rawDuration === "0"
+      ? 0
+      : rawDuration == null
+        ? Number.NaN
+        : Number(rawDuration);
     const historyEnabled = req.body.history_enabled === true;
     const geofencingEnabled = req.body.geofencing_enabled === true;
-    if (!durations.has(duration) || (req.body.history_enabled != null && typeof req.body.history_enabled !== "boolean") || (req.body.geofencing_enabled != null && typeof req.body.geofencing_enabled !== "boolean")) return res.status(400).json({ error: "duration_minutes must be 60, 480, or 1440 and consent flags must be boolean" });
+    if (!durations.has(duration) || (req.body.history_enabled != null && typeof req.body.history_enabled !== "boolean") || (req.body.geofencing_enabled != null && typeof req.body.geofencing_enabled !== "boolean")) return res.status(400).json({ error: "duration_minutes must be 0 (until stopped), 60, 480, or 1440 and consent flags must be boolean" });
     const client = await pool.connect();
     try { await client.query("BEGIN"); await expireSessions(client); const active = await client.query("SELECT id FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL FOR UPDATE", [req.user.id]); if (active.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Stop the current location-sharing session before starting another" }); }
-      const created = await client.query("INSERT INTO location_sharing_sessions (student_user_id,expires_at,history_enabled,geofencing_enabled) VALUES ($1,NOW()+($2::int * INTERVAL '1 minute'),$3,$4) RETURNING *", [req.user.id, duration, historyEnabled, geofencingEnabled]);
+      const created = await client.query("INSERT INTO location_sharing_sessions (student_user_id,expires_at,history_enabled,geofencing_enabled) VALUES ($1,CASE WHEN $2::int=0 THEN NULL ELSE NOW()+($2::int * INTERVAL '1 minute') END,$3,$4) RETURNING *", [req.user.id, duration, historyEnabled, geofencingEnabled]);
       await client.query("INSERT INTO location_sharing_audit_events (session_id,event_type,actor_user_id,details) VALUES ($1,'consent_granted',$2,$3::jsonb)", [created.rows[0].id, req.user.id, JSON.stringify({ duration_minutes: duration, history_enabled: historyEnabled, geofencing_enabled: geofencingEnabled })]); await client.query("COMMIT"); res.status(201).json({ session: sessionResponse(created.rows[0]) });
     } catch (error) { console.error("Location-sharing session start failed:", error); await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to start location sharing" }); } finally { client.release(); }
   });
@@ -63,7 +68,7 @@ function registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, is
     const id = Number(req.params.id), latitude = Number(req.body.latitude), longitude = Number(req.body.longitude), accuracy = req.body.accuracy_m == null ? null : Number(req.body.accuracy_m), key = String(req.headers["idempotency-key"] || "");
     if (!isValidInt(id) || !key || key.length > 160 || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180 || (accuracy != null && (!Number.isFinite(accuracy) || accuracy < 0))) return res.status(400).json({ error: "Valid coordinates, optional accuracy_m, and an idempotency-key are required" });
     const client = await pool.connect();
-    try { await client.query("BEGIN"); await expireSessions(client); const session = await client.query("SELECT * FROM location_sharing_sessions WHERE id=$1 AND student_user_id=$2 AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE", [id, req.user.id]); if (!session.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Active location-sharing session not found" }); }
+    try { await client.query("BEGIN"); await expireSessions(client); const session = await client.query("SELECT * FROM location_sharing_sessions WHERE id=$1 AND student_user_id=$2 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) FOR UPDATE", [id, req.user.id]); if (!session.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Active location-sharing session not found" }); }
       const update = await client.query("INSERT INTO location_sharing_updates (session_id,latitude,longitude,accuracy_m,client_event_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (session_id,client_event_id) DO NOTHING RETURNING *", [id, latitude, longitude, accuracy, key]);
       if (!update.rowCount) { const prior = await client.query("SELECT * FROM location_sharing_updates WHERE session_id=$1 AND client_event_id=$2", [id, key]); await client.query("COMMIT"); return res.json({ location: prior.rows[0], duplicate: true }); }
       await client.query("INSERT INTO location_sharing_audit_events (session_id,event_type,actor_user_id) VALUES ($1,'location_updated',$2)", [id, req.user.id]);
@@ -78,14 +83,14 @@ function registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, is
   app.get("/api/student/location-sharing/sessions", requireAuth, requireRole("student"), async (req, res) => { const r = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 ORDER BY started_at DESC", [req.user.id]); res.json({ sessions: r.rows.map(sessionResponse) }); });
   app.get("/api/parent/children/:studentId/location", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId); if (!isValidInt(studentId) || !await activeLink(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
-    const session = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND expires_at>NOW() ORDER BY started_at DESC LIMIT 1", [studentId]); if (!session.rowCount) return res.status(404).json({ error: "No active location sharing session" });
+    const session = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY started_at DESC LIMIT 1", [studentId]); if (!session.rowCount) return res.status(404).json({ error: "No active location sharing session" });
     const location = await pool.query("SELECT latitude,longitude,accuracy_m,reported_at,EXTRACT(EPOCH FROM (NOW()-reported_at))::int AS age_seconds,(reported_at<NOW()-INTERVAL '5 minutes') AS stale FROM location_sharing_updates WHERE session_id=$1 ORDER BY reported_at DESC LIMIT 1", [session.rows[0].id]); if (!location.rowCount) return res.status(404).json({ error: "No location update available" });
     await pool.query("INSERT INTO location_sharing_audit_events (session_id,event_type,actor_user_id) VALUES ($1,'viewed',$2)", [session.rows[0].id, req.user.id]); res.json({ session: sessionResponse(session.rows[0]), location: location.rows[0], live_tracking_claimed: false });
   });
   app.get("/api/parent/children/:studentId/location/history", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
     if (!isValidInt(studentId) || !await activeLink(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
-    const session = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND expires_at>NOW() AND history_enabled=true ORDER BY started_at DESC LIMIT 1", [studentId]);
+    const session = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) AND history_enabled=true ORDER BY started_at DESC LIMIT 1", [studentId]);
     if (!session.rowCount) return res.status(404).json({ error: "No active location-history consent" });
     const limit = Math.min(250, Math.max(1, Number(req.query.limit) || 100));
     const history = await pool.query("SELECT id,latitude,longitude,accuracy_m,reported_at FROM location_sharing_updates WHERE session_id=$1 ORDER BY reported_at DESC LIMIT $2", [session.rows[0].id, limit]);
@@ -102,7 +107,7 @@ function registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, is
     const studentId = Number(req.params.studentId), name = String(req.body.name || "").trim(), latitude = Number(req.body.latitude), longitude = Number(req.body.longitude), radius = Number(req.body.radius_m);
     if (!isValidInt(studentId) || !await activeLink(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
     if (!name || name.length > 120 || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180 || !Number.isInteger(radius) || radius < 50 || radius > 5000) return res.status(400).json({ error: "A name, valid coordinates, and radius_m from 50 to 5000 are required" });
-    const consent = await pool.query("SELECT id FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND expires_at>NOW() AND geofencing_enabled=true", [studentId]);
+    const consent = await pool.query("SELECT id FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) AND geofencing_enabled=true", [studentId]);
     if (!consent.rowCount) return res.status(409).json({ error: "The student has not enabled geofencing for an active sharing session" });
     const created = await pool.query("INSERT INTO location_geofences (student_user_id,parent_user_id,name,latitude,longitude,radius_m) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *", [studentId, req.user.id, name, latitude, longitude, radius]);
     res.status(201).json({ geofence: created.rows[0] });
@@ -117,7 +122,7 @@ function registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, is
   app.get("/api/parent/children/:studentId/geofence-events", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
     if (!isValidInt(studentId) || !await activeLink(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
-    const consent = await pool.query("SELECT 1 FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND expires_at>NOW() AND geofencing_enabled=true", [studentId]);
+    const consent = await pool.query("SELECT 1 FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) AND geofencing_enabled=true", [studentId]);
     if (!consent.rowCount) return res.status(404).json({ error: "No active geofencing consent" });
     const result = await pool.query(`SELECT e.*,g.name AS geofence_name FROM location_geofence_events e JOIN location_geofences g ON g.id=e.geofence_id WHERE g.parent_user_id=$1 AND g.student_user_id=$2 ORDER BY e.occurred_at DESC LIMIT 100`, [req.user.id, studentId]);
     res.json({ events: result.rows });

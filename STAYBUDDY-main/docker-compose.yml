@@ -105,25 +105,18 @@ services:
       AI_RECOMMENDER_URL: http://recommendation-chat:8000/recommend
       AI_CHAT_URL: http://recommendation-chat:8000/chat
       ATTENDANCE_QR_TTL_SECONDS: ${ATTENDANCE_QR_TTL_SECONDS:-60}
-      ATTENDANCE_GEOFENCE_RADIUS_METERS: ${ATTENDANCE_GEOFENCE_RADIUS_METERS:-5}
       ATTENDANCE_PUBLIC_BASE_URL: ${ATTENDANCE_PUBLIC_BASE_URL:-}
       AI_COMPLAINT_URL: http://complaint-classifier:8001/categorize
       AI_ROOMMATE_URL: http://roommate-matcher:8002/match
       PRIVATE_DOCUMENTS_DIR: /data/private-documents
       NOTIFICATION_DELIVERY_MODE: ${NOTIFICATION_DELIVERY_MODE:-fake}
-      NOTIFICATION_PROVIDER_TIMEOUT_MS: ${NOTIFICATION_PROVIDER_TIMEOUT_MS:-15000}
-      EMAIL_SERVICE: ${EMAIL_SERVICE:-}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_SECURE: ${SMTP_SECURE:-false}
+      # Chatbot: set AI_CHAT_MODE=direct to call Groq from Node without the Python service.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      AI_CHAT_MODE: ${AI_CHAT_MODE:-}
+      # Owner sign-up OTP emails (Gmail app password).
       EMAIL_USER: ${EMAIL_USER:-}
       EMAIL_PASS: ${EMAIL_PASS:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
-      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
-      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
-      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
-      PUSH_WEBHOOK_URL: ${PUSH_WEBHOOK_URL:-}
-      PUSH_WEBHOOK_BEARER_TOKEN: ${PUSH_WEBHOOK_BEARER_TOKEN:-}
     ports:
       - "5000:5000"
     volumes:

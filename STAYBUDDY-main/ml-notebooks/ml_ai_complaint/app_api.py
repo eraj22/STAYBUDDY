@@ -72,7 +72,7 @@ try:
     MODEL_READY = True
     print(f"✅ Complaint AI loaded")
     print(f"   Model     : {meta.get('model', 'Logistic Regression')}")
-    print(f"   Accuracy  : {meta['accuracy']*100:.1f}%")
+    print("   Validation: synthetic/demo holdout only — not a production accuracy claim")
     print(f"   Categories: {len(meta['categories'])}")
 
 except Exception as e:
@@ -102,8 +102,86 @@ def nearest_labelled_example(text: str, category: str):
     return training_examples[matching_indices[best_position]]
 
 
+def conservative_priority(text: str, category: str, confidence: float) -> tuple[str, str]:
+    """Prioritize safety over a weak learned severity model.
+
+    The current labelled priority set is too small to safely automate severity.
+    Normal issues are therefore medium by default; urgent language and security
+    issues are escalated and must still be reviewed by a person.
+    """
+    value = str(text).lower()
+    if re.search(r'\b(fire|smoke|gas leak|gas (?:is )?leaking|leaking gas|cylinder gas|electric shock|sparking|flood|assault|harass|rape|violence|threat(?:en(?:ed|ing)?)?|suicid|self.?harm|medical emergency|unconscious|weapon)\b', value):
+        return 'Urgent', 'safety_rule'
+    if category == 'Safety/Security':
+        return 'High', 'safety_rule'
+    return 'Medium', 'conservative_default'
+
+
+def guarded_subcategory(text: str, category: str, predicted: str) -> str:
+    """Use clear domain terms when nearest-example matching is misleading."""
+    value = str(text).lower()
+    if category == 'Maintenance':
+        if re.search(r'water|leak|hot water|bath|washroom|geyser', value):
+            return 'Plumbing'
+        if re.search(r'door|window', value):
+            return 'Door/Window'
+        if re.search(r'\bac\b|air conditioning', value):
+            return 'AC'
+        if re.search(r'fan|light|socket|electric', value):
+            return 'Other Maintenance'
+    if category == 'Food Quality':
+        if re.search(r'raw|uncooked|undercooked|taste|rice|chapati|bread', value):
+            return 'Taste'
+        if re.search(r'spoil|stale|rotten|poison|smell', value):
+            return 'Spoilage/Poisoning'
+        if re.search(r'hygiene|dirty|hair|clean', value):
+            return 'Hygiene'
+    return predicted
+
+
+def domain_rule(text: str):
+    """Handle clear hostel phrases before the small statistical model guesses."""
+    value = str(text).lower()
+    rules = [
+        (r'\b(gas leak|gas (?:is )?leaking|leaking gas|cylinder gas)\b',
+         'Safety/Security', 'Emergency', 'Urgent', 'Move away from the area immediately, avoid switches or flames, and contact emergency services and hostel management.'),
+        (r'\b(threatened|threatening|threat)\b',
+         'Safety/Security', 'Emergency', 'Urgent', 'Ensure the resident is safe and escalate the threat to the owner immediately for investigation.'),
+        (r'\b(smokes|smoking|smoker|cigarette|cigarettes)\b',
+         'Safety/Security', 'Safety Policy Violation', 'High', 'Verify the report, address the smoking policy violation, and check for any immediate fire-safety risk.'),
+        (r'\b(fan|ceiling fan)\b.*\b(not working|not work|broken)\b|\b(not working|broken)\b.*\bfan\b',
+         'Maintenance', 'Other Maintenance', 'Medium', 'Assign maintenance staff to inspect and repair the fan.'),
+        (r'\b(hot water|geyser)\b.*\b(no|not|unavailable|broken)\b|\bno hot water\b',
+         'Maintenance', 'Plumbing', 'Medium', 'Inspect the geyser and hot-water supply; arrange repair as soon as possible.'),
+        (r'\b(bang|banging|knock|knocking)\b.{0,50}\bdoor\b|\bdoor\b.{0,50}\b(bang|banging|knock|knocking)\b',
+         'Safety/Security', 'Unauthorized Entry', 'High', 'Check CCTV and ask security to investigate the door-banging incident.'),
+        (r'\b(rice|food|meal)\b.{0,50}\b(uncooked|undercooked|raw)\b|\b(uncooked|undercooked|raw)\b.{0,50}\b(rice|food|meal)\b',
+         'Food Quality', 'Taste', 'Medium', 'Inspect the meal immediately and ask the kitchen to serve properly cooked food.'),
+        (r'\b(noise|noisy|loud music|shouting)\b',
+         'Noise/Disturbance', 'Night Noise', 'Medium', 'Warn the noisy party and enforce quiet hours.'),
+    ]
+    for pattern, category, subcategory, priority, suggestion in rules:
+        if re.search(pattern, value):
+            return {
+                'category': category,
+                'subcategory': subcategory,
+                'priority': priority,
+                'suggestion': suggestion,
+                'confidence': 0.85,
+                'priority_source': 'domain_rule',
+            }
+    return None
+
+
 # ── Prediction ─────────────────────────────────────────────────────────────────
 def predict(text: str) -> dict:
+    rule = domain_rule(text)
+    if rule:
+        return {
+            **rule,
+            'all_suggestions': [rule['suggestion']],
+            'top3_categories': [{'category': rule['category'], 'confidence': rule['confidence']}],
+        }
     t  = preprocess(text)
     xw = word_vec.transform([t])
     xc = char_vec.transform([t])
@@ -124,9 +202,7 @@ def predict(text: str) -> dict:
         for i in proba.argsort()[-3:][::-1]
     ]
 
-    # Priority
-    xp       = pri_vec.transform([t])
-    priority = pri_model.predict(xp)[0]
+    priority, priority_source = conservative_priority(text, cat, conf)
 
     # Use category defaults only when there is no similar labelled example.
     suggestions   = meta['suggestions'].get(cat, ['Review and respond within 48 hours.'])
@@ -145,11 +221,13 @@ def predict(text: str) -> dict:
         best_sug = closest_example.get('ai_suggestion') or best_sug
     else:
         subcategory = subcategories[0] if subcategories else 'General'
+    subcategory = guarded_subcategory(text, cat, subcategory)
 
     return {
         'category':        cat,
         'subcategory':     subcategory,
         'priority':        priority,
+        'priority_source': priority_source,
         'confidence':      conf,
         'suggestion':      best_sug,
         'all_suggestions': suggestions,
@@ -164,9 +242,15 @@ app = FastAPI(
     version="1.0"
 )
 
+# Keep development simple, while allowing deployment to restrict browser access.
+# Set AI_ALLOWED_ORIGINS to a comma-separated list in production.
+allowed_origins = [origin.strip() for origin in os.getenv('AI_ALLOWED_ORIGINS', '').split(',') if origin.strip()]
+if not allowed_origins:
+    allowed_origins = ['*']
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -186,7 +270,7 @@ def root():
     return {
         "service":    "StayBuddy Complaint AI",
         "status":     "running" if MODEL_READY else "model not loaded",
-        "accuracy":   f"{meta['accuracy']*100:.1f}%" if MODEL_READY else "N/A",
+        "validation_note": meta.get('accuracy_note', 'Do not treat the model score as a production accuracy claim.'),
         "categories": meta['categories'] if MODEL_READY else [],
         "endpoints":  ["/categorize", "/pattern", "/health"]
     }
@@ -199,7 +283,8 @@ def health():
     return {
         "status":      "ok" if MODEL_READY else "error",
         "model_ready": MODEL_READY,
-        "accuracy":    meta.get('accuracy', 0) if MODEL_READY else 0,
+        "validation_score": meta.get('held_out_accuracy') if MODEL_READY else None,
+        "validation_note": meta.get('accuracy_note', 'Do not treat the model score as a production accuracy claim.'),
         "model_type":  meta.get('model', '') if MODEL_READY else '',
         "n_categories": len(meta['categories']) if MODEL_READY else 0,
     }
@@ -229,6 +314,8 @@ def categorize(req: CategorizeRequest):
             "success": False,
             "error": "Please provide complaint text."
         }
+    if len(req.text.strip()) > 4000:
+        return {"success": False, "error": "Complaint text must be 4000 characters or fewer."}
     try:
         result = predict(req.text.strip())
         return {"success": True, "model_version": meta.get("model", "complaint-model"), **result}
@@ -302,4 +389,4 @@ if __name__ == "__main__":
     print("    POST http://127.0.0.1:8001/pattern")
     print("=" * 55)
     print()
-    uvicorn.run(app, host="127.0.0.1", port=8001, reload=False)
+    uvicorn.run(app, host=os.getenv('AI_HOST', '127.0.0.1'), port=int(os.getenv('AI_PORT', '8001')), reload=False)

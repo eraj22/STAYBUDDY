@@ -13,8 +13,11 @@ import '../students/owner_students_screen.dart';
 import '../credentials/owner_credentials_screen.dart';
 import '../reports/owner_reports_screen.dart';
 import '../fees/owner_fees_screen.dart';
+import '../complaints/owner_complaints_screen.dart';
 import '../../owner_login_screen.dart';
 import '../../chatbot_screen.dart';
+import '../verification/owner_verification_screen.dart';
+import '../../student_features/guardians_screen.dart';
 
 class OwnerDashboardScreen extends StatefulWidget {
   final String ownerName;
@@ -268,8 +271,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   // NAVIGATION
   // ===========================================================================
 
-  void _openHostelProfile() {
-    Navigator.push(
+  Future<void> _openHostelProfile() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => OwnerHostelScreen(
@@ -282,6 +285,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         ),
       ),
     );
+    if (mounted) await _refreshDashboard();
   }
 
   void _openRooms() {
@@ -293,13 +297,14 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     );
   }
 
-  void _openStudents() {
-    Navigator.push(
+  Future<void> _openStudents() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => OwnerStudentsScreen(hostelName: widget.hostelName),
       ),
     );
+    if (mounted) await _refreshDashboard();
   }
 
   void _openWardens() {
@@ -329,13 +334,23 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     );
   }
 
-  void _openFees() {
+  void _openComplaints() {
     Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OwnerComplaintsScreen(hostelName: widget.hostelName),
+      ),
+    ).then((_) => _loadDashboard());
+  }
+
+  Future<void> _openFees() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => OwnerFeesScreen(hostelName: widget.hostelName),
       ),
     );
+    if (mounted) await _refreshDashboard();
   }
 
   Future<void> _logout() async {
@@ -421,6 +436,28 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   onTap: _openHostelProfile,
                 ),
                 _drawerItem(
+                  icon: Icons.verified_outlined,
+                  title: 'Verification Status',
+                  subtitle: 'Approval, info requests and conditions',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const OwnerVerificationScreen()),
+                    );
+                  },
+                ),
+                _drawerItem(
+                  icon: Icons.family_restroom_rounded,
+                  title: 'Residents & Guardians',
+                  subtitle: 'Parents and guardians of residents',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const StaffGuardiansScreen()),
+                    );
+                  },
+                ),
+                _drawerItem(
                   icon: Icons.bed_rounded,
                   title: 'Rooms & Beds',
                   subtitle: 'Floors, rooms and bed status',
@@ -434,9 +471,15 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 ),
                 _drawerItem(
                   icon: Icons.receipt_long_rounded,
-                  title: 'Fees & Rent',
+                  title: 'Hostel Rent',
                   subtitle: 'Monthly rent and payment records',
                   onTap: _openFees,
+                ),
+                _drawerItem(
+                  icon: Icons.report_problem_outlined,
+                  title: 'Complaints',
+                  subtitle: 'Track student issues and resolutions',
+                  onTap: _openComplaints,
                 ),
                 _drawerItem(
                   icon: Icons.badge_outlined,
@@ -1154,7 +1197,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
       ),
       _DashboardStat(
         value: '${_stats['pendingFees']}',
-        label: 'Pending Fees',
+        label: 'Pending Rent',
         icon: Icons.receipt_long_rounded,
         color: const Color(0xFFD7B8FF),
         background: const Color(0x333E2362),
@@ -1165,7 +1208,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
 
-        final cardWidth = (width - 12) / 2;
+        final columns = ResponsiveShell.isWebPreview(context) ? 4 : 2;
+        final cardWidth = (width - (12 * (columns - 1))) / columns;
 
         return Wrap(
           spacing: 12,

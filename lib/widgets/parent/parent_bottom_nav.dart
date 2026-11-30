@@ -57,7 +57,7 @@ class ParentBottomNav extends StatelessWidget {
 
             _ParentNavItem(
               icon: Icons.notifications_none_rounded,
-              label: 'Alerts',
+              label: 'Notifications',
               active: currentIndex == 1,
               onTap: onAlertsTap,
             ),

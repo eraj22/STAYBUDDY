@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../theme.dart';
 import '../../../api.dart';
 import '../../../widgets/responsive_shell.dart';
+import '../../../widgets/room_capacity_dialog.dart';
 import '../../../widgets/video_background.dart';
 
 class AddRoomScreen extends StatefulWidget {
@@ -478,15 +479,24 @@ class _AddRoomScreenState extends State<AddRoomScreen>
           items: _floors,
           onChanged: (value) => setState(() => _selectedFloor = value!),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
+        const SizedBox(height: 9),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
             onPressed: _addFloor,
-            icon: const Icon(Icons.add_rounded, size: 17),
+            icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
             label: const Text('Add a new floor'),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.tealMint),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.tealMint,
+              side: BorderSide(color: AppTheme.tealMint.withOpacity(.72)),
+              minimumSize: const Size(double.infinity, 46),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
           ),
         ),
+        const SizedBox(height: 4),
         _field(
           controller: _rentCtrl,
           focusNode: _rentFocus,
@@ -500,6 +510,19 @@ class _AddRoomScreenState extends State<AddRoomScreen>
         ),
         const SizedBox(height: 22),
         _sectionHeading('Seater & beds'),
+        TextButton(
+          onPressed: () async {
+            final capacity = await askRoomCapacity(context, _totalBeds);
+            if (!mounted || capacity == null) return;
+            setState(() {
+              _totalBeds = capacity;
+              _selectedType = '$capacity Seater';
+              if (!_roomTypes.contains(_selectedType))
+                _roomTypes.add(_selectedType);
+            });
+          },
+          child: const Text('Custom seater…'),
+        ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -537,6 +560,23 @@ class _AddRoomScreenState extends State<AddRoomScreen>
         _sectionHeading('Room amenities'),
         const SizedBox(height: 12),
         _buildAmenities(),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _addCustomAmenity,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add another room amenity'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.tealMint,
+              side: const BorderSide(color: AppTheme.tealMint),
+              minimumSize: const Size(double.infinity, 46),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 18),
         _multilineField(
           controller: _notesCtrl,
@@ -585,6 +625,46 @@ class _AddRoomScreenState extends State<AddRoomScreen>
     setState(() {
       _floors.add(label);
       _selectedFloor = label;
+    });
+  }
+
+  Future<void> _addCustomAmenity() async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add room amenity'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 100,
+          decoration: const InputDecoration(
+            hintText: 'e.g. Mini fridge, Side table',
+          ),
+          onSubmitted: (text) => Navigator.pop(dialogContext, text.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Add amenity'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final label = value?.trim() ?? '';
+    if (label.isEmpty) return;
+    final existing = _amenities.keys.where(
+      (item) => item.toLowerCase() == label.toLowerCase(),
+    );
+    setState(() {
+      _amenities[existing.isEmpty ? label : existing.first] = true;
     });
   }
 
@@ -738,7 +818,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                 break;
 
               default:
-                _totalBeds = 4;
+                _totalBeds = int.tryParse(type.split(' ').first) ?? 4;
             }
           });
         },
@@ -900,6 +980,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                   setState(() {
                     if (_totalBeds > 1) {
                       _totalBeds--;
+                      _selectedType = '$_totalBeds Seater';
                     }
                   });
                 },
@@ -921,11 +1002,12 @@ class _AddRoomScreenState extends State<AddRoomScreen>
 
               _counterButton(
                 icon: Icons.add_rounded,
-                enabled: _totalBeds < 6,
+                enabled: _totalBeds < 1000,
                 onTap: () {
                   setState(() {
-                    if (_totalBeds < 6) {
+                    if (_totalBeds < 1000) {
                       _totalBeds++;
+                      _selectedType = '$_totalBeds Seater';
                     }
                   });
                 },

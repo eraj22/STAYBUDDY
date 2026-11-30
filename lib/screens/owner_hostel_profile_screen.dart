@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 
 class OwnerHostelProfileScreen extends StatefulWidget {
@@ -529,7 +530,7 @@ class _OwnerHostelProfileScreenState extends State<OwnerHostelProfileScreen>
                     style: GoogleFonts.dmSans(
                         fontSize: 14, fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary))),
-                  Text('PKR ${r['price']}/mo',
+                  Text('${formatPkr(r['price'])}/mo',
                       style: GoogleFonts.dmSans(
                           fontSize: 13, fontWeight: FontWeight.w700,
                           color: color)),

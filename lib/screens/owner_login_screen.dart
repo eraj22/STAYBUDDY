@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -12,7 +13,11 @@ import 'owner_info_screen.dart';
 import 'role_screen.dart';
 
 class OwnerLoginScreen extends StatefulWidget {
-  const OwnerLoginScreen({super.key});
+  const OwnerLoginScreen({super.key, this.resume = false});
+
+  /// True when the app reopened with a saved session: the screen signs the
+  /// user straight back in instead of asking for the password again.
+  final bool resume;
 
   @override
   State<OwnerLoginScreen> createState() => _OwnerLoginScreenState();
@@ -28,6 +33,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
 
   bool _obscure = true;
   bool _loading = false;
+  Object? _loginAttempt;
   String? _error;
 
   late final AnimationController _anim;
@@ -37,6 +43,18 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.resume) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final saved = await AuthStore.getUser();
+        if (!mounted) return;
+        _emailCtrl.text = saved?['email']?.toString() ?? '';
+        _passCtrl.text = 'saved-session';
+        Api.resumeSavedSession = true;
+        await _login();
+        Api.resumeSavedSession = false;
+        if (mounted) _passCtrl.clear();
+      });
+    }
 
     _anim = AnimationController(
       vsync: this,
@@ -71,6 +89,9 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
   // ===========================================================================
 
   Future<void> _login() async {
+    if (_loading) return;
+    final attempt = Object();
+    _loginAttempt = attempt;
     FocusScope.of(context).unfocus();
 
     final email = _emailCtrl.text.trim();
@@ -104,7 +125,10 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
       // 1. AUTHENTICATE OWNER
       // -----------------------------------------------------------------------
 
-      final data = await Api().login(email, password);
+      final data = await Api()
+          .login(email, password)
+          .timeout(const Duration(seconds: 15));
+      if (!mounted || !identical(attempt, _loginAttempt)) return;
 
       final userData = data['user'];
 
@@ -121,7 +145,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
       // -----------------------------------------------------------------------
 
       if (role != 'owner' && role != 'admin') {
-        await AuthStore.clear();
+        await AuthStore.clear().timeout(const Duration(seconds: 3));
 
         if (!mounted) return;
 
@@ -137,9 +161,11 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
       // 3. LOAD OWNER HOSTELS
       // -----------------------------------------------------------------------
 
-      final hostelList = await Api().getOwnerHostels();
+      final hostelList = await Api().getOwnerHostels().timeout(
+        const Duration(seconds: 10),
+      );
 
-      if (!mounted) return;
+      if (!mounted || !identical(attempt, _loginAttempt)) return;
 
       // -----------------------------------------------------------------------
       // 4. OWNER EXISTS BUT HAS NO HOSTEL
@@ -202,17 +228,29 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
         ),
       );
     } catch (error) {
-      if (!mounted) return;
-
-      await AuthStore.clear();
+      if (!mounted || !identical(attempt, _loginAttempt)) return;
 
       setState(() {
         _loading = false;
 
-        _error = error
-            .toString()
-            .replaceFirst('Exception: ', '')
-            .replaceFirst('ClientException: ', '');
+        _error = error is TimeoutException
+            ? 'The server is taking too long to respond. Please try again.'
+            : error
+                  .toString()
+                  .replaceFirst('Exception: ', '')
+                  .replaceFirst('ClientException: ', '');
+      });
+    }
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _loginAttempt = null;
+    if (_loading) {
+      setState(() {
+        _loading = false;
+        _error = 'Login was interrupted by hot reload. Please try again.';
       });
     }
   }

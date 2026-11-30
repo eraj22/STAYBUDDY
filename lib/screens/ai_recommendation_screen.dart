@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../services/ai_recommendation_service.dart';
 import '../model/ai_recommendation.dart';
-import '../api.dart';
 
 class AiRecommendationScreen extends StatefulWidget {
   const AiRecommendationScreen({super.key});
@@ -19,7 +19,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
   // ── Form state ─────────────────────────────────────────────────
   String _gender = 'Female';
   String _department = 'Computer Science';
-  String _university = 'NUST';
+  String _foodPref = 'Both';
   String _roomType = 'Single';
   int _budgetMax = 20000;
   double _maxDist = 3.0;
@@ -67,24 +67,13 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     });
 
     try {
-      // The live recommendation engine reads the signed-in student's profile.
-      // Save the choices first so a newly registered student is immediately
-      // matched with hostels and peers from the selected university.
-      await Api().updateStudentProfile({
-        'university': _university,
-        'department': _department,
-        'gender': _gender,
-        'budget_max': _budgetMax,
-        'max_distance_km': _maxDist,
-        'study_preference': _studyPref,
-      });
-
       final recs = await AiRecommendationService.fetchRecommendations(
         gender: _gender,
         department: _department,
         budgetMax: _budgetMax,
         maxDistanceKm: _maxDist,
         studyPreference: _studyPref,
+        foodPreference: _foodPref,
         roomType: _roomType,
         priceSensitivity: _priceSens,
         comfortPreference: _comfort,
@@ -105,8 +94,9 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     } catch (e) {
       setState(() {
         _loading = false;
-        _error = 'Could not load recommendations.\n'
-            'Make sure the StayBuddy backend is running and you are signed in as a student.';
+        _error = 'Cannot connect to AI service.\n'
+            'Make sure the Python server is running:\n'
+            'cd ml-notebooks && python app_api.py';
       });
     }
   }
@@ -219,7 +209,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                               fontSize: 22,
                               fontWeight: FontWeight.w700,
                               color: Colors.white)),
-                      Text('Live Hybrid Engine  ·  Profile + Peer Behaviour',
+                      Text('Hybrid ML Engine  ·  CB + CF + SVD',
                           style: GoogleFonts.dmSans(
                               color: Colors.white.withOpacity(0.6),
                               fontSize: 12)),
@@ -248,6 +238,12 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                 ),
               ]),
               const SizedBox(height: 14),
+              // Model chips
+              Wrap(spacing: 6, children: [
+                _modelChip('Content-Based', Icons.tune_rounded),
+                _modelChip('Collaborative SVD', Icons.people_rounded),
+                _modelChip('Hybrid Fusion', Icons.merge_type_rounded),
+              ]),
             ],
           ),
         ),
@@ -255,6 +251,25 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     );
   }
 
+  Widget _modelChip(String label, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.2)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: AppTheme.tealMint, size: 12),
+        const SizedBox(width: 5),
+        Text(label,
+            style: GoogleFonts.dmSans(
+                color: Colors.white.withOpacity(0.85),
+                fontSize: 11,
+                fontWeight: FontWeight.w500)),
+      ]),
+    );
+  }
 
   // ── Form ────────────────────────────────────────────────────────
   Widget _buildForm() {
@@ -272,21 +287,14 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                 items: const ['Female', 'Male'],
                 onChanged: (v) => setState(() => _gender = v!),
               )),
+              const SizedBox(width: 12),
+              Expanded(child: _labelDropdown(
+                label: 'Food Preference',
+                value: _foodPref,
+                items: const ['Both', 'Veg', 'Non-Veg'],
+                onChanged: (v) => setState(() => _foodPref = v!),
+              )),
             ]),
-            const SizedBox(height: 12),
-            _labelDropdown(
-              label: 'University',
-              value: _university,
-              items: const [
-                'NUST',
-                'FAST',
-                'COMSATS University Islamabad',
-                'Air University Islamabad',
-                'Bahria University Islamabad',
-                'Quaid-i-Azam University',
-              ],
-              onChanged: (v) => setState(() => _university = v!),
-            ),
             const SizedBox(height: 12),
             _labelDropdown(
               label: 'Department',
@@ -326,7 +334,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
               label: 'Max Budget',
               value: _budgetMax.toDouble(),
               min: 5000, max: 50000, divisions: 90,
-              display: 'PKR ${_budgetMax.toStringAsFixed(0)}',
+              display: formatPkr(_budgetMax),
               onChanged: (v) => setState(() => _budgetMax = v.round()),
             ),
             const SizedBox(height: 8),
@@ -468,11 +476,11 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         const SizedBox(height: 20),
         CircularProgressIndicator(color: AppTheme.teal, strokeWidth: 2),
         const SizedBox(height: 16),
-        Text('Ranking live hostel recommendations...',
+        Text('Running Hybrid ML Engine...',
             style: GoogleFonts.dmSans(
                 color: AppTheme.textMuted, fontSize: 14)),
         const SizedBox(height: 6),
-        Text('Profile fit + peer behaviour + availability',
+        Text('CB scoring + SVD collaborative filtering + fusion',
             style: GoogleFonts.dmSans(
                 color: AppTheme.textMuted, fontSize: 12)),
       ],
@@ -492,7 +500,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         Icon(Icons.error_outline_rounded,
             color: Colors.red.shade600, size: 36),
         const SizedBox(height: 12),
-        Text('Recommendations unavailable',
+        Text('AI Service Unavailable',
             style: GoogleFonts.dmSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -510,13 +518,13 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Start the StayBuddy backend, then try again:',
+            Text('To start the AI server, open a new terminal:',
                 style: GoogleFonts.dmSans(
                     fontSize: 12, fontWeight: FontWeight.w600,
                     color: Colors.red.shade800)),
             const SizedBox(height: 6),
             Text(
-              'cd STAYBUDDY-main\ndocker compose up --build -d',
+              'cd STAYBUDDY-main\\ml-notebooks\npython app_api.py',
               style: GoogleFonts.dmSans(
                   fontSize: 12, color: Colors.red.shade700,
                   fontWeight: FontWeight.w500),
@@ -542,33 +550,44 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
 
   // ── Intelligence banner ─────────────────────────────────────────
   Widget _buildIntelligenceBanner() {
+    if (_studentType == null) return const SizedBox();
+    final typeColor = {
+      'study_focused': const Color(0xFF185FA5),
+      'budget_conscious': AppTheme.green,
+      'comfort_seeking': Colors.orange.shade700,
+      'balanced': const Color(0xFF7B3FC4),
+    }[_studentType] ?? AppTheme.teal;
+
+    final cbPct = ((_alpha ?? 0.18) * 100).round();
+    final cfPct = 100 - cbPct;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.teal.withOpacity(0.06),
+        color: typeColor.withOpacity(0.06),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.teal.withOpacity(0.2), width: 0.5),
+        border: Border.all(color: typeColor.withOpacity(0.2), width: 0.5),
       ),
       child: Row(children: [
         Container(
           width: 38, height: 38,
           decoration: BoxDecoration(
-              color: AppTheme.teal.withOpacity(0.12), shape: BoxShape.circle),
-          child: const Icon(Icons.auto_awesome_rounded,
-              color: AppTheme.teal, size: 20),
+              color: typeColor.withOpacity(0.12), shape: BoxShape.circle),
+          child: Icon(Icons.psychology_rounded,
+              color: typeColor, size: 20),
         ),
         const SizedBox(width: 12),
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Personalised hostel suggestions',
+              'Student type: ${(_studentType ?? '').replaceAll('_', ' ').toUpperCase()}',
               style: GoogleFonts.dmSans(
-                  fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.teal),
+                  fontSize: 12, fontWeight: FontWeight.w700, color: typeColor),
             ),
             const SizedBox(height: 2),
             Text(
-              'Based on your preferences, availability, and similar students.',
+              'Adaptive α = ${_alpha?.toStringAsFixed(2)}  ·  CB ${cbPct}%  ·  CF ${cfPct}%  ·  Learned via 2-fold CV',
               style: GoogleFonts.dmSans(
                   fontSize: 11, color: AppTheme.textMuted),
             ),
@@ -578,57 +597,184 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             style: GoogleFonts.dmSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.teal)),
+                color: typeColor)),
       ]),
     );
   }
 
   // ── Result card ─────────────────────────────────────────────────
   Widget _buildResultCard(AiRecommendation rec, int rank) {
+    final scorePct = (rec.hybridScore * 100).round();
+    final scoreColor = scorePct >= 70
+        ? AppTheme.green
+        : scorePct >= 45
+            ? AppTheme.amber
+            : Colors.red.shade500;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: AppTheme.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.border, width: 0.5),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2))
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: rank == 1 ? const Color(0xFFFFF0B3) : AppTheme.teal.withOpacity(0.12),
-              child: Text(rank == 1 ? '1' : '$rank', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, color: AppTheme.teal)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(rec.hostelName, style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
-              const SizedBox(height: 3),
-              Row(children: [const Icon(Icons.location_on_outlined, size: 14, color: AppTheme.textMuted), const SizedBox(width: 3), Text(rec.area.isEmpty ? 'Location not provided' : rec.area, style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted))]),
-            ])),
-          ]),
-          const SizedBox(height: 14),
-          if (rec.reasons.isNotEmpty) ...[
-            Text('Why this may suit you', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
-            const SizedBox(height: 6),
-            ...rec.reasons.take(2).map((reason) => Padding(padding: const EdgeInsets.only(bottom: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.check_circle_outline, size: 15, color: AppTheme.teal), const SizedBox(width: 6), Expanded(child: Text(reason, style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textSecondary)))]))),
-          ],
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: AppTheme.bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppTheme.border, width: 0.5)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              _metric('Price', 'PKR ${rec.singleRoomPrice.toStringAsFixed(0)}/mo', Icons.payments_outlined),
-              _vDivider(),
-              _metric('Rating', rec.overallRating > 0 ? '${rec.overallRating.toStringAsFixed(1)} ★' : 'New', Icons.star_rounded),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top section
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Row(children: [
+              // Rank badge
+              Container(
+                width: 36, height: 36,
+                decoration: BoxDecoration(
+                  color: rank == 1
+                      ? const Color(0xFFFFF0B3)
+                      : AppTheme.teal.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: rank == 1
+                        ? AppTheme.amber
+                        : AppTheme.teal.withOpacity(0.2),
+                    width: 0.5,
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    rank == 1 ? '🥇' : '#$rank',
+                    style: GoogleFonts.dmSans(
+                        fontSize: rank == 1 ? 16 : 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.teal),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(rec.hostelName,
+                        style: GoogleFonts.dmSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary)),
+                    const SizedBox(height: 3),
+                    Row(children: [
+                      Icon(Icons.location_on_rounded,
+                          size: 12, color: AppTheme.textMuted),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${rec.area}  ·  ${rec.distanceFromFastKm.toStringAsFixed(1)} km from FAST',
+                        style: GoogleFonts.dmSans(
+                            fontSize: 11, color: AppTheme.textMuted),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+              // Match score
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('$scorePct%',
+                    style: GoogleFonts.dmSans(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: scoreColor)),
+                Text('match',
+                    style: GoogleFonts.dmSans(
+                        fontSize: 10, color: AppTheme.textMuted)),
+              ]),
             ]),
           ),
-        ]),
+
+          // Match bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: rec.hybridScore.clamp(0.0, 1.0),
+                backgroundColor: AppTheme.bgSecondary,
+                valueColor: AlwaysStoppedAnimation<Color>(scoreColor),
+                minHeight: 6,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Score breakdown
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              Expanded(child: _scoreChip('Content-Based', rec.cbScore,
+                  const Color(0xFF185FA5))),
+              const SizedBox(width: 8),
+              Expanded(child: _scoreChip('Collaborative', rec.cfScore,
+                  AppTheme.green)),
+              const SizedBox(width: 8),
+              Expanded(child: _scoreChip('Hybrid', rec.hybridScore,
+                  AppTheme.teal)),
+            ]),
+          ),
+          const SizedBox(height: 12),
+
+          // Key metrics
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.bg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.border, width: 0.5),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _metric('Price',
+                    '${formatPkr(rec.singleRoomPrice)}/mo',
+                    Icons.payments_outlined),
+                _vDivider(),
+                _metric('Rating',
+                    '${rec.overallRating.toStringAsFixed(1)} ⭐',
+                    Icons.star_rounded),
+                _vDivider(),
+                _metric('Type', rec.hostelType.replaceAll(' Hostel', ''),
+                    Icons.apartment_rounded),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+
   // ── Helpers ─────────────────────────────────────────────────────
+
+  Widget _scoreChip(String label, double score, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.07),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.2), width: 0.5),
+      ),
+      child: Column(children: [
+        Text(score.toStringAsFixed(3),
+            style: GoogleFonts.dmSans(
+                fontSize: 13, fontWeight: FontWeight.w700, color: color)),
+        Text(label,
+            style: GoogleFonts.dmSans(
+                fontSize: 9, color: AppTheme.textMuted)),
+      ]),
+    );
+  }
 
   Widget _metric(String label, String value, IconData icon) {
     return Column(children: [

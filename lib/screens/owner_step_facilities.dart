@@ -1,18 +1,23 @@
+import '../models/owner_section_edit.dart';
+import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme.dart';
+import '../models/owner_room_setup_draft.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_steps_mess_safety_rules.dart';
 
 class OwnerStepFacilities extends StatefulWidget {
+  final OwnerSectionEdit? edit;
   final String ownerEmail;
   final String ownerName;
   final String hostelName;
   final String hostelType;
   final String city;
   final String address;
+  final String area;
 
   final double latitude;
   final double longitude;
@@ -24,12 +29,14 @@ class OwnerStepFacilities extends StatefulWidget {
 
   const OwnerStepFacilities({
     super.key,
+    this.edit,
     required this.ownerEmail,
     required this.ownerName,
     required this.hostelName,
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
     required this.totalFloors,
@@ -39,144 +46,398 @@ class OwnerStepFacilities extends StatefulWidget {
   });
 
   @override
-  State<OwnerStepFacilities> createState() =>
-      _OwnerStepFacilitiesState();
+  State<OwnerStepFacilities> createState() => _OwnerStepFacilitiesState();
 }
 
-class _OwnerStepFacilitiesState
-    extends State<OwnerStepFacilities>
-    with SingleTickerProviderStateMixin {
+class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
+    with
+        SingleTickerProviderStateMixin,
+        OwnerDraftState<OwnerStepFacilities>,
+        OwnerSectionEditState<OwnerStepFacilities> {
+  void _restoreEditSection(Map<String, dynamic> data) {
+    final values = <String>{
+      ...(data['facilities'] as List? ?? []).map((e) => e.toString()),
+      ...(data['amenities'] as List? ?? []).map((e) => e.toString()),
+    };
+    final known = <String>{};
+    for (final item in _cats.values.expand((items) => items)) {
+      final label = item['label'].toString();
+      known.add(label.toLowerCase());
+      item['sel'] = values.any((v) => v.toLowerCase() == label.toLowerCase());
+    }
+    _customList
+      ..clear()
+      ..addAll(values.where((v) => !known.contains(v.toLowerCase())));
+    _rooms
+      ..clear()
+      ..addAll(
+        (data['rooms'] as List? ?? []).map((r) => Map<String, dynamic>.from(r)),
+      );
+  }
+
+  @override
+  OwnerSectionEdit? get sectionEdit => widget.edit;
+
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerStepFacilities';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+    'totalFloors': widget.totalFloors,
+    'totalRooms': widget.totalRooms,
+    'totalCapacity': widget.totalCapacity,
+    'roomTypes': widget.roomTypes,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_customCtrl': _customCtrl.text,
+    '_roomCustomCtrl': _roomCustomCtrl.text,
+    '_roomIndex': _roomIndex,
+    '_customList': _customList,
+    'selected': _cats.values
+        .expand((items) => items)
+        .where((i) => i['sel'] == true)
+        .map((i) => i['label'])
+        .toList(),
+    'rooms': _rooms,
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d['_roomCustomCtrl'] is String)
+      _roomCustomCtrl.text = d['_roomCustomCtrl'];
+    if (d.containsKey('_customCtrl')) {
+      _customCtrl.text = d['_customCtrl'] as String;
+    }
+    if (d.containsKey('_customList')) {
+      _customList
+        ..clear()
+        ..addAll(List<String>.from(d['_customList']));
+    }
+    if (d.containsKey('selected')) {
+      for (final item in _cats.values.expand((items) => items)) {
+        item['sel'] = (d['selected'] as List).contains(item['label']);
+      }
+    }
+    if (d.containsKey('rooms')) {
+      final saved = (d['rooms'] as List)
+          .map((r) => Map<String, dynamic>.from(r))
+          .toList();
+      if (_rooms.isEmpty) {
+        _rooms.addAll(saved);
+      } else {
+        for (final room in _rooms) {
+          final matches = saved.where(
+            (r) =>
+                r['room_number'] == room['room_number'] &&
+                r['floor_label'] == room['floor_label'],
+          );
+          if (matches.isNotEmpty)
+            room['amenities'] = matches.first['amenities'] ?? [];
+        }
+      }
+      if (widget.edit == null) OwnerRoomSetupDraft.replace(_rooms);
+    }
+    if (d['_roomIndex'] is int &&
+        d['_roomIndex'] >= 0 &&
+        d['_roomIndex'] < _rooms.length) {
+      _roomIndex = d['_roomIndex'];
+    }
+  }
+
   // ===========================================================================
   // FACILITIES
   // ===========================================================================
 
   final Map<String, List<Map<String, dynamic>>> _cats = {
     'Internet & Tech': [
-      {
-        'label': 'WiFi',
-        'icon': Icons.wifi_rounded,
-        'sel': true,
-      },
-      {
-        'label': 'Cable TV',
-        'icon': Icons.tv_rounded,
-        'sel': false,
-      },
+      {'label': 'WiFi', 'icon': Icons.wifi_rounded, 'sel': true},
+      {'label': 'Cable TV', 'icon': Icons.tv_rounded, 'sel': false},
     ],
 
     'Comfort': [
-      {
-        'label': 'AC',
-        'icon': Icons.ac_unit_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Heater',
-        'icon': Icons.thermostat_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Attached Bath',
-        'icon': Icons.bathroom_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Cupboard',
-        'icon': Icons.inventory_2_rounded,
-        'sel': false,
-      },
+      {'label': 'AC', 'icon': Icons.ac_unit_rounded, 'sel': false},
+      {'label': 'Heater', 'icon': Icons.thermostat_rounded, 'sel': false},
+      {'label': 'Attached Bath', 'icon': Icons.bathroom_rounded, 'sel': false},
+      {'label': 'Cupboard', 'icon': Icons.inventory_2_rounded, 'sel': false},
     ],
 
     'Utilities': [
-      {
-        'label': 'Hot Water',
-        'icon': Icons.water_drop_rounded,
-        'sel': true,
-      },
-      {
-        'label': 'Generator',
-        'icon': Icons.bolt_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Water Filter',
-        'icon': Icons.water_rounded,
-        'sel': false,
-      },
+      {'label': 'Hot Water', 'icon': Icons.water_drop_rounded, 'sel': true},
+      {'label': 'Generator', 'icon': Icons.bolt_rounded, 'sel': false},
+      {'label': 'Water Filter', 'icon': Icons.water_rounded, 'sel': false},
       {
         'label': 'Laundry',
-        'icon':
-            Icons.local_laundry_service_rounded,
+        'icon': Icons.local_laundry_service_rounded,
         'sel': false,
       },
     ],
 
     'Common Areas': [
-      {
-        'label': 'Study Room',
-        'icon': Icons.menu_book_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Common Room',
-        'icon': Icons.weekend_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Cafeteria',
-        'icon': Icons.restaurant_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Library',
-        'icon': Icons.local_library_rounded,
-        'sel': false,
-      },
+      {'label': 'Study Room', 'icon': Icons.menu_book_rounded, 'sel': false},
+      {'label': 'Common Room', 'icon': Icons.weekend_rounded, 'sel': false},
+      {'label': 'Cafeteria', 'icon': Icons.restaurant_rounded, 'sel': false},
+      {'label': 'Library', 'icon': Icons.local_library_rounded, 'sel': false},
     ],
 
     'Safety': [
-      {
-        'label': 'CCTV',
-        'icon': Icons.videocam_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Security Guard',
-        'icon': Icons.security_rounded,
-        'sel': false,
-      },
-      {
-        'label': 'Prayer Room',
-        'icon': Icons.mosque_rounded,
-        'sel': false,
-      },
+      {'label': 'CCTV', 'icon': Icons.videocam_rounded, 'sel': false},
+      {'label': 'Security Guard', 'icon': Icons.security_rounded, 'sel': false},
+      {'label': 'Prayer Room', 'icon': Icons.mosque_rounded, 'sel': false},
     ],
 
     'Transport': [
-      {
-        'label': 'Parking',
-        'icon':
-            Icons.local_parking_rounded,
-        'sel': false,
-      },
+      {'label': 'Parking', 'icon': Icons.local_parking_rounded, 'sel': false},
       {
         'label': 'Bus Stop Nearby',
-        'icon':
-            Icons.directions_bus_rounded,
+        'icon': Icons.directions_bus_rounded,
         'sel': false,
       },
     ],
   };
 
-  final _customCtrl =
-      TextEditingController();
+  final _customCtrl = TextEditingController();
+  TextEditingController? _roomCustomController;
+  TextEditingController get _roomCustomCtrl =>
+      _roomCustomController ??= TextEditingController();
+  String? _roomCustomError;
 
-  final _customFocus =
-      FocusNode();
+  void _addRoomFacility() {
+    final value = _roomCustomCtrl.text.trim();
+    if (_rooms.isEmpty) return;
+    if (value.isEmpty || value.length > 100) {
+      setState(
+        () =>
+            _roomCustomError = 'Enter a facility name (up to 100 characters).',
+      );
+      return;
+    }
+    final room = _rooms[_roomIndex];
+    final selected = _roomAmenities(room);
+    final alreadySelected = selected.any(
+      (item) => item.toLowerCase() == value.toLowerCase(),
+    );
+    final known = {..._roomFacilities, ..._rooms.expand(_roomAmenities)};
+    final matches = known.where(
+      (item) => item.toLowerCase() == value.toLowerCase(),
+    );
+    setState(() {
+      room['amenities'] = [
+        ...selected,
+        if (!alreadySelected) matches.isEmpty ? value : matches.first,
+      ];
+      if (widget.edit == null) OwnerRoomSetupDraft.replace(_rooms);
+      _roomCustomCtrl.clear();
+      _roomCustomError = null;
+    });
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          alreadySelected
+              ? '$value is already selected for Room ${room['room_number']}'
+              : '$value added to Room ${room['room_number']}',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  final _customFocus = FocusNode();
 
   final List<String> _customList = [];
 
   String? _error;
+  final List<Map<String, dynamic>> _rooms = OwnerRoomSetupDraft.rooms.toList();
+  int _roomIndex = 0;
+  static const _roomFacilities = [
+    'AC',
+    'Heater',
+    'Attached Bath',
+    'Cupboard',
+    'Cable TV',
+  ];
+
+  List<String> _roomAmenities(Map<String, dynamic> room) =>
+      List<String>.from(room['amenities'] as List? ?? const []);
+
+  Widget _buildRoomFacilities() {
+    if (_rooms.isEmpty) return const SizedBox.shrink();
+    final room = _rooms[_roomIndex];
+    final selected = _roomAmenities(room);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(color: Colors.white24, height: 32),
+        const Text(
+          'Room Facilities',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Choose a room, then select the facilities inside it.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        const SizedBox(height: 12),
+        DropdownButton<int>(
+          value: _roomIndex,
+          isExpanded: true,
+          dropdownColor: const Color(0xFF06474D),
+          itemHeight: null,
+          style: const TextStyle(color: Colors.white),
+          items: List.generate(
+            _rooms.length,
+            (i) => DropdownMenuItem(
+              value: i,
+              child: Text(
+                '${_rooms[i]['floor_label']} · Room ${_rooms[i]['room_number']} · ${_rooms[i]['capacity']} Seater',
+                softWrap: true,
+              ),
+            ),
+          ),
+          onChanged: (i) {
+            if (i != null) setState(() => _roomIndex = i);
+          },
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 10,
+          children: {..._roomFacilities, ..._rooms.expand(_roomAmenities)}
+              .map(
+                (label) => FilterChip(
+                  label: Text(label),
+                  selected: selected.contains(label),
+                  onSelected: (enabled) => setState(() {
+                    if (enabled) {
+                      selected.add(label);
+                    } else {
+                      selected.remove(label);
+                    }
+                    room['amenities'] = selected;
+                    if (widget.edit == null)
+                      OwnerRoomSetupDraft.replace(_rooms);
+                  }),
+                ),
+              )
+              .toList(),
+        ),
+        const SizedBox(height: 16),
+        TextFieldTapRegion(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _roomCustomCtrl,
+                  style: const TextStyle(color: Color(0xFF183636)),
+                  cursorColor: AppTheme.teal,
+                  maxLength: 100,
+                  decoration: InputDecoration(
+                    hintText: 'Add another room facility',
+                    hintStyle: const TextStyle(color: Color(0xFF526B6B)),
+                    filled: true,
+                    fillColor: Colors.white,
+                    counterStyle: const TextStyle(color: Colors.white70),
+                    errorStyle: const TextStyle(color: Color(0xFFFFB5B5)),
+                    errorText: _roomCustomError,
+                  ),
+                  onSubmitted: (_) => _addRoomFacility(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: IconButton.filled(
+                  onPressed: _addRoomFacility,
+                  tooltip: 'Add room facility',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppTheme.teal,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(52, 52),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 28),
+                ),
+              ),
+            ],
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _addRoomFacility,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.tealMint,
+            side: const BorderSide(color: AppTheme.tealMint),
+            minimumSize: const Size(double.infinity, 46),
+          ),
+          icon: const Icon(Icons.add),
+          label: const Text('Add facility to this room'),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.teal,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: Color(0xFF258F91)),
+            ),
+            minimumSize: const Size(double.infinity, 54),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          ),
+          icon: const Icon(Icons.done_all_rounded),
+          onPressed: () async {
+            final apply = await showDialog<bool>(
+              context: context,
+              useRootNavigator: false,
+              builder: (context) => AlertDialog(
+                title: const Text('Apply to all rooms?'),
+                content: Text(
+                  'Replace facilities in all ${_rooms.length} rooms on every floor with this room selection?',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Apply'),
+                  ),
+                ],
+              ),
+            );
+            if (apply != true || !mounted) return;
+            setState(() {
+              for (final target in _rooms) {
+                target['amenities'] = List<String>.from(selected);
+              }
+              if (widget.edit == null) OwnerRoomSetupDraft.replace(_rooms);
+            });
+          },
+          label: const Text(
+            'Apply selection to ALL rooms',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
+    );
+  }
 
   late final AnimationController _anim;
 
@@ -191,32 +452,30 @@ class _OwnerStepFacilitiesState
   @override
   void initState() {
     super.initState();
+    _cats.remove('Comfort');
+    _cats['Internet & Tech']!.removeWhere(
+      (item) => item['label'] == 'Cable TV',
+    );
+    _cats['Common Areas']!.add({
+      'label': 'Fridge',
+      'icon': Icons.kitchen_rounded,
+      'sel': false,
+    });
 
     _anim = AnimationController(
       vsync: this,
-      duration:
-          const Duration(
-        milliseconds: 750,
-      ),
+      duration: const Duration(milliseconds: 750),
     );
 
-    _fade = CurvedAnimation(
-      parent: _anim,
-      curve: Curves.easeOut,
-    );
+    _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOut);
 
     _slide = Tween<double>(
       begin: 30,
       end: 0,
-    ).animate(
-      CurvedAnimation(
-        parent: _anim,
-        curve:
-            Curves.easeOutCubic,
-      ),
-    );
+    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
 
     _anim.forward();
+    if (widget.edit != null) _restoreEditSection(widget.edit!.initialData);
   }
 
   @override
@@ -224,6 +483,7 @@ class _OwnerStepFacilitiesState
     _anim.dispose();
 
     _customCtrl.dispose();
+    _roomCustomCtrl.dispose();
     _customFocus.dispose();
 
     super.dispose();
@@ -234,65 +494,44 @@ class _OwnerStepFacilitiesState
   // ===========================================================================
 
   int get _selectedCount {
-    final selected =
-        _cats.values
-            .expand(
-              (items) => items,
-            )
-            .where(
-              (item) =>
-                  item['sel'] == true,
-            )
-            .length;
+    final selected = _cats.values
+        .expand((items) => items)
+        .where((item) => item['sel'] == true)
+        .length;
 
-    return selected +
-        _customList.length;
+    return selected + _customList.length;
   }
 
   // ===========================================================================
   // CATEGORY COLORS
   // ===========================================================================
 
-  Color _catColor(
-    String category,
-  ) {
+  Color _catColor(String category) {
     switch (category) {
       case 'Internet & Tech':
         return AppTheme.tealMint;
 
       case 'Comfort':
-        return const Color(
-          0xFFC49AFF,
-        );
+        return const Color(0xFFC49AFF);
 
       case 'Utilities':
-        return const Color(
-          0xFFFFB76A,
-        );
+        return const Color(0xFFFFB76A);
 
       case 'Common Areas':
-        return const Color(
-          0xFF78B7FF,
-        );
+        return const Color(0xFF78B7FF);
 
       case 'Safety':
-        return const Color(
-          0xFFFF8585,
-        );
+        return const Color(0xFFFF8585);
 
       case 'Transport':
-        return const Color(
-          0xFF9DA8FF,
-        );
+        return const Color(0xFF9DA8FF);
 
       default:
         return AppTheme.tealMint;
     }
   }
 
-  IconData _categoryIcon(
-    String category,
-  ) {
+  IconData _categoryIcon(String category) {
     switch (category) {
       case 'Internet & Tech':
         return Icons.wifi_rounded;
@@ -322,43 +561,30 @@ class _OwnerStepFacilitiesState
   // ===========================================================================
 
   void _addCustomFacility() {
-    final value =
-        _customCtrl.text.trim();
+    final value = _customCtrl.text.trim();
 
     if (value.isEmpty) {
       setState(() {
-        _error =
-            'Enter a facility name first.';
+        _error = 'Enter a facility name first.';
       });
 
       return;
     }
 
-    final alreadyExists =
-        _customList.any(
+    final alreadyExists = _customList.any(
+      (item) => item.toLowerCase() == value.toLowerCase(),
+    );
+
+    final standardExists = _cats.values
+        .expand((items) => items)
+        .any(
           (item) =>
-              item.toLowerCase() ==
-              value.toLowerCase(),
+              item['label'].toString().toLowerCase() == value.toLowerCase(),
         );
 
-    final standardExists =
-        _cats.values
-            .expand(
-              (items) => items,
-            )
-            .any(
-              (item) =>
-                  item['label']
-                      .toString()
-                      .toLowerCase() ==
-                  value.toLowerCase(),
-            );
-
-    if (alreadyExists ||
-        standardExists) {
+    if (alreadyExists || standardExists) {
       setState(() {
-        _error =
-            'This facility is already listed.';
+        _error = 'This facility is already listed.';
       });
 
       return;
@@ -372,22 +598,21 @@ class _OwnerStepFacilitiesState
       _error = null;
     });
 
-    FocusScope.of(context)
-        .unfocus();
+    FocusScope.of(context).unfocus();
   }
 
   // ===========================================================================
   // NEXT
   // ===========================================================================
 
-  void _next() {
-    FocusScope.of(context)
-        .unfocus();
+  Future<void> _next() async {
+    FocusScope.of(context).unfocus();
 
-    if (_selectedCount == 0) {
+    if (widget.edit == null &&
+        _selectedCount == 0 &&
+        !_rooms.any((room) => _roomAmenities(room).isNotEmpty)) {
       setState(() {
-        _error =
-            'Please select at least one facility.';
+        _error = 'Please select at least one facility.';
       });
 
       return;
@@ -400,41 +625,41 @@ class _OwnerStepFacilitiesState
         .followedBy(_customList)
         .toList();
 
+    if (widget.edit != null) {
+      await saveSection({
+        'facilities': selectedFacilities,
+        'amenities': selectedFacilities,
+        'room_amenities': _rooms
+            .map(
+              (room) => {'id': room['id'], 'amenities': _roomAmenities(room)},
+            )
+            .toList(),
+      });
+      return;
+    }
     setState(() {
       _error = null;
     });
 
+    saveDraftNow();
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            OwnerStepMess(
-          ownerEmail:
-              widget.ownerEmail,
-          ownerName:
-              widget.ownerName,
-          hostelName:
-              widget.hostelName,
-          hostelType:
-              widget.hostelType,
-          city:
-              widget.city,
-          address:
-              widget.address,
-          latitude:
-              widget.latitude,
-          longitude:
-              widget.longitude,
-          totalFloors:
-              widget.totalFloors,
-          totalRooms:
-              widget.totalRooms,
-          totalCapacity:
-              widget.totalCapacity,
-          roomTypes:
-              widget.roomTypes,
-          facilities:
-              selectedFacilities,
+        builder: (_) => OwnerStepMess(
+          ownerEmail: widget.ownerEmail,
+          ownerName: widget.ownerName,
+          hostelName: widget.hostelName,
+          hostelType: widget.hostelType,
+          city: widget.city,
+          address: widget.address,
+          area: widget.area,
+          latitude: widget.latitude,
+          longitude: widget.longitude,
+          totalFloors: widget.totalFloors,
+          totalRooms: widget.totalRooms,
+          totalCapacity: widget.totalCapacity,
+          roomTypes: widget.roomTypes,
+          facilities: selectedFacilities,
         ),
       ),
     );
@@ -445,75 +670,40 @@ class _OwnerStepFacilitiesState
   // ===========================================================================
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    final keyboardHeight =
-        MediaQuery.viewInsetsOf(
-      context,
-    ).bottom;
+  Widget build(BuildContext context) {
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
 
     return ResponsiveShell(
       child: Scaffold(
-        resizeToAvoidBottomInset:
-            true,
-        backgroundColor:
-            Colors.transparent,
+        resizeToAvoidBottomInset: true,
+        backgroundColor: Colors.transparent,
+        bottomNavigationBar: widget.edit == null
+            ? null
+            : OwnerSaveChangesBar(onSave: _next, saving: savingSection),
         body: VideoBackground(
-          assetPath:
-              'assets/images/background.mp4',
+          assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.28,
-          cardMargin:
-              const EdgeInsets.all(
-            14,
-          ),
+          cardMargin: const EdgeInsets.all(14),
           cardRadius: 32,
           child: SafeArea(
-            child:
-                SingleChildScrollView(
-              physics:
-                  const BouncingScrollPhysics(),
-              keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior
-                      .onDrag,
-              padding:
-                  EdgeInsets.fromLTRB(
-                18,
-                12,
-                18,
-                22 +
-                    keyboardHeight,
-              ),
-              child:
-                  AnimatedBuilder(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(18, 12, 18, 22 + keyboardHeight),
+              child: AnimatedBuilder(
                 animation: _anim,
-                builder: (
-                  context,
-                  child,
-                ) {
-                  return Transform
-                      .translate(
-                    offset: Offset(
-                      0,
-                      _slide.value,
-                    ),
-                    child: Opacity(
-                      opacity:
-                          _fade.value,
-                      child: child,
-                    ),
+                builder: (context, child) {
+                  return Transform.translate(
+                    offset: Offset(0, _slide.value),
+                    child: Opacity(opacity: _fade.value, child: child),
                   );
                 },
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment
-                          .start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildHeader(),
 
-                    const SizedBox(
-                      height: 18,
-                    ),
+                    const SizedBox(height: 18),
 
                     _buildMainCard(),
                   ],
@@ -532,48 +722,24 @@ class _OwnerStepFacilitiesState
 
   Widget _buildHeader() {
     return Column(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             InkWell(
-              onTap: () =>
-                  Navigator.maybePop(
-                context,
-              ),
-              borderRadius:
-                  BorderRadius.circular(
-                50,
-              ),
+              onTap: () => Navigator.maybePop(context),
+              borderRadius: BorderRadius.circular(50),
               child: Container(
                 width: 42,
                 height: 42,
-                decoration:
-                    BoxDecoration(
-                  color:
-                      const Color(
-                    0xFF02383B,
-                  ).withOpacity(
-                    0.55,
-                  ),
-                  shape:
-                      BoxShape.circle,
-                  border:
-                      Border.all(
-                    color: Colors
-                        .white
-                        .withOpacity(
-                      0.22,
-                    ),
-                  ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF02383B).withOpacity(0.55),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white.withOpacity(0.22)),
                 ),
-                child:
-                    const Icon(
-                  Icons
-                      .arrow_back_rounded,
-                  color:
-                      Colors.white,
+                child: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: Colors.white,
                   size: 20,
                 ),
               ),
@@ -581,131 +747,81 @@ class _OwnerStepFacilitiesState
 
             const Spacer(),
 
-            Container(
-              padding:
-                  const EdgeInsets
-                      .symmetric(
-                horizontal: 10,
-                vertical: 6,
-              ),
-              decoration:
-                  BoxDecoration(
-                color:
-                    const Color(
-                  0xFF02383B,
-                ).withOpacity(
-                  0.58,
+            if (widget.edit == null)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
                 ),
-                borderRadius:
-                    BorderRadius
-                        .circular(
-                  17,
-                ),
-                border:
-                    Border.all(
-                  color: AppTheme
-                      .tealMint
-                      .withOpacity(
-                    0.24,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF02383B).withOpacity(0.58),
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(
+                    color: AppTheme.tealMint.withOpacity(0.24),
                   ),
                 ),
-              ),
-              child: Row(
-                mainAxisSize:
-                    MainAxisSize.min,
-                children: [
-                  Text(
-                    'Step 6 of 9',
-                    style:
-                        GoogleFonts.dmSans(
-                      color:
-                          Colors.white,
-                      fontSize:
-                          9,
-                      fontWeight:
-                          FontWeight
-                              .w700,
-                    ),
-                  ),
-
-                  const SizedBox(
-                    width: 6,
-                  ),
-
-                  Container(
-                    width: 4,
-                    height: 4,
-                    decoration:
-                        BoxDecoration(
-                      color: Colors
-                          .white
-                          .withOpacity(
-                        0.45,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.edit == null ? 'Step 6 of 9' : 'Edit facilities',
+                      style: GoogleFonts.dmSans(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
                       ),
-                      shape:
-                          BoxShape.circle,
                     ),
-                  ),
 
-                  const SizedBox(
-                    width: 6,
-                  ),
+                    const SizedBox(width: 6),
 
-                  Text(
-                    '$_selectedCount selected',
-                    style:
-                        GoogleFonts.dmSans(
-                      color: AppTheme
-                          .tealMint,
-                      fontSize:
-                          9,
-                      fontWeight:
-                          FontWeight
-                              .w700,
+                    Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.45),
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  ),
-                ],
+
+                    const SizedBox(width: 6),
+
+                    Text(
+                      '$_selectedCount selected',
+                      style: GoogleFonts.dmSans(
+                        color: AppTheme.tealMint,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
 
-        const SizedBox(
-          height: 16,
-        ),
-
-        _buildProgress(),
-
-        const SizedBox(
-          height: 16,
-        ),
+        if (widget.edit == null) ...[
+          const SizedBox(height: 16),
+          _buildProgress(),
+          const SizedBox(height: 16),
+        ] else
+          const SizedBox(height: 16),
 
         Text(
           'Facilities &\nAmenities',
-          style:
-              GoogleFonts
-                  .playfairDisplay(
+          style: GoogleFonts.playfairDisplay(
             fontSize: 35,
             height: 1.03,
-            fontWeight:
-                FontWeight.w700,
-            color:
-                Colors.white,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
 
-        const SizedBox(
-          height: 12,
-        ),
+        const SizedBox(height: 12),
 
         Text(
           'Choose the facilities available at your hostel.',
-          style:
-              GoogleFonts.dmSans(
-            color: Colors.white
-                .withOpacity(
-              0.70,
-            ),
+          style: GoogleFonts.dmSans(
+            color: Colors.white.withOpacity(0.70),
             fontSize: 12.5,
             height: 1.4,
           ),
@@ -720,45 +836,22 @@ class _OwnerStepFacilitiesState
 
   Widget _buildProgress() {
     return Row(
-      children:
-          List.generate(
-        9,
-        (index) {
-          final active =
-              index < 6;
+      children: List.generate(9, (index) {
+        final active = index < 6;
 
-          return Expanded(
-            child: Container(
-              height:
-                  active ? 4 : 3,
-              margin:
-                  EdgeInsets.only(
-                right:
-                    index < 8
-                        ? 5
-                        : 0,
-              ),
-              decoration:
-                  BoxDecoration(
-                color:
-                    active
-                        ? AppTheme
-                            .tealMint
-                        : Colors
-                            .white
-                            .withOpacity(
-                            0.22,
-                          ),
-                borderRadius:
-                    BorderRadius
-                        .circular(
-                  3,
-                ),
-              ),
+        return Expanded(
+          child: Container(
+            height: active ? 4 : 3,
+            margin: EdgeInsets.only(right: index < 8 ? 5 : 0),
+            decoration: BoxDecoration(
+              color: active
+                  ? AppTheme.tealMint
+                  : Colors.white.withOpacity(0.22),
+              borderRadius: BorderRadius.circular(3),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      }),
     );
   }
 
@@ -769,98 +862,43 @@ class _OwnerStepFacilitiesState
   Widget _buildMainCard() {
     return Container(
       width: double.infinity,
-      padding:
-          const EdgeInsets.fromLTRB(
-        18,
-        16,
-        18,
-        20,
-      ),
-      decoration:
-          BoxDecoration(
-        gradient:
-            LinearGradient(
-          begin:
-              Alignment.topLeft,
-          end:
-              Alignment.bottomRight,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: [
-            const Color(
-              0xFF063F42,
-            ).withOpacity(
-              0.90,
-            ),
+            const Color(0xFF063F42).withOpacity(0.90),
 
-            const Color(
-              0xFF023336,
-            ).withOpacity(
-              0.90,
-            ),
+            const Color(0xFF023336).withOpacity(0.90),
 
-            const Color(
-              0xFF021F22,
-            ).withOpacity(
-              0.92,
-            ),
+            const Color(0xFF021F22).withOpacity(0.92),
           ],
         ),
-        borderRadius:
-            BorderRadius.circular(
-          28,
-        ),
-        border:
-            Border.all(
-          color: AppTheme
-              .tealMint
-              .withOpacity(
-            0.22,
-          ),
-        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: AppTheme.tealMint.withOpacity(0.22)),
         boxShadow: [
           BoxShadow(
-            color:
-                Colors.black
-                    .withOpacity(
-              0.28,
-            ),
+            color: Colors.black.withOpacity(0.28),
             blurRadius: 26,
-            offset:
-                const Offset(
-              0,
-              11,
-            ),
+            offset: const Offset(0, 11),
           ),
         ],
       ),
-      child:
-          Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ===============================================================
           // HANDLE
           // ===============================================================
-
           Center(
             child: Container(
               width: 38,
               height: 4,
-              margin:
-                  const EdgeInsets.only(
-                bottom: 16,
-              ),
-              decoration:
-                  BoxDecoration(
-                color: AppTheme
-                    .tealMint
-                    .withOpacity(
-                  0.30,
-                ),
-                borderRadius:
-                    BorderRadius
-                        .circular(
-                  3,
-                ),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: AppTheme.tealMint.withOpacity(0.30),
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
           ),
@@ -868,65 +906,41 @@ class _OwnerStepFacilitiesState
           // ===============================================================
           // CARD TITLE
           // ===============================================================
-
           _buildCardHeader(),
 
-          const SizedBox(
-            height: 14,
-          ),
+          const SizedBox(height: 14),
 
           // ===============================================================
           // HOSTEL SUMMARY
           // ===============================================================
-
           _buildHostelSummary(),
 
-          const SizedBox(
-            height: 18,
-          ),
+          const SizedBox(height: 18),
 
           // ===============================================================
           // FACILITY CATEGORIES
           // ===============================================================
-
-          ..._cats.entries.map(
-            (entry) {
-              return Padding(
-                padding:
-                    const EdgeInsets.only(
-                  bottom: 18,
-                ),
-                child:
-                    _buildCategory(
-                  entry.key,
-                  entry.value,
-                ),
-              );
-            },
-          ),
+          ..._cats.entries.map((entry) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: _buildCategory(entry.key, entry.value),
+            );
+          }),
 
           // ===============================================================
           // CUSTOM FACILITIES
           // ===============================================================
-
           _buildCustomSection(),
+          if (widget.edit == null || _rooms.isNotEmpty) _buildRoomFacilities(),
 
-          if (_error != null) ...[
-            const SizedBox(
-              height: 13,
-            ),
-            _buildError(),
-          ],
+          if (_error != null) ...[const SizedBox(height: 13), _buildError()],
 
-          const SizedBox(
-            height: 18,
-          ),
+          const SizedBox(height: 18),
 
           // ===============================================================
           // NEXT
           // ===============================================================
-
-          _buildNextButton(),
+          if (widget.edit == null) _buildNextButton(),
         ],
       ),
     );
@@ -942,82 +956,41 @@ class _OwnerStepFacilitiesState
         Container(
           width: 44,
           height: 44,
-          decoration:
-              BoxDecoration(
-            color:
-                AppTheme.teal
-                    .withOpacity(
-              0.22,
-            ),
-            borderRadius:
-                BorderRadius.circular(
-              13,
-            ),
-            border:
-                Border.all(
-              color: AppTheme
-                  .tealMint
-                  .withOpacity(
-                0.18,
-              ),
-            ),
+          decoration: BoxDecoration(
+            color: AppTheme.teal.withOpacity(0.22),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: AppTheme.tealMint.withOpacity(0.18)),
           ),
-          child:
-              const Icon(
-            Icons
-                .hotel_class_rounded,
-            color:
-                AppTheme.tealMint,
+          child: const Icon(
+            Icons.hotel_class_rounded,
+            color: AppTheme.tealMint,
             size: 21,
           ),
         ),
 
-        const SizedBox(
-          width: 11,
-        ),
+        const SizedBox(width: 11),
 
         Expanded(
-          child:
-              Column(
-            crossAxisAlignment:
-                CrossAxisAlignment
-                    .start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hostel Facilities',
-                maxLines: 1,
-                overflow:
-                    TextOverflow
-                        .ellipsis,
-                style:
-                    GoogleFonts
-                        .playfairDisplay(
-                  color:
-                      Colors.white,
+                'Shared Facilities',
+                softWrap: true,
+                style: GoogleFonts.playfairDisplay(
+                  color: Colors.white,
                   fontSize: 19,
-                  fontWeight:
-                      FontWeight
-                          .w700,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
 
-              const SizedBox(
-                height: 2,
-              ),
+              const SizedBox(height: 2),
 
               Text(
-                'Select everything your hostel provides',
-                maxLines: 1,
-                overflow:
-                    TextOverflow
-                        .ellipsis,
-                style:
-                    GoogleFonts.dmSans(
-                  color: Colors
-                      .white
-                      .withOpacity(
-                    0.50,
-                  ),
+                'Common services for residents on all floors',
+                softWrap: true,
+                style: GoogleFonts.dmSans(
+                  color: Colors.white.withOpacity(0.50),
                   fontSize: 8.8,
                 ),
               ),
@@ -1025,39 +998,20 @@ class _OwnerStepFacilitiesState
           ),
         ),
 
-        const SizedBox(
-          width: 8,
-        ),
+        const SizedBox(width: 8),
 
         Container(
-          padding:
-              const EdgeInsets
-                  .symmetric(
-            horizontal: 9,
-            vertical: 6,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppTheme.teal.withOpacity(0.18),
+            borderRadius: BorderRadius.circular(10),
           ),
-          decoration:
-              BoxDecoration(
-            color:
-                AppTheme.teal
-                    .withOpacity(
-              0.18,
-            ),
-            borderRadius:
-                BorderRadius.circular(
-              10,
-            ),
-          ),
-          child:
-              Text(
+          child: Text(
             '$_selectedCount',
-            style:
-                GoogleFonts.dmSans(
-              color:
-                  AppTheme.tealMint,
+            style: GoogleFonts.dmSans(
+              color: AppTheme.tealMint,
               fontSize: 11,
-              fontWeight:
-                  FontWeight.w800,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -1072,104 +1026,53 @@ class _OwnerStepFacilitiesState
   Widget _buildHostelSummary() {
     return Container(
       width: double.infinity,
-      padding:
-          const EdgeInsets.all(
-        12,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF011F21).withOpacity(0.58),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
       ),
-      decoration:
-          BoxDecoration(
-        color:
-            const Color(
-          0xFF011F21,
-        ).withOpacity(
-          0.58,
-        ),
-        borderRadius:
-            BorderRadius.circular(
-          14,
-        ),
-        border:
-            Border.all(
-          color:
-              Colors.white
-                  .withOpacity(
-            0.10,
-          ),
-        ),
-      ),
-      child:
-          Row(
+      child: Row(
         children: [
           Container(
             width: 38,
             height: 38,
-            decoration:
-                BoxDecoration(
-              color:
-                  AppTheme.teal
-                      .withOpacity(
-                0.18,
-              ),
-              borderRadius:
-                  BorderRadius
-                      .circular(
-                11,
-              ),
+            decoration: BoxDecoration(
+              color: AppTheme.teal.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(11),
             ),
-            child:
-                const Icon(
+            child: const Icon(
               Icons.apartment_rounded,
-              color:
-                  AppTheme.tealMint,
+              color: AppTheme.tealMint,
               size: 18,
             ),
           ),
 
-          const SizedBox(
-            width: 10,
-          ),
+          const SizedBox(width: 10),
 
           Expanded(
-            child:
-                Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment
-                      .start,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   widget.hostelName,
                   maxLines: 1,
-                  overflow:
-                      TextOverflow
-                          .ellipsis,
-                  style:
-                      GoogleFonts.dmSans(
-                    color:
-                        Colors.white,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
                     fontSize: 11,
-                    fontWeight:
-                        FontWeight
-                            .w700,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
 
-                const SizedBox(
-                  height: 2,
-                ),
+                const SizedBox(height: 2),
 
                 Text(
                   '${widget.totalRooms} rooms · ${widget.totalCapacity} beds · ${widget.totalFloors} floors',
                   maxLines: 1,
-                  overflow:
-                      TextOverflow
-                          .ellipsis,
-                  style:
-                      GoogleFonts.dmSans(
-                    color: Colors
-                        .white
-                        .withOpacity(
-                      0.46,
-                    ),
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white.withOpacity(0.46),
                     fontSize: 8.3,
                   ),
                 ),
@@ -1187,81 +1090,48 @@ class _OwnerStepFacilitiesState
 
   Widget _buildCategory(
     String category,
-    List<Map<String, dynamic>>
-        facilities,
+    List<Map<String, dynamic>> facilities,
   ) {
-    final color =
-        _catColor(category);
+    final color = _catColor(category);
 
     return Column(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Container(
               width: 29,
               height: 29,
-              decoration:
-                  BoxDecoration(
-                color:
-                    color.withOpacity(
-                  0.12,
-                ),
-                borderRadius:
-                    BorderRadius.circular(
-                  9,
-                ),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(9),
               ),
-              child:
-                  Icon(
-                _categoryIcon(
-                  category,
-                ),
-                color: color,
-                size: 15,
-              ),
+              child: Icon(_categoryIcon(category), color: color, size: 15),
             ),
 
-            const SizedBox(
-              width: 8,
-            ),
+            const SizedBox(width: 8),
 
             Expanded(
-              child:
-                  Text(
+              child: Text(
                 category,
-                style:
-                    GoogleFonts.dmSans(
-                  color:
-                      Colors.white,
+                style: GoogleFonts.dmSans(
+                  color: Colors.white,
                   fontSize: 11,
-                  fontWeight:
-                      FontWeight
-                          .w800,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ],
         ),
 
-        const SizedBox(
-          height: 9,
-        ),
+        const SizedBox(height: 9),
 
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children:
-              facilities.map(
-            (facility) {
-              return _buildFacilityChip(
-                facility:
-                    facility,
-                color: color,
-              );
-            },
-          ).toList(),
+          children: facilities.map((facility) {
+            return _buildFacilityChip(facility: facility, color: color);
+          }).toList(),
         ),
       ],
     );
@@ -1272,126 +1142,59 @@ class _OwnerStepFacilitiesState
   // ===========================================================================
 
   Widget _buildFacilityChip({
-    required Map<String, dynamic>
-        facility,
+    required Map<String, dynamic> facility,
     required Color color,
   }) {
-    final selected =
-        facility['sel'] == true;
+    final selected = facility['sel'] == true;
 
     return InkWell(
       onTap: () {
         setState(() {
-          facility['sel'] =
-              !selected;
+          facility['sel'] = !selected;
 
           _error = null;
         });
       },
-      borderRadius:
-          BorderRadius.circular(
-        12,
-      ),
-      child:
-          AnimatedContainer(
-        duration:
-            const Duration(
-          milliseconds: 170,
-        ),
-        padding:
-            const EdgeInsets.symmetric(
-          horizontal: 11,
-          vertical: 9,
-        ),
-        decoration:
-            BoxDecoration(
-          color:
-              selected
-                  ? color.withOpacity(
-                      0.18,
-                    )
-                  : const Color(
-                      0xFF011F21,
-                    ).withOpacity(
-                      0.52,
-                    ),
-          borderRadius:
-              BorderRadius.circular(
-            12,
-          ),
-          border:
-              Border.all(
-            color:
-                selected
-                    ? color.withOpacity(
-                        0.70,
-                      )
-                    : Colors.white
-                        .withOpacity(
-                        0.10,
-                      ),
-            width:
-                selected
-                    ? 1.1
-                    : 0.8,
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 170),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? color.withOpacity(0.18)
+              : const Color(0xFF011F21).withOpacity(0.52),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? color.withOpacity(0.70)
+                : Colors.white.withOpacity(0.10),
+            width: selected ? 1.1 : 0.8,
           ),
         ),
-        child:
-            Row(
-          mainAxisSize:
-              MainAxisSize.min,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              facility['icon']
-                  as IconData,
+              facility['icon'] as IconData,
               size: 15,
-              color:
-                  selected
-                      ? color
-                      : Colors
-                          .white
-                          .withOpacity(
-                          0.48,
-                        ),
+              color: selected ? color : Colors.white.withOpacity(0.48),
             ),
 
-            const SizedBox(
-              width: 6,
-            ),
+            const SizedBox(width: 6),
 
             Text(
-              facility['label']
-                  .toString(),
-              style:
-                  GoogleFonts.dmSans(
-                color:
-                    selected
-                        ? Colors.white
-                        : Colors
-                            .white
-                            .withOpacity(
-                            0.68,
-                          ),
+              facility['label'].toString(),
+              style: GoogleFonts.dmSans(
+                color: selected ? Colors.white : Colors.white.withOpacity(0.68),
                 fontSize: 10,
-                fontWeight:
-                    selected
-                        ? FontWeight
-                            .w700
-                        : FontWeight
-                            .w500,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
 
             if (selected) ...[
-              const SizedBox(
-                width: 6,
-              ),
+              const SizedBox(width: 6),
 
-              Icon(
-                Icons.check_rounded,
-                size: 13,
-                color: color,
-              ),
+              Icon(Icons.check_rounded, size: 13, color: color),
             ],
           ],
         ),
@@ -1405,70 +1208,43 @@ class _OwnerStepFacilitiesState
 
   Widget _buildCustomSection() {
     return Column(
-      crossAxisAlignment:
-          CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Container(
               width: 29,
               height: 29,
-              decoration:
-                  BoxDecoration(
-                color: AppTheme
-                    .tealMint
-                    .withOpacity(
-                  0.12,
-                ),
-                borderRadius:
-                    BorderRadius
-                        .circular(
-                  9,
-                ),
+              decoration: BoxDecoration(
+                color: AppTheme.tealMint.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(9),
               ),
-              child:
-                  const Icon(
-                Icons
-                    .add_business_rounded,
-                color:
-                    AppTheme.tealMint,
+              child: const Icon(
+                Icons.add_business_rounded,
+                color: AppTheme.tealMint,
                 size: 15,
               ),
             ),
 
-            const SizedBox(
-              width: 8,
-            ),
+            const SizedBox(width: 8),
 
             Expanded(
-              child:
-                  Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment
-                        .start,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Additional Facilities',
-                    style:
-                        GoogleFonts.dmSans(
-                      color:
-                          Colors.white,
+                    style: GoogleFonts.dmSans(
+                      color: Colors.white,
                       fontSize: 11,
-                      fontWeight:
-                          FontWeight
-                              .w800,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
 
                   Text(
                     'Add something not listed above',
-                    style:
-                        GoogleFonts.dmSans(
-                      color: Colors
-                          .white
-                          .withOpacity(
-                        0.42,
-                      ),
+                    style: GoogleFonts.dmSans(
+                      color: Colors.white.withOpacity(0.42),
                       fontSize: 8,
                     ),
                   ),
@@ -1479,162 +1255,84 @@ class _OwnerStepFacilitiesState
         ),
 
         if (_customList.isNotEmpty) ...[
-          const SizedBox(
-            height: 10,
-          ),
+          const SizedBox(height: 10),
 
           Wrap(
             spacing: 7,
             runSpacing: 7,
-            children:
-                _customList.map(
-              (name) {
-                return Container(
-                  padding:
-                      const EdgeInsets
-                          .fromLTRB(
-                    10,
-                    7,
-                    5,
-                    7,
+            children: _customList.map((name) {
+              return Container(
+                padding: const EdgeInsets.fromLTRB(10, 7, 5, 7),
+                decoration: BoxDecoration(
+                  color: AppTheme.teal.withOpacity(0.16),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: AppTheme.tealMint.withOpacity(0.30),
                   ),
-                  decoration:
-                      BoxDecoration(
-                    color: AppTheme
-                        .teal
-                        .withOpacity(
-                      0.16,
-                    ),
-                    borderRadius:
-                        BorderRadius
-                            .circular(
-                      11,
-                    ),
-                    border:
-                        Border.all(
-                      color: AppTheme
-                          .tealMint
-                          .withOpacity(
-                        0.30,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name,
+                      style: GoogleFonts.dmSans(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                  child:
-                      Row(
-                    mainAxisSize:
-                        MainAxisSize.min,
-                    children: [
-                      Text(
-                        name,
-                        style:
-                            GoogleFonts.dmSans(
-                          color:
-                              Colors.white,
-                          fontSize: 9.5,
-                          fontWeight:
-                              FontWeight
-                                  .w600,
-                        ),
-                      ),
 
-                      const SizedBox(
-                        width: 5,
-                      ),
+                    const SizedBox(width: 5),
 
-                      InkWell(
-                        onTap: () {
-                          setState(() {
-                            _customList
-                                .remove(
-                              name,
-                            );
-                          });
-                        },
-                        borderRadius:
-                            BorderRadius
-                                .circular(
-                          20,
-                        ),
-                        child:
-                            Padding(
-                          padding:
-                              const EdgeInsets
-                                  .all(
-                            2,
-                          ),
-                          child:
-                              Icon(
-                            Icons
-                                .close_rounded,
-                            color: AppTheme
-                                .tealMint,
-                            size: 14,
-                          ),
+                    InkWell(
+                      onTap: () {
+                        setState(() {
+                          _customList.remove(name);
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(20),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          Icons.close_rounded,
+                          color: AppTheme.tealMint,
+                          size: 14,
                         ),
                       ),
-                    ],
-                  ),
-                );
-              },
-            ).toList(),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
           ),
         ],
 
-        const SizedBox(
-          height: 11,
-        ),
+        const SizedBox(height: 11),
 
         LayoutBuilder(
-          builder: (
-            context,
-            constraints,
-          ) {
+          builder: (context, constraints) {
             // Extra narrow screens par
             // button neeche aa jayega.
-            if (constraints
-                    .maxWidth <
-                260) {
+            if (constraints.maxWidth < 260) {
               return Column(
                 children: [
                   _customField(),
 
-                  const SizedBox(
-                    height: 8,
-                  ),
+                  const SizedBox(height: 8),
 
                   SizedBox(
-                    width:
-                        double.infinity,
+                    width: double.infinity,
                     height: 47,
-                    child:
-                        ElevatedButton.icon(
-                      onPressed:
-                          _addCustomFacility,
-                      icon:
-                          const Icon(
-                        Icons
-                            .add_rounded,
-                        size: 18,
-                      ),
-                      label:
-                          const Text(
-                        'Add Facility',
-                      ),
-                      style:
-                          ElevatedButton
-                              .styleFrom(
-                        backgroundColor:
-                            AppTheme.teal,
-                        foregroundColor:
-                            Colors.white,
+                    child: ElevatedButton.icon(
+                      onPressed: _addCustomFacility,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add Facility'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.teal,
+                        foregroundColor: Colors.white,
                         elevation: 0,
-                        shape:
-                            RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius
-                                  .circular(
-                            14,
-                          ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                     ),
@@ -1645,59 +1343,30 @@ class _OwnerStepFacilitiesState
 
             return Row(
               children: [
-                Expanded(
-                  child:
-                      _customField(),
-                ),
+                Expanded(child: _customField()),
 
-                const SizedBox(
-                  width: 8,
-                ),
+                const SizedBox(width: 8),
 
                 InkWell(
-                  onTap:
-                      _addCustomFacility,
-                  borderRadius:
-                      BorderRadius
-                          .circular(
-                    14,
-                  ),
-                  child:
-                      Container(
+                  onTap: _addCustomFacility,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
                     width: 48,
                     height: 48,
-                    decoration:
-                        BoxDecoration(
-                      color:
-                          AppTheme.teal,
-                      borderRadius:
-                          BorderRadius
-                              .circular(
-                        14,
-                      ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.teal,
+                      borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
-                          color: AppTheme
-                              .teal
-                              .withOpacity(
-                            0.20,
-                          ),
-                          blurRadius:
-                              12,
-                          offset:
-                              const Offset(
-                            0,
-                            5,
-                          ),
+                          color: AppTheme.teal.withOpacity(0.20),
+                          blurRadius: 12,
+                          offset: const Offset(0, 5),
                         ),
                       ],
                     ),
-                    child:
-                        const Icon(
-                      Icons
-                          .add_rounded,
-                      color:
-                          Colors.white,
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
                       size: 21,
                     ),
                   ),
@@ -1712,100 +1381,50 @@ class _OwnerStepFacilitiesState
 
   Widget _customField() {
     return AnimatedBuilder(
-      animation:
-          _customFocus,
-      builder: (
-        context,
-        child,
-      ) {
-        final focused =
-            _customFocus.hasFocus;
+      animation: _customFocus,
+      builder: (context, child) {
+        final focused = _customFocus.hasFocus;
 
         return AnimatedContainer(
-          duration:
-              const Duration(
-            milliseconds: 180,
-          ),
+          duration: const Duration(milliseconds: 180),
           height: 48,
-          decoration:
-              BoxDecoration(
+          decoration: BoxDecoration(
             // White input box, just like login.
-            color:
-                Colors.white
-                    .withOpacity(
-              0.94,
-            ),
-            borderRadius:
-                BorderRadius.circular(
-              14,
-            ),
-            border:
-                Border.all(
-              color:
-                  focused
-                      ? AppTheme
-                          .tealMint
-                      : Colors.white
-                          .withOpacity(
-                          0.30,
-                        ),
-              width:
-                  focused
-                      ? 1.2
-                      : 0.8,
+            color: Colors.white.withOpacity(0.94),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: focused
+                  ? AppTheme.tealMint
+                  : Colors.white.withOpacity(0.30),
+              width: focused ? 1.2 : 0.8,
             ),
           ),
-          child:
-              TextField(
-            controller:
-                _customCtrl,
-            focusNode:
-                _customFocus,
-            textInputAction:
-                TextInputAction.done,
-            textCapitalization:
-                TextCapitalization.words,
-            onSubmitted:
-                (_) {
+          child: TextField(
+            controller: _customCtrl,
+            focusNode: _customFocus,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.words,
+            onSubmitted: (_) {
               _addCustomFacility();
             },
-            style:
-                GoogleFonts.dmSans(
-              color:
-                  const Color(
-                0xFF183636,
-              ),
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF183636),
               fontSize: 12,
-              fontWeight:
-                  FontWeight.w500,
+              fontWeight: FontWeight.w500,
             ),
-            decoration:
-                InputDecoration(
-              hintText:
-                  'Add another facility',
-              hintStyle:
-                  GoogleFonts.dmSans(
-                color:
-                    const Color(
-                  0xFF81908F,
-                ),
+            decoration: InputDecoration(
+              hintText: 'Add another facility',
+              hintStyle: GoogleFonts.dmSans(
+                color: const Color(0xFF81908F),
                 fontSize: 10.5,
               ),
-              prefixIcon:
-                  Icon(
-                Icons
-                    .add_circle_outline_rounded,
-                color:
-                    const Color(
-                  0xFF07595C,
-                ),
+              prefixIcon: Icon(
+                Icons.add_circle_outline_rounded,
+                color: const Color(0xFF07595C),
                 size: 18,
               ),
-              border:
-                  InputBorder.none,
-              contentPadding:
-                  const EdgeInsets
-                      .symmetric(
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
                 horizontal: 13,
                 vertical: 13,
               ),
@@ -1823,63 +1442,28 @@ class _OwnerStepFacilitiesState
   Widget _buildError() {
     return Container(
       width: double.infinity,
-      padding:
-          const EdgeInsets
-              .symmetric(
-        horizontal: 12,
-        vertical: 10,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF7F2525).withOpacity(0.42),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFF7777).withOpacity(0.38)),
       ),
-      decoration:
-          BoxDecoration(
-        color:
-            const Color(
-          0xFF7F2525,
-        ).withOpacity(
-          0.42,
-        ),
-        borderRadius:
-            BorderRadius.circular(
-          12,
-        ),
-        border:
-            Border.all(
-          color:
-              const Color(
-            0xFFFF7777,
-          ).withOpacity(
-            0.38,
-          ),
-        ),
-      ),
-      child:
-          Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
-            Icons
-                .error_outline_rounded,
-            color:
-                Color(
-              0xFFFF8A8A,
-            ),
+            Icons.error_outline_rounded,
+            color: Color(0xFFFF8A8A),
             size: 16,
           ),
 
-          const SizedBox(
-            width: 8,
-          ),
+          const SizedBox(width: 8),
 
           Expanded(
-            child:
-                Text(
+            child: Text(
               _error!,
-              style:
-                  GoogleFonts.dmSans(
-                color:
-                    const Color(
-                  0xFFFFB5B5,
-                ),
+              style: GoogleFonts.dmSans(
+                color: const Color(0xFFFFB5B5),
                 fontSize: 10,
                 height: 1.35,
               ),
@@ -1898,73 +1482,40 @@ class _OwnerStepFacilitiesState
     return SizedBox(
       width: double.infinity,
       height: 50,
-      child:
-          ElevatedButton(
-        onPressed:
-            _next,
-        style:
-            ElevatedButton
-                .styleFrom(
-          backgroundColor:
-              AppTheme.teal,
-          foregroundColor:
-              Colors.white,
+      child: ElevatedButton(
+        onPressed: _next,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.teal,
+          foregroundColor: Colors.white,
           elevation: 0,
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius
-                    .circular(
-              15,
-            ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
           ),
         ),
-        child:
-            Row(
-          mainAxisAlignment:
-              MainAxisAlignment
-                  .center,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Flexible(
               child: Text(
                 'Next: Mess & Food',
-                overflow:
-                    TextOverflow
-                        .ellipsis,
-                style:
-                    GoogleFonts.dmSans(
-                  fontSize:
-                      13.5,
-                  fontWeight:
-                      FontWeight
-                          .w800,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.dmSans(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
 
-            const SizedBox(
-              width: 9,
-            ),
+            const SizedBox(width: 9),
 
             Container(
               width: 25,
               height: 25,
-              decoration:
-                  BoxDecoration(
-                color:
-                    Colors.white
-                        .withOpacity(
-                  0.15,
-                ),
-                shape:
-                    BoxShape.circle,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.15),
+                shape: BoxShape.circle,
               ),
-              child:
-                  const Icon(
-                Icons
-                    .restaurant_rounded,
-                size: 14,
-              ),
+              child: const Icon(Icons.restaurant_rounded, size: 14),
             ),
           ],
         ),

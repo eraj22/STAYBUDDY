@@ -10,7 +10,11 @@ import 'student_hostel_access_screen.dart';
 import 'my_bookings_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.resume = false});
+
+  /// True when the app reopened with a saved session: the screen signs the
+  /// user straight back in instead of asking for the password again.
+  final bool resume;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -32,6 +36,18 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.resume) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final saved = await AuthStore.getUser();
+        if (!mounted) return;
+        _emailCtrl.text = saved?['email']?.toString() ?? '';
+        _passwordCtrl.text = 'saved-session';
+        Api.resumeSavedSession = true;
+        await _login();
+        Api.resumeSavedSession = false;
+        if (mounted) _passwordCtrl.clear();
+      });
+    }
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
@@ -226,161 +242,169 @@ class _LoginScreenState extends State<LoginScreen>
                     // of pushing it down to the bottom of the phone frame.
                     const SizedBox(height: 28),
 
-                    // Bottom sheet
-                    AnimatedBuilder(
-                      animation: _controller,
-                      builder: (_, child) => Transform.translate(
-                        offset: Offset(0, _sheetSlide.value),
-                        child: Opacity(opacity: _sheetFade.value, child: child),
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(26, 28, 26, 24),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              const Color(0xFF064A4D).withOpacity(0.92),
-                              const Color(0xFF02282B).withOpacity(0.94),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                            color: AppTheme.tealMint.withOpacity(0.25),
-                          ),
+                    // Keep the login form compact in the desktop preview.
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: ResponsiveShell.isWebPreview(context)
+                              ? 560
+                              : double.infinity,
                         ),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Handle
-                              Center(
-                                child: Container(
-                                  width: 40,
-                                  height: 4,
-                                  margin: const EdgeInsets.only(bottom: 22),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.border,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
+                        child: AnimatedBuilder(
+                          animation: _controller,
+                          builder: (_, child) => Transform.translate(
+                            offset: Offset(0, _sheetSlide.value),
+                            child: Opacity(
+                              opacity: _sheetFade.value,
+                              child: child,
+                            ),
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.fromLTRB(26, 28, 26, 24),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  const Color(0xFF064A4D).withOpacity(0.92),
+                                  const Color(0xFF02282B).withOpacity(0.94),
+                                ],
                               ),
-
-                              Text(
-                                'Student Login',
-                                style: GoogleFonts.playfairDisplay(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: AppTheme.tealMint.withOpacity(0.25),
                               ),
-                              const SizedBox(height: 22),
-
-                              // Email field
-                              _buildField(
-                                controller: _emailCtrl,
-                                hint: 'Email address',
-                                icon: Icons.mail_outline_rounded,
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Password field
-                              _buildField(
-                                controller: _passwordCtrl,
-                                hint: 'Password',
-                                icon: Icons.lock_outline_rounded,
-                                obscure: _obscurePassword,
-                                suffix: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    size: 20,
-                                    color: AppTheme.textMuted,
-                                  ),
-                                  onPressed: () => setState(
-                                    () => _obscurePassword = !_obscurePassword,
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 10),
-
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton(
-                                  onPressed: _forgotPassword,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppTheme.teal,
-                                    padding: EdgeInsets.zero,
-                                  ),
-                                  child: Text(
-                                    'Forgot password?',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 8),
-
-                              // Login button
-                              SizedBox(
-                                width: double.infinity,
-                                height: 52,
-                                child: ElevatedButton(
-                                  onPressed: _loading ? null : _login,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.teal,
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'Login',
-                                    style: GoogleFonts.dmSans(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 18),
-
-                              // Sign up link
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (!ResponsiveShell.isWebPreview(context))
+                                    Center(
+                                      child: Container(
+                                        width: 40,
+                                        height: 4,
+                                        margin:
+                                            const EdgeInsets.only(bottom: 22),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.border,
+                                          borderRadius:
+                                              BorderRadius.circular(2),
+                                        ),
+                                      ),
+                                    ),
                                   Text(
-                                    "Don't have an account? ",
-                                    style: GoogleFonts.dmSans(
-                                      color: Colors.white.withOpacity(0.64),
-                                      fontSize: 13,
+                                    'Student Login',
+                                    style: GoogleFonts.playfairDisplay(
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
                                     ),
                                   ),
-                                  GestureDetector(
-                                    onTap: () => Navigator.pushNamed(
-                                      context,
-                                      Routes.signup,
-                                    ),
-                                    child: Text(
-                                      'Sign up',
-                                      style: GoogleFonts.dmSans(
-                                        color: AppTheme.tealMint,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
+                                  const SizedBox(height: 22),
+                                  _buildField(
+                                    controller: _emailCtrl,
+                                    hint: 'Email address',
+                                    icon: Icons.mail_outline_rounded,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _buildField(
+                                    controller: _passwordCtrl,
+                                    hint: 'Password',
+                                    icon: Icons.lock_outline_rounded,
+                                    obscure: _obscurePassword,
+                                    suffix: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        size: 20,
+                                        color: AppTheme.textMuted,
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _obscurePassword =
+                                            !_obscurePassword,
                                       ),
                                     ),
                                   ),
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: _forgotPassword,
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppTheme.teal,
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                      child: Text(
+                                        'Forgot password?',
+                                        style: GoogleFonts.dmSans(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Center(
+                                    child: SizedBox(
+                                      width:
+                                          ResponsiveShell.isWebPreview(context)
+                                              ? 240
+                                              : double.infinity,
+                                      height: 52,
+                                      child: ElevatedButton(
+                                        onPressed: _loading ? null : _login,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppTheme.teal,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Login',
+                                          style: GoogleFonts.dmSans(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        "Don't have an account? ",
+                                        style: GoogleFonts.dmSans(
+                                          color: Colors.white.withOpacity(0.64),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: () => Navigator.pushNamed(
+                                          context,
+                                          Routes.signup,
+                                        ),
+                                        child: Text(
+                                          'Sign up',
+                                          style: GoogleFonts.dmSans(
+                                            color: AppTheme.tealMint,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),

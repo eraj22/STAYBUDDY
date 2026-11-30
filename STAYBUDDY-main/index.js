@@ -11,7 +11,13 @@ const express = require("express");
 const cors = require("cors");
 const crypto = require("crypto");
 const { Pool } = require("pg");
+// DATE columns (due dates, billing months, penalty dates...) are calendar days,
+// not instants. Return them as "YYYY-MM-DD" so they are not shifted to the
+// previous day when converted to UTC (Pakistan is UTC+5).
+require("pg").types.setTypeParser(1082, (value) => value);
 const nodemailer = require("nodemailer");
+const { applicationDefault, getApps, initializeApp } = require("firebase-admin/app");
+const { getMessaging } = require("firebase-admin/messaging");
 const { registerAttendanceRoutes } = require("./attendance_routes");
 const { registerEmergencyRoutes } = require("./emergency_routes");
 const { registerVerificationRoutes } = require("./verification_routes");
@@ -25,16 +31,36 @@ const { registerPhase3Routes } = require("./phase3_routes");
 const { registerParentPhase3Routes } = require("./parent_phase3_routes");
 const { registerParentServicesRoutes } = require("./parent_services_routes");
 const { registerDiscoveryCompletionRoutes } = require("./discovery_completion_routes");
+const { registerAdminPortalRoutes } = require("./admin_portal_routes");
+const { registerStudentCompletionRoutes } = require("./student_completion_routes");
+const { registerWardenCompletionRoutes } = require("./warden_completion_routes");
+const { registerParentCompletionRoutes } = require("./parent_completion_routes");
+const { registerGuardianRoutes } = require("./guardian_routes");
 const { registerBookingDocumentRoutes } = require("./booking_document_routes");
 const { registerRagChatRoutes } = require("./rag_chat_routes");
 const { registerQrAttendanceRoutes } = require("./qr_attendance_routes");
 const { registerPostedGateAttendanceRoutes } = require("./posted_gate_attendance_routes");
 const { registerWardenOperationsRoutes } = require("./warden_operations_routes");
-const { registerOwnerOperationsRoutes } = require("./owner_operations_routes");
 const { enqueueOperationalJob, deliveryDedupeKey } = require("./job_queue");
 const { hashPassword, isPassword, verifyPassword } = require("./passwords");
 const { analyzeCsvComplaint } = require("./complaint_csv_model");
-const { getLiveRecommendations } = require("./live_recommendation_engine");
+
+let firebaseMessaging = null;
+try {
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    const firebaseApp = getApps()[0] || initializeApp({ credential: applicationDefault() });
+    if (firebaseApp) {
+      firebaseMessaging = getMessaging(firebaseApp);
+    }
+    if (firebaseMessaging) {
+      console.log("Firebase push notifications ready");
+    }
+  } else {
+    console.warn("Firebase push notifications are disabled: GOOGLE_APPLICATION_CREDENTIALS is not set");
+  }
+} catch (error) {
+  console.error("Firebase push initialization failed:", error.message);
+}
 
 const {
   buildUserPreferenceFromHistory,
@@ -50,7 +76,7 @@ app.use(cors());
 app.post("/api/payments/webhook/stripe", express.raw({ type: "application/json" }), (_req, res) => {
   res.status(410).json({ error: "In-app payment processing is disabled; submit a payment receipt instead" });
 });
-app.use(express.json({ limit: "8mb" }));
+app.use(express.json({ limit: "16mb" }));
 
 // Connect PostgreSQL
 const pool = new Pool({
@@ -98,7 +124,7 @@ async function ensurePasswordResetTable() {
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       token_hash CHAR(64) NOT NULL UNIQUE,
-      expires_at TIMESTAMPTZ NOT NULL,
+      expires_at TIMESTAMPTZ,
       used_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
@@ -138,6 +164,16 @@ const authSessionsReady = pool.query(`
 
 let operationalTablesReady;
 async function ensureOperationalTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS notification_device_tokens (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      platform VARCHAR(20) NOT NULL DEFAULT 'unknown',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   await pool.query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
   await pool.query("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'parent', 'owner', 'warden', 'admin'))");
   await pool.query(`
@@ -150,11 +186,46 @@ async function ensureOperationalTables() {
       food_preference VARCHAR(30), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query(`CREATE TABLE IF NOT EXISTS user_push_tokens (
-    id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token VARCHAR(512) NOT NULL UNIQUE, platform VARCHAR(30), active BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_guardians (
+      id BIGSERIAL PRIMARY KEY,
+      student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(160) NOT NULL,
+      phone VARCHAR(32) NOT NULL,
+      email VARCHAR(254),
+      relation VARCHAR(80) NOT NULL,
+      is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS student_guardians_student_idx ON student_guardians(student_user_id)");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS student_roommate_preferences (
+      student_user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      institute_or_workplace VARCHAR(240),
+      daily_schedule VARCHAR(80),
+      sleep_schedule VARCHAR(80),
+      cleanliness VARCHAR(80),
+      roommate_notes VARCHAR(1000),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  // A bed becomes occupied only after both a room and bed number are assigned.
+  // This also repairs older records that were created before that rule existed.
+  await pool.query(`
+    UPDATE hostels h
+       SET available_capacity = GREATEST(
+         0,
+         h.total_capacity - COALESCE((
+           SELECT COUNT(*)::int
+             FROM bookings b
+            WHERE b.hostel_id = h.id
+              AND b.status = 'confirmed'
+              AND b.room_id IS NOT NULL
+              AND b.bed_number IS NOT NULL
+         ), 0)
+       )
+  `);
 
 
   await pool.query(`
@@ -191,7 +262,8 @@ async function ensureOperationalTables() {
   await pool.query(`
     ALTER TABLE rooms
       ADD COLUMN IF NOT EXISTS floor_label VARCHAR(80) NOT NULL DEFAULT 'Ground Floor',
-      ADD COLUMN IF NOT EXISTS amenities JSONB NOT NULL DEFAULT '[]'::jsonb
+      ADD COLUMN IF NOT EXISTS amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS ac_included BOOLEAN NOT NULL DEFAULT false
   `);
   await pool.query(`
     ALTER TABLE bookings
@@ -212,6 +284,7 @@ async function ensureOperationalTables() {
   `);
   await pool.query(`
     ALTER TABLE location_sharing_sessions
+      ALTER COLUMN expires_at DROP NOT NULL,
       ADD COLUMN IF NOT EXISTS history_enabled BOOLEAN NOT NULL DEFAULT false,
       ADD COLUMN IF NOT EXISTS geofencing_enabled BOOLEAN NOT NULL DEFAULT false
   `);
@@ -280,6 +353,20 @@ async function ensureOperationalTables() {
     CREATE INDEX IF NOT EXISTS warden_profiles_status_idx
     ON warden_profiles (account_status)
   `);
+  await pool.query("ALTER TABLE warden_profiles ADD COLUMN IF NOT EXISTS personal_email VARCHAR(255)");
+  await pool.query(`
+    INSERT INTO warden_profiles (warden_user_id, personal_email)
+    SELECT u.id, u.email
+    FROM users u
+    WHERE u.role='warden' AND u.email NOT LIKE '%@staybuddy.local'
+    ON CONFLICT (warden_user_id) DO UPDATE SET
+      personal_email=COALESCE(NULLIF(warden_profiles.personal_email,''), EXCLUDED.personal_email)
+  `);
+  await pool.query(`
+    UPDATE users u
+    SET email='warden.' || u.id::text || '@staybuddy.local'
+    WHERE u.role='warden' AND u.email NOT LIKE '%@staybuddy.local'
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS complaint_status_history (
@@ -289,6 +376,14 @@ async function ensureOperationalTables() {
     )
   `);
   await pool.query("ALTER TABLE complaints ADD COLUMN IF NOT EXISTS priority VARCHAR(20) NOT NULL DEFAULT 'medium', ADD COLUMN IF NOT EXISTS sla_due_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS escalated_at TIMESTAMPTZ");
+  await pool.query("ALTER TABLE complaints ADD COLUMN IF NOT EXISTS is_anonymous BOOLEAN NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS triage_requires_review BOOLEAN NOT NULL DEFAULT false");
+  await pool.query(`CREATE TABLE IF NOT EXISTS complaint_ai_feedback (
+    id BIGSERIAL PRIMARY KEY,
+    complaint_id INTEGER NOT NULL UNIQUE REFERENCES complaints(id) ON DELETE CASCADE,
+    original_category VARCHAR(80), original_priority VARCHAR(20), confidence NUMERIC(5,4),
+    final_category VARCHAR(80) NOT NULL, final_priority VARCHAR(20) NOT NULL,
+    corrected_by_user_id INTEGER NOT NULL REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
   await pool.query(`CREATE TABLE IF NOT EXISTS complaint_evidence (id BIGSERIAL PRIMARY KEY, complaint_id INTEGER NOT NULL REFERENCES complaints(id) ON DELETE CASCADE, storage_provider VARCHAR(40) NOT NULL, storage_key TEXT NOT NULL UNIQUE, checksum CHAR(64) NOT NULL, original_filename VARCHAR(255) NOT NULL, content_type VARCHAR(120) NOT NULL, byte_size BIGINT NOT NULL CHECK (byte_size>0 AND byte_size<=5242880), uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id), deleted_at TIMESTAMPTZ, deleted_by_user_id INTEGER REFERENCES users(id), retention_until TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS complaint_investigations (id BIGSERIAL PRIMARY KEY, complaint_id INTEGER NOT NULL REFERENCES complaints(id) ON DELETE CASCADE, findings TEXT NOT NULL, root_cause TEXT, immediate_actions TEXT, preventive_measures TEXT, created_by_user_id INTEGER NOT NULL REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS complaint_owner_escalations (id BIGSERIAL PRIMARY KEY, complaint_id INTEGER NOT NULL UNIQUE REFERENCES complaints(id) ON DELETE CASCADE, reason TEXT NOT NULL, urgency VARCHAR(20) NOT NULL CHECK (urgency IN ('high','urgent')), idempotency_key VARCHAR(160) NOT NULL UNIQUE, escalated_by_user_id INTEGER NOT NULL REFERENCES users(id), escalated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
@@ -486,7 +581,7 @@ await pool.query(`
       invitation_token_hash CHAR(64) NOT NULL UNIQUE,
       status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'active', 'revoked')),
-      expires_at TIMESTAMPTZ NOT NULL,
+      expires_at TIMESTAMPTZ,
       accepted_at TIMESTAMPTZ,
       revoked_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -515,6 +610,191 @@ await pool.query(`
 // databases run the current owner, warden, and resident screens without a
 // manual migration step.
 async function ensurePortalCompatibilityColumns() {
+  await ensureBookingApplicationTable();
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS warden_student_records (
+      student_user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE CASCADE,
+      cnic VARCHAR(20), address TEXT,
+      guardian_name VARCHAR(160), guardian_relationship VARCHAR(80),
+      guardian_phone VARCHAR(30), guardian_email VARCHAR(180), guardian_address TEXT,
+      created_by_warden_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    ALTER TABLE warden_student_records
+      ADD COLUMN IF NOT EXISTS student_city VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS institute VARCHAR(180),
+      ADD COLUMN IF NOT EXISTS department VARCHAR(180),
+      ADD COLUMN IF NOT EXISTS admission_date DATE,
+      ADD COLUMN IF NOT EXISTS planned_joining_date DATE,
+      ADD COLUMN IF NOT EXISTS guardian_cnic VARCHAR(20),
+      ADD COLUMN IF NOT EXISTS guardian_city VARCHAR(120),
+      ADD COLUMN IF NOT EXISTS personal_email VARCHAR(180)
+  `);
+  await pool.query(`
+    ALTER TABLE student_guardians
+      ADD COLUMN IF NOT EXISTS cnic VARCHAR(20),
+      ADD COLUMN IF NOT EXISTS address TEXT,
+      ADD COLUMN IF NOT EXISTS city VARCHAR(120)
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS parent_profiles (
+      parent_user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      personal_email VARCHAR(254),
+      phone VARCHAR(30),
+      relation VARCHAR(32),
+      cnic VARCHAR(20),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  // Preserve the guardian details entered during student registration. They
+  // are profile data, separate from a StayBuddy-generated sign-in address.
+  await pool.query(`
+    INSERT INTO parent_profiles (parent_user_id, personal_email, phone, relation, cnic)
+    SELECT DISTINCT ON (link.parent_user_id)
+      link.parent_user_id,
+      COALESCE(NULLIF(record.guardian_email,''), NULLIF(application.parent_email,''),
+        NULLIF(CASE WHEN parent.email ILIKE '%@staybuddy.local' THEN NULL ELSE parent.email END,'')),
+      COALESCE(NULLIF(record.guardian_phone,''), NULLIF(application.parent_phone,''), NULLIF(parent.phone,'')),
+      COALESCE(NULLIF(record.guardian_relationship,''), NULLIF(application.parent_relation,'')),
+      COALESCE(NULLIF(record.guardian_cnic,''), NULLIF(application.parent_cnic,''))
+    FROM parent_student_links link
+    JOIN users parent ON parent.id=link.parent_user_id
+    LEFT JOIN LATERAL (
+      SELECT guardian_email,guardian_phone,guardian_relationship,guardian_cnic
+      FROM warden_student_records
+      WHERE student_user_id=link.student_user_id
+      ORDER BY updated_at DESC
+      LIMIT 1
+    ) record ON true
+    LEFT JOIN LATERAL (
+      SELECT app.parent_email,app.parent_phone,app.parent_relation,app.parent_cnic
+      FROM bookings booking
+      JOIN booking_applications app ON app.booking_id=booking.id
+      WHERE booking.user_id=link.student_user_id
+      ORDER BY booking.updated_at DESC,booking.id DESC
+      LIMIT 1
+    ) application ON true
+    WHERE link.status='active'
+    ON CONFLICT (parent_user_id) DO UPDATE SET
+      personal_email=COALESCE(NULLIF(parent_profiles.personal_email,''), EXCLUDED.personal_email),
+      phone=COALESCE(NULLIF(parent_profiles.phone,''), EXCLUDED.phone),
+      relation=COALESCE(NULLIF(parent_profiles.relation,''), EXCLUDED.relation),
+      cnic=COALESCE(NULLIF(parent_profiles.cnic,''), EXCLUDED.cnic)
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hostel_meal_menus (
+      id SERIAL PRIMARY KEY, hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE CASCADE,
+      day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+      meal_key VARCHAR(20) NOT NULL CHECK (meal_key IN ('breakfast','lunch','dinner')),
+      menu_text VARCHAR(500) NOT NULL, updated_by_warden_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(hostel_id,day_of_week,meal_key)
+    )
+  `);
+  // Older warden-created records were stored only in warden_student_records.
+  // Give every such resident a real, unallocated confirmed booking so the
+  // dashboard, owner lists, attendance, fees, chat and room allocation all
+  // read the same shared source of truth.
+  await pool.query(`
+    INSERT INTO bookings (user_id,hostel_id,check_in,check_out,status,currency,updated_at)
+    SELECT d.student_user_id,d.hostel_id,CURRENT_DATE,CURRENT_DATE + 30,'confirmed','PKR',NOW()
+      FROM warden_student_records d
+     WHERE NOT EXISTS (
+       SELECT 1 FROM bookings b
+        WHERE b.user_id=d.student_user_id AND b.hostel_id=d.hostel_id
+          AND b.status IN ('pending','confirmed')
+     )
+  `);
+  await pool.query(`
+    INSERT INTO booking_applications
+      (booking_id,student_name,student_email,student_phone,student_cnic,student_city,university,department,parent_name,parent_phone,parent_cnic,parent_relation,parent_city,parent_email,admission_date,planned_joining_date)
+    SELECT b.id,u.name,d.personal_email,u.phone,d.cnic,d.student_city,d.institute,d.department,
+           d.guardian_name,d.guardian_phone,d.guardian_cnic,d.guardian_relationship,d.guardian_city,d.guardian_email,
+           d.admission_date,d.planned_joining_date
+      FROM warden_student_records d
+      JOIN users u ON u.id=d.student_user_id
+      JOIN bookings b ON b.user_id=d.student_user_id AND b.hostel_id=d.hostel_id AND b.status IN ('pending','confirmed')
+     WHERE NOT EXISTS (SELECT 1 FROM booking_applications a WHERE a.booking_id=b.id)
+  `);
+  await pool.query("ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_conversation_type_check");
+  await pool.query("ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_check");
+  await pool.query("ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_participants_check");
+  await pool.query("ALTER TABLE conversations ADD CONSTRAINT conversations_conversation_type_check CHECK (conversation_type IN ('parent_student','parent_staff','warden_student','warden_parent'))");
+  await pool.query("ALTER TABLE conversations ADD CONSTRAINT conversations_participants_check CHECK ((conversation_type='parent_student' AND hostel_id IS NULL AND staff_user_id IS NULL) OR (conversation_type IN ('parent_staff','warden_student','warden_parent') AND hostel_id IS NOT NULL AND staff_user_id IS NOT NULL))");
+  await pool.query("ALTER TABLE conversation_messages ADD COLUMN IF NOT EXISTS deleted_for_everyone_at TIMESTAMPTZ");
+  await pool.query("ALTER TABLE conversation_messages ADD COLUMN IF NOT EXISTS deleted_for_everyone_by INTEGER REFERENCES users(id)");
+  await pool.query("ALTER TABLE conversation_messages ADD COLUMN IF NOT EXISTS audio_data TEXT");
+  await pool.query("ALTER TABLE conversation_messages ADD COLUMN IF NOT EXISTS audio_mime VARCHAR(40)");
+  await pool.query(`CREATE TABLE IF NOT EXISTS conversation_message_attachments (
+    id BIGSERIAL PRIMARY KEY,
+    message_id BIGINT NOT NULL REFERENCES conversation_messages(id) ON DELETE CASCADE,
+    uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    storage_provider VARCHAR(40) NOT NULL, storage_key TEXT NOT NULL UNIQUE,
+    checksum CHAR(64) NOT NULL, original_filename VARCHAR(255) NOT NULL,
+    content_type VARCHAR(100) NOT NULL, byte_size BIGINT NOT NULL,
+    scan_status VARCHAR(30) NOT NULL DEFAULT 'accepted', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query("ALTER TABLE conversation_message_attachments DROP CONSTRAINT IF EXISTS conversation_message_attachments_content_type_check");
+  await pool.query(`ALTER TABLE conversation_message_attachments ADD CONSTRAINT conversation_message_attachments_content_type_check CHECK (content_type IN (
+    'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain','image/jpeg','image/png','image/gif','image/webp','video/mp4','video/quicktime','video/webm',
+    'audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/webm'
+  ))`);
+  await pool.query("ALTER TABLE conversation_message_attachments DROP CONSTRAINT IF EXISTS conversation_message_attachments_byte_size_check");
+  await pool.query("ALTER TABLE conversation_message_attachments ADD CONSTRAINT conversation_message_attachments_byte_size_check CHECK (byte_size BETWEEN 1 AND 10485760)");
+  await pool.query("CREATE INDEX IF NOT EXISTS conversation_message_attachments_message_idx ON conversation_message_attachments(message_id,created_at)");
+  await pool.query(`CREATE TABLE IF NOT EXISTS conversation_message_attachment_audit_events (
+    id BIGSERIAL PRIMARY KEY,
+    attachment_id BIGINT NOT NULL REFERENCES conversation_message_attachments(id) ON DELETE CASCADE,
+    event_type VARCHAR(40) NOT NULL CHECK (event_type IN ('uploaded','downloaded')),
+    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS student_hostel_chat_messages (
+    id BIGSERIAL PRIMARY KEY,
+    hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE CASCADE,
+    sender_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    channel VARCHAR(20) NOT NULL CHECK (channel IN ('roommates','parents','warden','group')),
+    body TEXT NOT NULL CHECK (char_length(trim(body)) BETWEEN 1 AND 4000),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS student_hostel_chat_message_attachments (
+    id BIGSERIAL PRIMARY KEY,
+    message_id BIGINT NOT NULL REFERENCES student_hostel_chat_messages(id) ON DELETE CASCADE,
+    uploaded_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    storage_provider VARCHAR(40) NOT NULL, storage_key TEXT NOT NULL UNIQUE,
+    checksum CHAR(64) NOT NULL, original_filename VARCHAR(255) NOT NULL,
+    content_type VARCHAR(100) NOT NULL, byte_size BIGINT NOT NULL,
+    scan_status VARCHAR(30) NOT NULL DEFAULT 'accepted', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query("ALTER TABLE student_hostel_chat_message_attachments DROP CONSTRAINT IF EXISTS student_hostel_chat_message_attachments_content_type_check");
+  await pool.query(`ALTER TABLE student_hostel_chat_message_attachments ADD CONSTRAINT student_hostel_chat_message_attachments_content_type_check CHECK (content_type IN (
+    'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain','image/jpeg','image/png','image/gif','image/webp','video/mp4','video/quicktime','video/webm',
+    'audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/webm'
+  ))`);
+  await pool.query("ALTER TABLE student_hostel_chat_message_attachments DROP CONSTRAINT IF EXISTS student_hostel_chat_message_attachments_byte_size_check");
+  await pool.query("ALTER TABLE student_hostel_chat_message_attachments ADD CONSTRAINT student_hostel_chat_message_attachments_byte_size_check CHECK (byte_size BETWEEN 1 AND 10485760)");
+  await pool.query("CREATE INDEX IF NOT EXISTS student_hostel_chat_message_attachments_message_idx ON student_hostel_chat_message_attachments(message_id,created_at)");
+  await pool.query(`CREATE TABLE IF NOT EXISTS student_hostel_chat_message_attachment_audit_events (
+    id BIGSERIAL PRIMARY KEY,
+    attachment_id BIGINT NOT NULL REFERENCES student_hostel_chat_message_attachments(id) ON DELETE CASCADE,
+    event_type VARCHAR(40) NOT NULL CHECK (event_type IN ('uploaded','downloaded')),
+    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS conversation_message_user_deletions (
+    message_id BIGINT NOT NULL REFERENCES conversation_messages(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (message_id,user_id)
+  )`);
   await pool.query(`
     ALTER TABLE hostels
       ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(40),
@@ -529,7 +809,8 @@ async function ensurePortalCompatibilityColumns() {
   await pool.query(`
     ALTER TABLE rooms
       ADD COLUMN IF NOT EXISTS floor_label VARCHAR(80) NOT NULL DEFAULT 'Ground Floor',
-      ADD COLUMN IF NOT EXISTS amenities JSONB NOT NULL DEFAULT '[]'::jsonb
+      ADD COLUMN IF NOT EXISTS amenities JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS ac_included BOOLEAN NOT NULL DEFAULT false
   `);
   await pool.query(`
     ALTER TABLE bookings
@@ -549,6 +830,7 @@ async function ensurePortalCompatibilityColumns() {
     )
   `);
   await pool.query(`ALTER TABLE location_sharing_sessions
+    ALTER COLUMN expires_at DROP NOT NULL,
     ADD COLUMN IF NOT EXISTS history_enabled BOOLEAN NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS geofencing_enabled BOOLEAN NOT NULL DEFAULT false`);
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS location_sharing_one_active_session ON location_sharing_sessions (student_user_id) WHERE revoked_at IS NULL");
@@ -640,6 +922,7 @@ async function ensurePortalCompatibilityColumns() {
     amount NUMERIC(12,2) NOT NULL, received_on DATE NOT NULL, note VARCHAR(1000), received_by_warden_id INTEGER NOT NULL REFERENCES users(id),
     voided_at TIMESTAMPTZ, voided_by_user_id INTEGER REFERENCES users(id), void_reason VARCHAR(1000), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await pool.query("ALTER TABLE warden_cash_fee_payments ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40) NOT NULL DEFAULT 'Cash'");
   await pool.query(`ALTER TABLE complaints
     ADD COLUMN IF NOT EXISTS room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
     ADD COLUMN IF NOT EXISTS bed_number VARCHAR(40)`);
@@ -681,7 +964,11 @@ async function ensurePortalCompatibilityColumns() {
   `);
   console.log("Portal database compatibility fields ready");
 }
-operationalTablesReady = ensurePortalCompatibilityColumns();
+// Run both sets of startup migrations.  Previously this assignment replaced the
+// earlier operational-table migration, so tables such as student_guardians were
+// never created on a fresh database.
+operationalTablesReady = ensureOperationalTables()
+  .then(() => ensurePortalCompatibilityColumns());
 
 let hostelAccessCredentialTableReady;
 function ensureHostelAccessCredentialTable() {
@@ -718,6 +1005,7 @@ function ensureStudentHubTables() {
       )`);
       await pool.query("ALTER TABLE student_room_change_requests ADD COLUMN IF NOT EXISTS requested_room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL");
       await pool.query("ALTER TABLE student_room_change_requests ADD COLUMN IF NOT EXISTS requested_bed_number VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_change_requests ADD COLUMN IF NOT EXISTS requested_roommate_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL");
       await pool.query(`CREATE TABLE IF NOT EXISTS student_hostel_feedback (
         id BIGSERIAL PRIMARY KEY, student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE CASCADE,
@@ -732,13 +1020,32 @@ function ensureStudentHubTables() {
         body TEXT NOT NULL CHECK (char_length(trim(body)) BETWEEN 1 AND 4000),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )`);
+      await pool.query("ALTER TABLE student_hostel_chat_messages ADD COLUMN IF NOT EXISTS audio_data TEXT");
+      await pool.query("ALTER TABLE student_hostel_chat_messages ADD COLUMN IF NOT EXISTS audio_mime VARCHAR(40)");
       await pool.query(`CREATE TABLE IF NOT EXISTS student_room_preferences (
         student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         hostel_id INTEGER NOT NULL REFERENCES hostels(id) ON DELETE CASCADE,
         culture_preference VARCHAR(160), caste_preference VARCHAR(160), university_preference VARCHAR(240),
+        sleep_schedule VARCHAR(40), daily_schedule VARCHAR(40), cleanliness VARCHAR(40),
+        food_preference VARCHAR(30), study_habits VARCHAR(40), smoking_preference VARCHAR(40),
+        guest_policy VARCHAR(40), noise_preference VARCHAR(40),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (student_user_id, hostel_id)
       )`);
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS sleep_schedule VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS daily_schedule VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS cleanliness VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS food_preference VARCHAR(30)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS study_habits VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS smoking_preference VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS guest_policy VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS noise_preference VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS roommate_description TEXT");
+      await pool.query("ALTER TABLE student_roommate_preferences ADD COLUMN IF NOT EXISTS food_preference VARCHAR(30)");
+      await pool.query("ALTER TABLE student_roommate_preferences ADD COLUMN IF NOT EXISTS study_habits VARCHAR(40)");
+      await pool.query("ALTER TABLE student_roommate_preferences ADD COLUMN IF NOT EXISTS smoking_preference VARCHAR(40)");
+      await pool.query("ALTER TABLE student_roommate_preferences ADD COLUMN IF NOT EXISTS guest_policy VARCHAR(40)");
+      await pool.query("ALTER TABLE student_roommate_preferences ADD COLUMN IF NOT EXISTS noise_preference VARCHAR(40)");
       await pool.query(`CREATE TABLE IF NOT EXISTS complaint_attachments (
         id BIGSERIAL PRIMARY KEY, complaint_id INTEGER NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
         data_uri TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -752,14 +1059,19 @@ function ensureStudentHubTables() {
 let bookingApplicationTableReady;
 function ensureBookingApplicationTable() {
   if (!bookingApplicationTableReady) {
-    bookingApplicationTableReady = pool.query(`CREATE TABLE IF NOT EXISTS booking_applications (
+    bookingApplicationTableReady = (async () => {
+      await pool.query(`CREATE TABLE IF NOT EXISTS booking_applications (
       booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
       student_name VARCHAR(160), student_email VARCHAR(254), student_phone VARCHAR(32), student_cnic VARCHAR(32),
       university VARCHAR(240), department VARCHAR(240), semester VARCHAR(32), gender VARCHAR(32), occupation VARCHAR(80), degree VARCHAR(80),
       parent_name VARCHAR(160), parent_phone VARCHAR(32), parent_cnic VARCHAR(32), parent_relation VARCHAR(80), parent_city VARCHAR(240), parent_email VARCHAR(254),
       secondary_guardian_name VARCHAR(160), secondary_guardian_phone VARCHAR(32), secondary_guardian_cnic VARCHAR(32), secondary_guardian_relation VARCHAR(80), secondary_guardian_email VARCHAR(254),
       special_requirements TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`);
+      )`);
+      await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS admission_date DATE");
+      await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS planned_joining_date DATE");
+      await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS student_city VARCHAR(240)");
+    })();
   }
   return bookingApplicationTableReady;
 }
@@ -878,7 +1190,7 @@ async function requireAuth(req, res, next) {
   const user = verifyAuthToken(token);
   if (!user) return res.status(401).json({ error: "Missing, expired, or invalid auth token" });
   try {
-    const active = await pool.query(`SELECT u.id,u.role,u.account_status
+    const active = await pool.query(`SELECT u.id,u.role,u.account_status,u.name
       FROM auth_sessions s JOIN users u ON u.id=s.user_id
       WHERE s.id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.account_status='active'`, [user.sessionId, user.id]);
     if (!active.rowCount || active.rows[0].role !== user.role) return res.status(401).json({ error: "Session is revoked, expired, or disabled" });
@@ -887,7 +1199,7 @@ async function requireAuth(req, res, next) {
       if (!warden.rowCount) return res.status(403).json({ error: "Warden account is disabled or unassigned" });
     }
     await pool.query("UPDATE auth_sessions SET last_seen_at=NOW() WHERE id=$1", [user.sessionId]);
-    req.user = user;
+    req.user = { ...user, name: active.rows[0].name };
     next();
   } catch (error) { next(error); }
 }
@@ -921,15 +1233,112 @@ async function parentHasStudent(client, parentUserId, studentUserId) {
   );
   return result.rowCount === 1;
 }
+const DEFAULT_VERIFICATION_CHECKLIST = [
+  ["ownership_proof", "Ownership or lease documents verified"],
+  ["owner_identity", "Owner CNIC / identity verified"],
+  ["fire_safety", "Fire safety equipment and exits present"],
+  ["building_safety", "Building structure and electrical safety acceptable"],
+  ["sanitation", "Washrooms, water and sanitation acceptable"],
+  ["photos_match", "Listing photos and details match the property"],
+];
+// Best-effort notification to every owner and warden of a hostel.
+async function notifyHostelStaff(hostelId, type, title, body, data, preferenceColumn = "booking_updates") {
+  try {
+    const staff = await pool.query(
+      `SELECT owner_user_id AS user_id FROM hostel_owners WHERE hostel_id=$1
+       UNION SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$1`, [hostelId]);
+    for (const row of staff.rows) await createNotification(pool, row.user_id, type, title, body, data, preferenceColumn);
+  } catch (error) { console.error("Staff notification failed:", error.message); }
+}
+
+// When a resident moves to another room, their monthly rent follows the new
+// room's rent: the fee assignment uses the new rate from now on and unpaid
+// invoices from the current month onward are re-priced. Invoices that are
+// already paid or partly paid keep their amount. Returns {previous, next} or null.
+async function applyRoomRent(client, bookingId, roomId) {
+  const room = await client.query("SELECT monthly_rent FROM rooms WHERE id=$1", [roomId]);
+  const rent = Number(room.rows[0]?.monthly_rent);
+  if (!Number.isFinite(rent) || rent <= 0) return null;
+  const assignments = await client.query(
+    `SELECT a.id, COALESCE(a.amount_override, s.amount) AS current_amount
+       FROM student_fee_assignments a JOIN hostel_fee_schedules s ON s.id=a.schedule_id
+      WHERE a.booking_id=$1 AND a.active=true
+        AND (lower(s.title) LIKE '%rent%' OR lower(s.title) LIKE '%hostel fee%')`, [bookingId]);
+  if (!assignments.rowCount) return null;
+  const previous = Number(assignments.rows[0].current_amount);
+  if (previous === rent) return null;
+  const ids = assignments.rows.map((row) => row.id);
+  await client.query("UPDATE student_fee_assignments SET amount_override=$1 WHERE id=ANY($2::bigint[])", [rent, ids]);
+  await client.query(
+    `UPDATE fee_invoices i SET amount=$1, updated_at=NOW()
+      WHERE i.assignment_id=ANY($2::bigint[]) AND i.status IN ('pending','overdue')
+        AND i.billing_month >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Karachi')::date
+        AND NOT EXISTS (SELECT 1 FROM fee_receipt_allocations ra WHERE ra.invoice_id=i.id)
+        AND NOT EXISTS (SELECT 1 FROM warden_cash_fee_payments cp WHERE cp.invoice_id=i.id AND cp.voided_at IS NULL)`,
+    [rent, ids]);
+  return { previous, next: rent };
+}
+
+async function notifyUserSafe(userId, type, title, body, data, preferenceColumn = "booking_updates") {
+  try { await createNotification(pool, userId, type, title, body, data, preferenceColumn); }
+  catch (error) { console.error("Notification failed:", error.message); }
+}
+
 async function createNotification(client, userId, type, title, body, data, preferenceColumn) {
   const preferenceColumns = new Set(["booking_updates", "complaint_updates", "announcements", "attendance_updates", "emergency_alerts", "fee_reminders", "location_updates", "transport_updates", "communication_updates", "availability_updates"]);
   if (!preferenceColumns.has(preferenceColumn)) throw new Error("Invalid notification preference");
-  await client.query(
+  const inserted = await client.query(
     `INSERT INTO notifications (user_id, type, title, body, data)
      SELECT $1,$2,$3,$4,$5::jsonb
-     WHERE COALESCE((SELECT ${preferenceColumn} FROM notification_preferences WHERE user_id=$1), true)`,
+     WHERE '${preferenceColumn}'='emergency_alerts'
+        OR COALESCE((SELECT ${preferenceColumn} FROM notification_preferences WHERE user_id=$1), true)`,
     [userId, type, title, body, JSON.stringify(data)]
   );
+  if (inserted.rowCount && firebaseMessaging) {
+    setTimeout(() => sendPushToUser(userId, type, title, body, data), 500).unref?.();
+  }
+}
+
+async function sendPushToUser(userId, type, title, body, data = {}) {
+  if (!firebaseMessaging) return;
+  try {
+    const result = await pool.query("SELECT token FROM notification_device_tokens WHERE user_id=$1", [userId]);
+    const tokens = result.rows.map((row) => row.token).filter(Boolean);
+    if (!tokens.length) return;
+    const emergency = String(type).toLowerCase().includes("emergency");
+    const response = await firebaseMessaging.sendEachForMulticast({
+      tokens,
+      notification: { title, body },
+      data: Object.fromEntries(Object.entries({ ...data, type: String(type) }).map(([key, value]) => [key, String(value ?? "")])),
+      android: {
+        priority: "high",
+        notification: {
+          channelId: emergency ? "staybuddy_emergency_sound_v2" : "staybuddy_general_sound_v2",
+          sound: emergency ? "emergency_alert" : "normal_notification",
+          defaultSound: false,
+        },
+      },
+      webpush: {
+        headers: { Urgency: emergency ? "high" : "normal" },
+        notification: {
+          icon: "/icons/Icon-192.png",
+          tag: emergency ? "staybuddy-emergency" : "staybuddy-general",
+          requireInteraction: emergency,
+          silent: false,
+        },
+      },
+      apns: {
+        headers: { "apns-priority": "10" },
+        payload: { aps: { sound: emergency ? "emergency_alert.wav" : "normal_notification.wav" } },
+      },
+    });
+    const staleTokens = response.responses.map((item, index) =>
+      !item.success && ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(item.error?.code) ? tokens[index] : null,
+    ).filter(Boolean);
+    if (staleTokens.length) await pool.query("DELETE FROM notification_device_tokens WHERE token=ANY($1::text[])", [staleTokens]);
+  } catch (error) {
+    console.error("Push delivery failed:", error.message);
+  }
 }
 
 // ---------- helpers ----------
@@ -995,7 +1404,7 @@ const hostelResponseColumns = [
   "single_room_price", "double_room_price", "dorm_room_price", "meal_included", "food_type",
   "food_rating", "room_types_available", "total_rooms", "total_capacity", "available_capacity",
   "amenities", "internet_speed_mbps", "noise_level", "curfew_hour", "study_environment_score",
-  "description"
+  "description", "media"
 ].join(", ");
 const hostelResponseColumnsWithAlias = hostelResponseColumns
   .split(", ")
@@ -1013,16 +1422,38 @@ async function callAiComplaintCategorizer(description) {
     });
     if (!response.ok) {
       console.warn("AI categorizer returned", response.status);
-      return analyzeCsvComplaint(description);
+      return { ...analyzeCsvComplaint(description), inference_source: 'csv_fallback' };
     }
     const result = await response.json();
-    return result?.success && result.category ? result : analyzeCsvComplaint(description);
+    return result?.success && result.category
+      ? { ...result, inference_source: 'ml_service' }
+      : { ...analyzeCsvComplaint(description), inference_source: 'csv_fallback' };
   } catch (err) {
     console.warn("AI categorizer unavailable:", err.message);
-    return analyzeCsvComplaint(description);
+    return { ...analyzeCsvComplaint(description), inference_source: 'csv_fallback' };
   } finally {
     clearTimeout(timeout);
   }
+}
+function urgentComplaintSafeguard(description) {
+  const text = String(description || '').toLowerCase();
+  const urgent = /\b(fire|smoke|gas leak|gas (?:is )?leaking|leaking gas|cylinder gas|electric shock|sparks?|flood|assault|harass(?:ment|ed)?|rape|violence|threat(?:en(?:ed|ing)?)?|suicid(?:e|al)|self[- ]?harm|medical emergency|unconscious|weapon)\b/.test(text);
+  return urgent
+    ? { category: 'Safety/Security', subcategory: 'Emergency', priority: 'Urgent', requires_review: true, suggestion: 'Escalate immediately to the owner and emergency services where appropriate. A warden must review this report now.' }
+    : /\b(bang(?:ing|ed)? .*door|door .*bang(?:ing|ed)?|trying to enter|ran away|unknown person|stranger)\b/.test(text)
+      ? { category: 'Safety/Security', subcategory: 'Unauthorized Entry', priority: 'High', requires_review: true, suggestion: 'Check the resident’s immediate safety, review entry access/CCTV, and escalate to the owner if needed.' }
+      : /\b(smoke|smoking|cigarette|vape|vaping)\b/.test(text)
+        ? { category: 'Safety/Security', subcategory: 'Safety Policy Violation', priority: 'High', requires_review: true, suggestion: 'Verify the report, address the smoking policy violation, and check for any immediate fire-safety risk.' }
+      : null;
+}
+
+function englishComplaintValidation(description) {
+  const text = String(description || '').trim();
+  if (!text) return { valid: false, error: 'Complaint description is required.' };
+  if (/[^\x00-\x7F]/.test(text)) return { valid: false, error: 'Complaint description must be written in English.' };
+  const romanUrdu = /\b(meny|mujhe|mera|meri|mein|larki|larkiyan|larkiy|nahi|nhi|hai|hain|raha|rahi|karna|karty|karti|dekha|dekhi|khana|pani|bijli|safai|shor|dhamki|chori|kiraya)\b/i;
+  if (romanUrdu.test(text)) return { valid: false, error: 'Complaint description must be written in English. Please rewrite it in English.' };
+  return { valid: true };
 }
 function fallbackComplaintTriage(description){const text=String(description).toLowerCase();if(/water|electric|power|plumb|leak/.test(text))return{category:"Maintenance",severity:/fire|spark|flood|danger/.test(text)?"high":"medium"};if(/food|meal|mess|kitchen/.test(text))return{category:"Food",severity:"medium"};if(/harass|threat|security|theft|unsafe/.test(text))return{category:"Security",severity:"high"};if(/noise|roommate|clean|hygiene/.test(text))return{category:"Resident Services",severity:"medium"};return{category:"Other",severity:"medium"};}
 
@@ -1069,21 +1500,53 @@ app.use((req, res, next) => {
   next();
 });
 
+app.post("/api/notifications/devices", requireAuth, async (req, res) => {
+  const token = String(req.body?.token || "").trim();
+  const platform = String(req.body?.platform || "unknown").trim().toLowerCase();
+  if (token.length < 20 || token.length > 4096 || !["android", "ios", "web", "unknown"].includes(platform)) {
+    return res.status(400).json({ error: "A valid push token and platform are required" });
+  }
+  try {
+    await pool.query(
+      `INSERT INTO notification_device_tokens (user_id,token,platform) VALUES ($1,$2,$3)
+       ON CONFLICT (token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,updated_at=NOW()`,
+      [req.user.id, token, platform],
+    );
+    res.status(204).end();
+  } catch (error) {
+    console.error("Device token registration failed:", error.message);
+    res.status(500).json({ error: "Could not register this device for notifications" });
+  }
+});
+
+app.delete("/api/notifications/devices", requireAuth, async (req, res) => {
+  const token = String(req.body?.token || "").trim();
+  if (!token) return res.status(400).json({ error: "A device token is required" });
+  await pool.query("DELETE FROM notification_device_tokens WHERE user_id=$1 AND token=$2", [req.user.id, token]);
+  res.status(204).end();
+});
+
 registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
-registerWardenOperationsRoutes({ app, pool, requireAuth, requireRole, isValidInt });
-registerOwnerOperationsRoutes({ app, pool, requireAuth, requireRole, isValidInt });
+registerWardenOperationsRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification, documentStorage: createLocalDocumentStorage() });
 registerEmergencyRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, enqueueOperationalJob, deliveryDedupeKey });
-registerVerificationRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, documentStorage: createLocalDocumentStorage() });
+registerVerificationRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, createNotification, documentStorage: createLocalDocumentStorage() });
 registerFeeRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, enqueueOperationalJob, deliveryDedupeKey, documentStorage: createLocalDocumentStorage() });
 registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage() });
 registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification });
 registerComplaintRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, documentStorage: createLocalDocumentStorage() });
 registerAdminOperationsRoutes({ app, pool, requireAuth, requireRole });
+registerAdminPortalRoutes({ app, pool, requireAuth, requireRole, isValidInt });
+registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification });
+registerWardenCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
+registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt });
+registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification });
+// Caste is no longer collected for roommate matching; clear any stored values.
+pool.query("UPDATE student_room_preferences SET caste_preference=NULL WHERE caste_preference IS NOT NULL").catch(() => {});
 registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, hashPassword });
 registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt });
 registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
 registerDiscoveryCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel });
-registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage() });
+registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage(), notifyUserSafe, notifyHostelStaff });
 registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt });
 registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
 registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
@@ -1124,6 +1587,7 @@ async function ensureOwnerTable() {
   `);
   console.log("âœ… owners table ready");
 }
+const ownersTableReady = ensureOwnerTable().catch((error) => console.error("owners table setup failed:", error.message));
 // owners and ownership relationships are migration-managed; no startup DDL.
 
 
@@ -1147,6 +1611,7 @@ app.get(
           u.name,
           u.email,
           u.phone,
+          u.account_status AS user_account_status,
 
           wa.hostel_id,
           wa.assigned_at,
@@ -1155,6 +1620,7 @@ app.get(
 
           wp.cnic,
           wp.city,
+          wp.personal_email,
           COALESCE(wp.shift, 'Morning') AS shift,
           COALESCE(wp.assigned_floors, '[]'::jsonb) AS floors,
           COALESCE(wp.permissions, '{}'::jsonb) AS permissions,
@@ -1346,9 +1812,11 @@ app.post(
           name,
           phone
 
-        FROM users
+        FROM users u
+        LEFT JOIN warden_profiles wp ON wp.warden_user_id=u.id
 
-        WHERE LOWER(email) = LOWER($1)
+        WHERE LOWER(u.email) = LOWER($1)
+           OR LOWER(wp.personal_email) = LOWER($1)
 
         LIMIT 1
         `,
@@ -1413,6 +1881,12 @@ app.post(
 
       const warden =
           userResult.rows[0];
+      const loginEmail = `warden.${warden.id}@staybuddy.local`;
+      await client.query(
+        "UPDATE users SET email=$1 WHERE id=$2",
+        [loginEmail, warden.id],
+      );
+      warden.email = loginEmail;
 
       // ----------------------------------------------------------------------
       // CREATE WARDEN PROFILE
@@ -1422,6 +1896,7 @@ app.post(
         `
         INSERT INTO warden_profiles (
           warden_user_id,
+          personal_email,
           cnic,
           city,
           shift,
@@ -1434,11 +1909,13 @@ app.post(
           $2,
           $3,
           $4,
-          $5::jsonb,
+          $5,
           $6::jsonb,
+          $7::jsonb,
           'Active'
         )
         ON CONFLICT (warden_user_id) DO UPDATE SET
+          personal_email=EXCLUDED.personal_email,
           cnic=COALESCE(NULLIF(EXCLUDED.cnic,''),warden_profiles.cnic),
           city=COALESCE(NULLIF(EXCLUDED.city,''),warden_profiles.city),
           shift=EXCLUDED.shift,
@@ -1448,6 +1925,7 @@ app.post(
         `,
         [
           warden.id,
+          email,
           cnic,
           city,
           shift,
@@ -1614,6 +2092,7 @@ app.post("/api/owner/send-otp", async (req, res) => {
       });
     }
 
+    await ownersTableReady;
     const existingOwner = await pool.query(
       "SELECT id, is_verified FROM owners WHERE LOWER(email)=LOWER($1)",
       [cleanEmail]
@@ -1671,6 +2150,7 @@ app.post("/api/owner/send-otp", async (req, res) => {
 
     console.log(`OTP for ${cleanEmail}: ${otp}`);
 
+    let emailDelivered = true;
     await transporter.sendMail({
       from: `"StayBuddy" <${process.env.EMAIL_USER}>`,
       to: cleanEmail,
@@ -1684,11 +2164,19 @@ app.post("/api/owner/send-otp", async (req, res) => {
           <p>This code expires in 10 minutes.</p>
         </div>
       `,
+    }).catch((mailError) => {
+      // Keep registration usable when SMTP is unavailable: the code is
+      // printed in the backend console above.
+      emailDelivered = false;
+      console.error("Owner OTP email failed (use the code printed above):", mailError.message);
     });
 
     return res.json({
       success: true,
-      message: "OTP sent to your email",
+      email_delivered: emailDelivered,
+      message: emailDelivered
+        ? "OTP sent to your email"
+        : "Email could not be sent. For local testing, the OTP is printed in the backend console.",
     });
   } catch (err) {
     console.error("Error sending owner OTP:", err);
@@ -1739,6 +2227,7 @@ app.post("/api/owner/verify-otp", async (req, res) => {
       });
     }
 
+    await ownersTableReady;
     await client.query("BEGIN");
 
     const ownerResult = await client.query(
@@ -1857,6 +2346,7 @@ app.get("/api/student/hostels", requireAuth, requireRole("student"), async (req,
        FROM hostels h
        WHERE h.latitude IS NOT NULL
          AND h.longitude IS NOT NULL
+         AND h.publication_status='published'
        ORDER BY h.created_at DESC, h.id DESC`
     );
     res.json(result.rows);
@@ -2259,6 +2749,9 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,NULL,'pending',$2,'student hostel enquiry')", [bookingResult.rows[0].id, userId]);
 
     await client.query("COMMIT");
+    const studentName = application && application.student_name ? String(application.student_name).slice(0, 160) : (req.user.name || "A student");
+    await notifyHostelStaff(hostelId, "booking_request", "New booking request",
+      `${studentName} sent a booking request for ${hostelResult.rows[0].name}.`, { booking_id: bookingResult.rows[0].id, hostel_id: hostelId });
     res.status(201).json({
       message: "Booking request sent to the owner",
       booking: bookingResult.rows[0],
@@ -2473,6 +2966,7 @@ app.post("/api/reviews", requireAuth, requireRole("student"), async (req, res) =
 
 app.get("/api/complaints", requireAuth, async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store");
     const userId = req.user.id;
     const result = await pool.query(
       `SELECT id, user_id, hostel_id, room_id, category, severity, status, assigned_to, description, created_at, resolved_at
@@ -2504,10 +2998,12 @@ app.post("/api/complaints", requireAuth, requireRole("student"), async (req, res
   try {
     await ensureStudentHubTables();
     const { hostel_id, description } = req.body;
+    const isAnonymous = req.body.is_anonymous === true;
     const uid = req.user.id; const hid = parseInt(hostel_id, 10);
     const idempotencyKey = String(req.headers["idempotency-key"] || "").trim();
     if (!isValidInt(hid)) return res.status(400).json({ error: "hostel_id must be a positive integer" });
-    if (!description) return res.status(400).json({ error: "description is required" });
+    const languageCheck = englishComplaintValidation(description);
+    if (!languageCheck.valid) return res.status(400).json({ error: languageCheck.error });
     if (!idempotencyKey || idempotencyKey.length > 160) return res.status(400).json({ error: "An idempotency-key header of up to 160 characters is required" });
     if (req.body.status != null || req.body.assigned_to != null) return res.status(400).json({ error: "Complaint status and assignment are controlled by the server" });
     const attachments = Array.isArray(req.body.attachments) ? req.body.attachments : [];
@@ -2523,15 +3019,16 @@ app.post("/api/complaints", requireAuth, requireRole("student"), async (req, res
     
     const aiResult = await callAiComplaintCategorizer(description);
     const fallback= fallbackComplaintTriage(description);
-    const finalCategory=aiResult?.success&&aiResult.category?aiResult.category:fallback.category;
-    const finalSeverity=aiResult?.success?priorityToSeverity(aiResult.priority||"Medium"):fallback.severity;
+    const safety = urgentComplaintSafeguard(description);
+    const finalCategory=safety?.category || (aiResult?.success&&aiResult.category?aiResult.category:fallback.category);
+    const finalSeverity=safety ? safety.priority.toLowerCase() : (aiResult?.success?priorityToSeverity(aiResult.priority||"Medium"):fallback.severity);
     const similarComplaints = await findSimilarRoomComplaints(pool, { userId: uid, hostelId: hid, roomId: stay.rows[0].room_id, description, category: finalCategory });
     
     const confidence = aiResult?.success && Number.isFinite(Number(aiResult.confidence)) ? Math.max(0,Math.min(1,Number(aiResult.confidence))) : null;
     const result = await pool.query(
-      `INSERT INTO complaints (user_id,hostel_id,room_id,category,severity,status,assigned_to,description,idempotency_key,triage_source,triage_confidence,triage_model_version)
-       VALUES ($1,$2,$3,$4,$5,'open',NULL,$6,$7,$8,$9,$10) RETURNING *`,
-      [uid, hid, stay.rows[0].room_id, finalCategory, finalSeverity, description, idempotencyKey, aiResult?.success ? "ai" : "fallback", confidence, aiResult?.model_version || null]
+      `INSERT INTO complaints (user_id,hostel_id,room_id,category,severity,priority,status,assigned_to,description,idempotency_key,triage_source,triage_confidence,triage_model_version,is_anonymous,triage_requires_review)
+       VALUES ($1,$2,$3,$4,$5,$6,'open',NULL,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      [uid, hid, stay.rows[0].room_id, finalCategory, finalSeverity, safety ? safety.priority.toLowerCase() : finalSeverity, description, idempotencyKey, aiResult?.inference_source || "csv_fallback", confidence, aiResult?.model_version || null, isAnonymous, Boolean(safety) || confidence == null || confidence < 0.70]
     );
     if (attachments.length) {
       await Promise.all(attachments.map((dataUri) => pool.query(
@@ -2543,18 +3040,26 @@ app.post("/api/complaints", requireAuth, requireRole("student"), async (req, res
       message: "Complaint saved âœ…",
       complaint: result.rows[0],
       triage: {
-        source: aiResult?.success ? "ai" : "fallback",
-        fallback_used: !aiResult?.success,
+        source: aiResult?.inference_source || "csv_fallback",
+        fallback_used: aiResult?.inference_source !== 'ml_service',
         category: finalCategory,
-        priority: aiResult?.priority || finalSeverity,
+        priority: safety?.priority || aiResult?.priority || finalSeverity,
         confidence: aiResult?.confidence || null,
-        suggestion: aiResult?.suggestion || null,
+        suggestion: safety?.suggestion || aiResult?.suggestion || null,
+        requires_human_review: Boolean(safety) || confidence == null || confidence < 0.70,
         model_version: aiResult?.model_version || null
       },
       duplicate_warning: similarComplaints.length > 0,
       similar_complaints: similarComplaints
     });
-  } catch (err) { res.status(500).json({ error: "Failed to save complaint: " + err.message }); }
+  } catch (err) {
+    // Two taps at the same moment with the same key: return the complaint the first one saved.
+    if (err.code === "23505" && req.headers["idempotency-key"]) {
+      const previous = await pool.query("SELECT * FROM complaints WHERE user_id=$1 AND idempotency_key=$2", [req.user.id, String(req.headers["idempotency-key"]).trim()]);
+      if (previous.rowCount) return res.json({ complaint: previous.rows[0], duplicate: true });
+    }
+    res.status(500).json({ error: "Failed to save complaint: " + err.message });
+  }
 });
 
 app.patch("/api/complaints/:id", requireAuth, async (req, res) => {
@@ -2677,37 +3182,12 @@ app.post("/api/recommendations", requireAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ error: "Failed to generate recommendations" }); }
 });
 
-// Live recommendation endpoint used by the Flutter app. It reads the current
-// PostgreSQL catalogue, favorites, bookings and interaction history instead
-// of the static CSV data used by the original notebook experiment.
-app.get("/api/student/recommendations", requireAuth, requireRole("student"), async (req, res) => {
-  try {
-    const topK = Math.max(1, Math.min(10, Number.parseInt(req.query.top_k, 10) || 5));
-    const result = await getLiveRecommendations(pool, { studentId: req.user.id, topK });
-    res.json(result);
-  } catch (error) {
-    res.status(500).json({ error: "Failed to generate live recommendations" });
-  }
-});
-
 app.post("/api/recommendations/ml", requireAuth, requireRole("student"), async (req, res) => {
   try {
     const requestedTopK = req.body?.top_k == null ? 5 : req.body.top_k;
     if (!Number.isInteger(requestedTopK) || requestedTopK < 1 || requestedTopK > 10) {
       return res.status(400).json({ error: "top_k must be an integer between 1 and 10" });
     }
-
-    const liveResult = await getLiveRecommendations(pool, {
-      studentId: req.user.id,
-      topK: requestedTopK,
-      budgetMax: req.body?.budget_max,
-      requiredAmenities: Array.isArray(req.body?.required_amenities) ? req.body.required_amenities : [],
-    });
-    return res.json({
-      ...liveResult,
-      count: liveResult.recommendations.length,
-      alpha_used: liveResult.model === "live_hybrid_v2" ? 0.55 : 1.0,
-    });
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
@@ -2838,6 +3318,110 @@ app.patch(
     } catch (error) {
       await client.query("ROLLBACK");
       res.status(500).json({ error: "Failed to update warden account status" });
+    } finally {
+      client.release();
+    }
+  },
+);
+
+// A password is intentionally never stored in readable form.  An owner can
+// issue a replacement temporary password for a warden assigned to their hostel.
+app.post(
+  "/api/owner/wardens/:wardenId/reset-password",
+  requireAuth,
+  requireRole("owner"),
+  async (req, res) => {
+    const wardenId = Number(req.params.wardenId);
+    if (!isValidInt(wardenId)) {
+      return res.status(400).json({ error: "A valid warden is required" });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query(
+        `SELECT u.id,u.name,u.email
+           FROM users u
+           JOIN warden_assignments wa ON wa.warden_user_id=u.id
+           JOIN hostel_owners ho ON ho.hostel_id=wa.hostel_id
+          WHERE u.id=$1 AND u.role='warden' AND ho.owner_user_id=$2
+          FOR UPDATE OF u`,
+        [wardenId, req.user.id],
+      );
+      if (!target.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Warden not found for this hostel" });
+      }
+
+      const temporaryPassword = `SB@${crypto.randomBytes(5).toString("hex").toUpperCase()}x`;
+      await client.query(
+        "UPDATE users SET password_hash=$1 WHERE id=$2",
+        [await hashPassword(temporaryPassword), wardenId],
+      );
+      await client.query(
+        "UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL",
+        [wardenId],
+      );
+      await client.query("COMMIT");
+      res.json({
+        success: true,
+        email: target.rows[0].email,
+        temporary_password: temporaryPassword,
+      });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      res.status(500).json({ error: "Failed to reset warden password" });
+    } finally {
+      client.release();
+    }
+  },
+);
+
+// Reset a password only for an account that belongs to one of the owner's
+// hostels.  The new value is returned once and is never persisted as plain text.
+app.post(
+  "/api/owner/credentials/:userId/reset-password",
+  requireAuth,
+  requireRole("owner"),
+  async (req, res) => {
+    const userId = Number(req.params.userId);
+    if (!isValidInt(userId)) return res.status(400).json({ error: "A valid account is required" });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const account = await client.query(
+        `SELECT u.id,u.email,u.role
+           FROM users u
+          WHERE u.id=$1 AND (
+            (u.role='warden' AND EXISTS (
+              SELECT 1 FROM warden_assignments wa JOIN hostel_owners ho ON ho.hostel_id=wa.hostel_id
+               WHERE wa.warden_user_id=u.id AND ho.owner_user_id=$2
+            )) OR
+            (u.role='student' AND EXISTS (
+              SELECT 1 FROM bookings b JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id
+               WHERE b.user_id=u.id AND ho.owner_user_id=$2
+            )) OR
+            (u.role='parent' AND EXISTS (
+              SELECT 1 FROM parent_student_links psl
+               JOIN bookings b ON b.user_id=psl.student_user_id
+               JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id
+               WHERE psl.parent_user_id=u.id AND psl.status='active' AND ho.owner_user_id=$2
+            ))
+          ) FOR UPDATE OF u`,
+        [userId, req.user.id],
+      );
+      if (!account.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "This account is not managed by your hostel" });
+      }
+      const temporaryPassword = `SB@${crypto.randomBytes(5).toString("hex").toUpperCase()}x`;
+      await client.query("UPDATE users SET password_hash=$1 WHERE id=$2", [await hashPassword(temporaryPassword), userId]);
+      await client.query("UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL", [userId]);
+      await client.query("COMMIT");
+      res.json({ success: true, email: account.rows[0].email, role: account.rows[0].role, temporary_password: temporaryPassword });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      res.status(500).json({ error: "Failed to reset account password" });
     } finally {
       client.release();
     }
@@ -3077,22 +3661,49 @@ app.get("/api/student/access", requireAuth, requireRole("student"), async (req, 
   }
 });
 
+app.get('/api/student/meal-timetable', requireAuth, requireRole('student'), async (req, res) => {
+  try {
+    const membership = await pool.query(`SELECT h.id,h.mess_info FROM bookings b JOIN hostels h ON h.id=b.hostel_id WHERE b.user_id=$1 AND b.status='confirmed' AND b.room_id IS NOT NULL ORDER BY b.updated_at DESC LIMIT 1`, [req.user.id]);
+    if (!membership.rowCount) return res.status(403).json({ error: 'Confirmed room assignment is required' });
+    const info = membership.rows[0].mess_info || {}, count = Math.max(0, Math.min(3, Number(info.meals_per_day || 0)));
+    const all = [{key:'breakfast',label:'Breakfast'}, {key:'lunch',label:'Lunch'}, {key:'dinner',label:'Dinner'}];
+    const type = String(info.meal_type || '').toLowerCase(), named = all.filter((meal) => type.includes(meal.key));
+    const listed = Array.isArray(info.meals) && info.available !== false ? all.filter((meal) => info.meals.map((m) => String(m).toLowerCase()).includes(meal.key)) : [];
+    const selected = listed.length ? listed : named.length === count && count > 0 ? named : count === 2 ? [all[0],all[2]] : all.slice(0, count || (info.mess_included ? 3 : 0));
+    const timings = Array.isArray(info.meal_timings) ? info.meal_timings : [];
+    const menu = await pool.query('SELECT day_of_week,meal_key,menu_text FROM hostel_meal_menus WHERE hostel_id=$1 ORDER BY day_of_week,meal_key', [membership.rows[0].id]);
+    res.json({ meals: selected.map((meal,index) => ({...meal,timing:String(timings[index] || '').trim()})), menu: menu.rows });
+  } catch (_) { res.status(500).json({ error: 'Failed to load meal timetable' }); }
+});
+
 // Internal hostel hub. Every endpoint below is deliberately limited to a
 // confirmed, room-assigned resident; public student accounts cannot read or
 // create internal hostel data just by knowing a hostel id.
 app.get("/api/student/hostels/:hostelId/bed-availability", requireAuth, requireRole("student"), async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store");
     const hostelId = Number(req.params.hostelId);
     if (!isValidInt(hostelId)) return res.status(400).json({ error: "Invalid hostel id" });
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
     const rooms = await pool.query(
       `SELECT r.id,r.floor_label,r.room_number,r.room_type,r.capacity,r.available_capacity,r.monthly_rent,
-              COALESCE(json_agg(json_build_object('bed_number',rb.bed_number,'status',rb.status) ORDER BY rb.bed_number)
+              r.amenities,r.ac_included,r.notes,
+              COALESCE(json_agg(json_build_object(
+                'bed_number',rb.bed_number,
+                'status',CASE WHEN EXISTS (
+                  SELECT 1 FROM bookings assigned
+                  WHERE assigned.room_id=rb.room_id
+                    AND assigned.bed_number=rb.bed_number
+                    AND assigned.status='confirmed'
+                ) THEN 'occupied' ELSE rb.status END,
+                'is_current_bed',(rb.room_id=$2 AND rb.bed_number=$3)
+              ) ORDER BY rb.bed_number)
                 FILTER (WHERE rb.id IS NOT NULL),'[]'::json) AS beds
          FROM rooms r LEFT JOIN room_beds rb ON rb.room_id=r.id
         WHERE r.hostel_id=$1
-        GROUP BY r.id ORDER BY r.floor_label,r.room_number`, [hostelId]
+        GROUP BY r.id ORDER BY r.floor_label,r.room_number`,
+      [hostelId, membership.rows[0].room_id, membership.rows[0].bed_number]
     );
     res.json({ rooms: rooms.rows });
   } catch (error) { res.status(500).json({ error: "Failed to load bed availability" }); }
@@ -3102,10 +3713,11 @@ app.get("/api/student/room-change-requests", requireAuth, requireRole("student")
   try {
     await ensureStudentHubTables();
     const requests = await pool.query(
-      `SELECT r.*,h.name AS hostel_name,room.floor_label,room.room_number
+      `SELECT r.*,h.name AS hostel_name,room.floor_label,room.room_number,roommate.name AS requested_roommate_name
        FROM student_room_change_requests r
        JOIN hostels h ON h.id=r.hostel_id
        LEFT JOIN rooms room ON room.id=r.requested_room_id
+       LEFT JOIN users roommate ON roommate.id=r.requested_roommate_user_id
        WHERE r.student_user_id=$1 ORDER BY r.created_at DESC`, [req.user.id]
     );
     res.json({ requests: requests.rows });
@@ -3116,10 +3728,11 @@ app.get("/api/warden/room-change-requests", requireAuth, requireRole("warden"), 
   try {
     await ensureStudentHubTables();
     const requests = await pool.query(
-      `SELECT request.*, student.name AS student_name, room.floor_label, room.room_number
+      `SELECT request.*, student.name AS student_name, roommate.name AS requested_roommate_name, room.floor_label, room.room_number
        FROM student_room_change_requests request
        JOIN warden_assignments assignment ON assignment.hostel_id=request.hostel_id
        JOIN users student ON student.id=request.student_user_id
+       LEFT JOIN users roommate ON roommate.id=request.requested_roommate_user_id
        LEFT JOIN rooms room ON room.id=request.requested_room_id
        WHERE assignment.warden_user_id=$1
        ORDER BY CASE WHEN request.status='pending' THEN 0 ELSE 1 END, request.created_at DESC`,
@@ -3152,6 +3765,17 @@ app.patch("/api/warden/room-change-requests/:id", requireAuth, requireRole("ward
       await client.query('COMMIT'); return res.json({ request: updated.rows[0] });
     }
     if (!request.requested_room_id || !request.requested_bed_number) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This older request has no room and bed selection' }); }
+    if (request.requested_roommate_user_id) {
+      const roommate = await client.query(
+        `SELECT booking.id FROM bookings booking
+         JOIN student_profiles profile ON profile.user_id=booking.user_id AND profile.roommate_profile_sharing=true
+         JOIN users resident ON resident.id=booking.user_id AND resident.account_status='active'
+         WHERE booking.user_id=$1 AND booking.hostel_id=$2 AND booking.room_id=$3 AND booking.status='confirmed'
+         ORDER BY booking.updated_at DESC LIMIT 1 FOR UPDATE OF booking`,
+        [request.requested_roommate_user_id, request.hostel_id, request.requested_room_id],
+      );
+      if (!roommate.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The selected roommate is no longer assigned to that room or has turned off profile sharing' }); }
+    }
     const booking = await client.query("SELECT id,room_id,bed_number FROM bookings WHERE id=$1 AND user_id=$2 AND hostel_id=$3 AND status='confirmed' FOR UPDATE", [request.booking_id, request.student_user_id, request.hostel_id]);
     const targetRoom = await client.query("SELECT id,available_capacity FROM rooms WHERE id=$1 AND hostel_id=$2 FOR UPDATE", [request.requested_room_id, request.hostel_id]);
     const targetBed = await client.query("SELECT id,status FROM room_beds WHERE room_id=$1 AND bed_number=$2 FOR UPDATE", [request.requested_room_id, request.requested_bed_number]);
@@ -3168,11 +3792,40 @@ app.patch("/api/warden/room-change-requests/:id", requireAuth, requireRole("ward
     await client.query("UPDATE room_beds SET status='occupied' WHERE id=$1", [targetBed.rows[0].id]);
     const moved = await client.query('UPDATE bookings SET room_id=$1,bed_number=$2,updated_at=NOW() WHERE id=$3 RETURNING *', [request.requested_room_id, request.requested_bed_number, current.id]);
     const updated = await client.query("UPDATE student_room_change_requests SET status='approved',updated_at=NOW() WHERE id=$1 RETURNING *", [requestId]);
-    await createNotification(client, request.student_user_id, 'room_change_request', 'Room change request approved', 'Your room and bed allocation has been updated.', { request_id: requestId, status: 'approved', room_id: request.requested_room_id, bed_number: request.requested_bed_number }, 'booking_updates');
+    const rentChange = await applyRoomRent(client, current.id, request.requested_room_id);
+    const rentText = rentChange ? ` Your monthly rent is now PKR ${rentChange.next.toLocaleString('en-PK')} (was PKR ${rentChange.previous.toLocaleString('en-PK')}).` : '';
+    await createNotification(client, request.student_user_id, 'room_change_request', 'Room change request approved', `Your room and bed allocation has been updated.${rentText}`, { request_id: requestId, status: 'approved', room_id: request.requested_room_id, bed_number: request.requested_bed_number, monthly_rent: rentChange?.next ?? null }, 'booking_updates');
     await client.query('COMMIT');
-    res.json({ request: updated.rows[0], booking: moved.rows[0] });
+    res.json({ request: updated.rows[0], booking: moved.rows[0], rent_change: rentChange });
   } catch (error) { await client.query('ROLLBACK'); res.status(500).json({ error: 'Failed to decide room-change request' }); }
   finally { client.release(); }
+});
+
+app.patch("/api/student/hostels/:hostelId/room-change-requests/:requestId", requireAuth, requireRole("student"), async (req, res) => {
+  try {
+    await ensureStudentHubTables();
+    const hostelId = Number(req.params.hostelId), requestId = Number(req.params.requestId);
+    const reason = String(req.body?.reason || "").trim();
+    const roomId = Number(req.body?.requested_room_id);
+    const bedNumber = String(req.body?.requested_bed_number || "").trim();
+    if (!isValidInt(hostelId) || !isValidInt(requestId) || reason.length < 3 || reason.length > 2000) return res.status(400).json({ error: "Give a room-change reason between 3 and 2000 characters" });
+    if (!isValidInt(roomId) || !bedNumber) return res.status(400).json({ error: "Choose an available room and bed" });
+    const membership = await studentConfirmedBooking(req.user.id, hostelId);
+    if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
+    const pending = await pool.query("SELECT id FROM student_room_change_requests WHERE id=$1 AND student_user_id=$2 AND hostel_id=$3 AND status='pending'", [requestId, req.user.id, hostelId]);
+    if (!pending.rowCount) return res.status(409).json({ error: "This request is no longer waiting for review" });
+    if (Number(membership.rows[0].room_id) === roomId && String(membership.rows[0].bed_number) === bedNumber) return res.status(409).json({ error: "This is already your assigned bed. Choose a different available bed." });
+    const bed = await pool.query(`SELECT rb.id FROM room_beds rb JOIN rooms r ON r.id=rb.room_id
+      WHERE r.id=$1 AND r.hostel_id=$2 AND rb.bed_number=$3 AND rb.status='available'
+        AND NOT EXISTS (SELECT 1 FROM bookings assigned WHERE assigned.room_id=rb.room_id AND assigned.bed_number=rb.bed_number AND assigned.status='confirmed')`, [roomId, hostelId, bedNumber]);
+    if (!bed.rowCount) return res.status(409).json({ error: "That bed is no longer available. Please choose another one." });
+    const updated = await pool.query(`UPDATE student_room_change_requests SET reason=$4,requested_room_id=$5,requested_bed_number=$6,updated_at=NOW()
+      WHERE id=$1 AND student_user_id=$2 AND hostel_id=$3 AND status='pending' RETURNING *`, [requestId, req.user.id, hostelId, reason, roomId, bedNumber]);
+    if (!updated.rowCount) return res.status(409).json({ error: "This request is no longer waiting for review" });
+    const wardens = await pool.query("SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$1", [hostelId]);
+    for (const warden of wardens.rows) await createNotification(pool, warden.warden_user_id, "room_change_request", "Room change request updated", "A resident updated a pending room or bed change request.", { request_id: requestId }, "booking_updates");
+    res.json({ request: updated.rows[0] });
+  } catch (error) { res.status(500).json({ error: "Failed to update room-change request" }); }
 });
 
 app.post("/api/student/hostels/:hostelId/room-change-requests", requireAuth, requireRole("student"), async (req, res) => {
@@ -3182,21 +3835,44 @@ app.post("/api/student/hostels/:hostelId/room-change-requests", requireAuth, req
     const reason = String(req.body?.reason || "").trim();
     const requestedRoomId = Number(req.body?.requested_room_id);
     const requestedBedNumber = String(req.body?.requested_bed_number || "").trim();
+    const requestedRoommateUserId = req.body?.requested_roommate_user_id == null ? null : Number(req.body.requested_roommate_user_id);
     if (!isValidInt(hostelId) || reason.length < 3 || reason.length > 2000) return res.status(400).json({ error: "Give a room-change reason between 3 and 2000 characters" });
     if (!isValidInt(requestedRoomId) || !requestedBedNumber) return res.status(400).json({ error: "Choose an available room and bed" });
+    if (requestedRoommateUserId != null && !isValidInt(requestedRoommateUserId)) return res.status(400).json({ error: "Invalid selected roommate" });
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
+    const currentBooking = membership.rows[0];
+    if (requestedRoommateUserId != null) {
+      if (requestedRoommateUserId === Number(req.user.id)) return res.status(400).json({ error: "Choose another roommate" });
+      const selectedMatch = await pool.query(
+        `SELECT 1 FROM bookings resident_booking
+         JOIN student_profiles profile ON profile.user_id=resident_booking.user_id AND profile.roommate_profile_sharing=true
+         JOIN users resident ON resident.id=resident_booking.user_id AND resident.account_status='active'
+         WHERE resident_booking.user_id=$1 AND resident_booking.hostel_id=$2 AND resident_booking.room_id=$3 AND resident_booking.status='confirmed'
+         LIMIT 1`, [requestedRoommateUserId, hostelId, requestedRoomId],
+      );
+      if (!selectedMatch.rowCount) return res.status(409).json({ error: "That roommate is no longer sharing a profile in the selected room" });
+    }
+    if (Number(currentBooking.room_id) === requestedRoomId && String(currentBooking.bed_number) === requestedBedNumber) {
+      return res.status(409).json({ error: "This is already your assigned bed. Choose a different available bed." });
+    }
     const bed = await pool.query(
       `SELECT rb.id FROM room_beds rb JOIN rooms r ON r.id=rb.room_id
-       WHERE r.id=$1 AND r.hostel_id=$2 AND rb.bed_number=$3 AND rb.status='available'`,
+       WHERE r.id=$1 AND r.hostel_id=$2 AND rb.bed_number=$3 AND rb.status='available'
+         AND NOT EXISTS (
+           SELECT 1 FROM bookings assigned
+           WHERE assigned.room_id=rb.room_id
+             AND assigned.bed_number=rb.bed_number
+             AND assigned.status='confirmed'
+         )`,
       [requestedRoomId, hostelId, requestedBedNumber],
     );
     if (!bed.rowCount) return res.status(409).json({ error: "That bed is no longer available. Please choose another one." });
     const open = await pool.query("SELECT id FROM student_room_change_requests WHERE student_user_id=$1 AND hostel_id=$2 AND status='pending'", [req.user.id, hostelId]);
     if (open.rowCount) return res.status(409).json({ error: "A room-change request is already pending" });
     const created = await pool.query(
-      `INSERT INTO student_room_change_requests (student_user_id,hostel_id,booking_id,reason,requested_room_id,requested_bed_number)
-      VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [req.user.id, hostelId, membership.rows[0].id, reason, requestedRoomId, requestedBedNumber]
+      `INSERT INTO student_room_change_requests (student_user_id,hostel_id,booking_id,reason,requested_room_id,requested_bed_number,requested_roommate_user_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [req.user.id, hostelId, membership.rows[0].id, reason, requestedRoomId, requestedBedNumber, requestedRoommateUserId]
     );
     const wardens = await pool.query("SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$1", [hostelId]);
     for (const warden of wardens.rows) {
@@ -3231,7 +3907,31 @@ app.get("/api/student/hostels/:hostelId/preferences", requireAuth, requireRole("
     if (!isValidInt(hostelId)) return res.status(400).json({ error: "Invalid hostel id" });
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
-    const preference = await pool.query("SELECT culture_preference,caste_preference,university_preference,updated_at FROM student_room_preferences WHERE student_user_id=$1 AND hostel_id=$2", [req.user.id, hostelId]);
+    const preference = await pool.query(
+      `SELECT culture_preference,university_preference,roommate_description,updated_at,
+              (SELECT sleep_schedule FROM student_roommate_preferences WHERE student_user_id=$1) AS sleep_schedule,
+              (SELECT daily_schedule FROM student_roommate_preferences WHERE student_user_id=$1) AS daily_schedule,
+              (SELECT cleanliness FROM student_roommate_preferences WHERE student_user_id=$1) AS cleanliness,
+              (SELECT food_preference FROM student_roommate_preferences WHERE student_user_id=$1) AS food_preference,
+              (SELECT study_habits FROM student_roommate_preferences WHERE student_user_id=$1) AS study_habits,
+              (SELECT smoking_preference FROM student_roommate_preferences WHERE student_user_id=$1) AS smoking_preference,
+              (SELECT guest_policy FROM student_roommate_preferences WHERE student_user_id=$1) AS guest_policy,
+              (SELECT noise_preference FROM student_roommate_preferences WHERE student_user_id=$1) AS noise_preference,
+              COALESCE((SELECT roommate_profile_sharing FROM student_profiles WHERE user_id=$1),false) AS share_profile
+         FROM student_room_preferences WHERE student_user_id=$1 AND hostel_id=$2`,
+      [req.user.id, hostelId],
+    );
+    if (!preference.rowCount) {
+      const sharing = await pool.query(
+        "SELECT COALESCE(roommate_profile_sharing,false) AS share_profile FROM student_profiles WHERE user_id=$1",
+        [req.user.id],
+      );
+      const profile = await pool.query(
+        `SELECT sleep_schedule,daily_schedule,cleanliness,food_preference,study_habits,smoking_preference,guest_policy,noise_preference
+           FROM student_roommate_preferences WHERE student_user_id=$1`, [req.user.id],
+      );
+      return res.json({ preference: { ...(profile.rows[0] || {}), share_profile: sharing.rows[0]?.share_profile === true } });
+    }
     res.json({ preference: preference.rows[0] || null });
   } catch (error) { res.status(500).json({ error: "Failed to load room preferences" }); }
 });
@@ -3240,16 +3940,47 @@ app.put("/api/student/hostels/:hostelId/preferences", requireAuth, requireRole("
   try {
     await ensureStudentHubTables();
     const hostelId = Number(req.params.hostelId);
-    const values = ['culture_preference','caste_preference','university_preference'].map((key) => String(req.body?.[key] || "").trim());
-    if (!isValidInt(hostelId) || values.some((value) => value.length > 240)) return res.status(400).json({ error: "Invalid room preferences" });
+    // Caste is intentionally not collected or used for matching.
+    const values = ['culture_preference','caste_preference','university_preference'].map((key) => key === 'caste_preference' ? '' : String(req.body?.[key] || "").trim());
+    const roommateDescription = String(req.body?.roommate_description || '').trim();
+    const lifestyleKeys = ['sleep_schedule','daily_schedule','cleanliness','food_preference','study_habits','smoking_preference','guest_policy','noise_preference'];
+    const lifestyle = lifestyleKeys.map((key) => String(req.body?.[key] || "").trim());
+    const allowedLifestyle = {
+      sleep_schedule: ['Early bird','Night owl','Flexible'],
+      daily_schedule: ['Morning','Daytime','Evening','Night','Flexible'],
+      cleanliness: ['Relaxed','Moderate','Very tidy'],
+      food_preference: ['Vegetarian','Non-vegetarian','Both'],
+      study_habits: ['Quiet study','Group study','Flexible'],
+      smoking_preference: ['Non-smoker','Smoker','No preference'],
+      guest_policy: ['No guests','Occasional guests','Comfortable with guests'],
+      noise_preference: ['Quiet','Moderate','Noise-tolerant'],
+    };
+    const shareProfile = req.body?.share_profile;
+    if (!isValidInt(hostelId) || values[0].length > 160 || values[1].length > 160 || values[2].length > 240 || roommateDescription.length > 1000 || lifestyle.some((value,index) => value.length > 40 || (value && !allowedLifestyle[lifestyleKeys[index]].includes(value))) || (shareProfile != null && typeof shareProfile !== 'boolean')) return res.status(400).json({ error: "Invalid room preferences" });
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
     const preference = await pool.query(
-      `INSERT INTO student_room_preferences (student_user_id,hostel_id,culture_preference,caste_preference,university_preference)
-       VALUES ($1,$2,$3,$4,$5)
-       ON CONFLICT (student_user_id,hostel_id) DO UPDATE SET culture_preference=EXCLUDED.culture_preference,caste_preference=EXCLUDED.caste_preference,university_preference=EXCLUDED.university_preference,updated_at=NOW()
-       RETURNING *`, [req.user.id, hostelId, ...values]
+      `INSERT INTO student_room_preferences (student_user_id,hostel_id,culture_preference,caste_preference,university_preference,roommate_description)
+       VALUES ($1,$2,$3,NULLIF($4,''),$5,$6)
+       ON CONFLICT (student_user_id,hostel_id) DO UPDATE SET culture_preference=EXCLUDED.culture_preference,caste_preference=NULL,university_preference=EXCLUDED.university_preference,roommate_description=EXCLUDED.roommate_description,updated_at=NOW()
+       RETURNING *`, [req.user.id, hostelId, ...values, roommateDescription]
     );
+    await pool.query(
+      `INSERT INTO student_roommate_preferences(student_user_id,sleep_schedule,daily_schedule,cleanliness,food_preference,study_habits,smoking_preference,guest_policy,noise_preference)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT(student_user_id) DO UPDATE SET sleep_schedule=EXCLUDED.sleep_schedule,daily_schedule=EXCLUDED.daily_schedule,cleanliness=EXCLUDED.cleanliness,food_preference=EXCLUDED.food_preference,study_habits=EXCLUDED.study_habits,smoking_preference=EXCLUDED.smoking_preference,guest_policy=EXCLUDED.guest_policy,noise_preference=EXCLUDED.noise_preference,updated_at=NOW()`,
+      [req.user.id, ...lifestyle],
+    );
+    if (shareProfile != null) {
+      await pool.query(
+        `INSERT INTO student_profiles(user_id,roommate_profile_sharing) VALUES($1,$2)
+         ON CONFLICT(user_id) DO UPDATE SET roommate_profile_sharing=EXCLUDED.roommate_profile_sharing,updated_at=NOW()`,
+        [req.user.id, shareProfile],
+      );
+    }
+    preference.rows[0].share_profile = shareProfile == null
+      ? (await pool.query("SELECT COALESCE(roommate_profile_sharing,false) AS share_profile FROM student_profiles WHERE user_id=$1", [req.user.id])).rows[0]?.share_profile === true
+      : shareProfile;
     res.json({ preference: preference.rows[0] });
   } catch (error) { res.status(500).json({ error: "Failed to save room preferences" }); }
 });
@@ -3263,7 +3994,9 @@ app.get("/api/student/hostels/:hostelId/chat/:channel", requireAuth, requireRole
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
     const messages = await pool.query(
-      `SELECT m.id,m.channel,m.body,m.created_at,m.sender_user_id,u.name AS sender_name
+      `SELECT m.*,u.name AS sender_name,
+              COALESCE((SELECT json_agg(json_build_object('id',a.id,'original_filename',a.original_filename,'content_type',a.content_type,'byte_size',a.byte_size,'created_at',a.created_at) ORDER BY a.created_at)
+                          FROM student_hostel_chat_message_attachments a WHERE a.message_id=m.id),'[]'::json) AS attachments
        FROM student_hostel_chat_messages m JOIN users u ON u.id=m.sender_user_id
        WHERE m.hostel_id=$1 AND m.channel=$2 ORDER BY m.created_at ASC LIMIT 200`, [hostelId, channel]
     );
@@ -3276,13 +4009,16 @@ app.post("/api/student/hostels/:hostelId/chat/:channel", requireAuth, requireRol
     await ensureStudentHubTables();
     const hostelId = Number(req.params.hostelId);
     const channel = String(req.params.channel || "").toLowerCase();
-    const body = String(req.body?.body || "").trim();
-    if (!isValidInt(hostelId) || !['roommates','parents','warden','group'].includes(channel) || body.length < 1 || body.length > 4000) return res.status(400).json({ error: "A valid channel and message of up to 4000 characters are required" });
+    const audioData = typeof req.body?.audio_data === 'string' ? req.body.audio_data : null;
+    const audioMime = String(req.body?.audio_mime || '');
+    const body = String(req.body?.body || (audioData ? 'Voice message' : '')).trim();
+    const validAudio = audioData == null || (audioData.length <= 8 * 1024 * 1024 && audioData.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(audioData) && ['audio/webm','audio/mp4','audio/aac'].includes(audioMime));
+    if (!isValidInt(hostelId) || !['roommates','parents','warden','group'].includes(channel) || body.length < 1 || body.length > 4000 || !validAudio) return res.status(400).json({ error: "A valid message or voice recording is required" });
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
     const message = await pool.query(
-      `INSERT INTO student_hostel_chat_messages (hostel_id,sender_user_id,channel,body) VALUES ($1,$2,$3,$4) RETURNING *`,
-      [hostelId, req.user.id, channel, body]
+      `INSERT INTO student_hostel_chat_messages (hostel_id,sender_user_id,channel,body,audio_data,audio_mime) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [hostelId, req.user.id, channel, body, audioData, audioData ? audioMime : null]
     );
     res.status(201).json({ message: message.rows[0] });
   } catch (error) { res.status(500).json({ error: "Failed to send message" }); }
@@ -3317,38 +4053,56 @@ app.post("/api/auth/logout", requireAuth, async (req, res) => {
   res.json({ success: true });
 });
 
-// Mobile clients register their FCM/Expo token here. The token is only used
-// by the configured push relay when a queued notification requests push.
-app.put("/api/notifications/push-token", requireAuth, async (req, res) => {
-  const token = String(req.body?.token || "").trim();
-  const platform = String(req.body?.platform || "").trim().slice(0, 30) || null;
-  if (token.length < 20 || token.length > 512) return res.status(400).json({ error: "A valid push token is required" });
-  try {
-    const saved = await pool.query(`INSERT INTO user_push_tokens(user_id,token,platform,active)
-      VALUES($1,$2,$3,true) ON CONFLICT(token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,active=true,updated_at=NOW()
-      RETURNING id,platform,active,updated_at`, [req.user.id, token, platform]);
-    res.json({ push_token: saved.rows[0] });
-  } catch (_) { res.status(500).json({ error: "Failed to register push token" }); }
-});
-
 app.get("/api/student/profile", requireAuth, requireRole("student"), async (req, res) => {
   try {
     await operationalTablesReady;
     await ensureBookingApplicationTable();
     const result = await pool.query(
-      `SELECT u.id, u.name, u.email, u.phone, p.university, p.department, p.gender,
-              p.budget_max, p.max_distance_km, p.study_preference, p.food_preference,
-              application.student_cnic, application.semester, application.degree,
-              application.parent_name, application.parent_phone, application.parent_cnic,
-              application.parent_relation, application.parent_email, application.parent_city
+      `SELECT u.id, u.name,
+              COALESCE(NULLIF(CASE WHEN student_record.personal_email ILIKE '%@staybuddy.local' THEN NULL ELSE student_record.personal_email END,''),
+                       NULLIF(CASE WHEN application.student_email ILIKE '%@staybuddy.local' THEN NULL ELSE application.student_email END,''),
+                       NULLIF(CASE WHEN u.email ILIKE '%@staybuddy.local' THEN NULL ELSE u.email END,'')) AS personal_email,
+              u.phone,
+              COALESCE(NULLIF(p.university,''),NULLIF(student_record.institute,''),NULLIF(application.university,'')) AS university,
+              COALESCE(NULLIF(p.department,''),NULLIF(student_record.department,''),NULLIF(application.department,'')) AS department,
+              p.gender, p.budget_max, p.max_distance_km, p.study_preference, p.food_preference,
+              COALESCE(NULLIF(student_record.cnic,''),NULLIF(application.student_cnic,'')) AS student_cnic,
+              application.semester, application.degree,
+              COALESCE(NULLIF(linked_parent.name,''),NULLIF(application.parent_name,'')) AS parent_name,
+              COALESCE(NULLIF(linked_parent.phone,''),NULLIF(application.parent_phone,'')) AS parent_phone,
+              COALESCE(NULLIF(linked_parent.cnic,''),NULLIF(application.parent_cnic,'')) AS parent_cnic,
+              COALESCE(NULLIF(linked_parent.relation,''),NULLIF(application.parent_relation,'')) AS parent_relation,
+              linked_parent.personal_email AS parent_email,
+              COALESCE(NULLIF(application.parent_city,''),NULLIF(student_record.guardian_city,'')) AS parent_city,
+              COALESCE(NULLIF(student_record.student_city,''),NULLIF(application.student_city,'')) AS student_city,
+              COALESCE(NULLIF(student_record.admission_date::text,''),NULLIF(application.admission_date::text,'')) AS admission_date
        FROM users u
        LEFT JOIN student_profiles p ON p.user_id=u.id
        LEFT JOIN LATERAL (
-         SELECT a.student_cnic,a.semester,a.degree,a.parent_name,a.parent_phone,a.parent_cnic,
-                a.parent_relation,a.parent_email,a.parent_city
+         SELECT a.student_email,a.student_cnic,a.university,a.department,a.semester,a.degree,
+                a.parent_name,a.parent_phone,a.parent_cnic,a.parent_relation,a.parent_city,
+                a.student_city,a.admission_date
          FROM bookings b JOIN booking_applications a ON a.booking_id=b.id
          WHERE b.user_id=u.id ORDER BY b.updated_at DESC NULLS LAST,b.id DESC LIMIT 1
        ) application ON true
+       LEFT JOIN LATERAL (
+         SELECT d.personal_email,d.institute,d.department,d.cnic,d.student_city,d.guardian_city,d.admission_date
+         FROM warden_student_records d
+         WHERE d.student_user_id=u.id
+         ORDER BY d.updated_at DESC NULLS LAST LIMIT 1
+       ) student_record ON true
+       LEFT JOIN LATERAL (
+         SELECT parent.name,
+                COALESCE(NULLIF(profile.phone,''),NULLIF(parent.phone,'')) AS phone,
+                profile.relation,
+                profile.cnic,
+                 NULLIF(CASE WHEN profile.personal_email ILIKE '%@staybuddy.local' THEN NULL ELSE profile.personal_email END,'') AS personal_email
+         FROM parent_student_links link
+         JOIN users parent ON parent.id=link.parent_user_id AND parent.role='parent'
+         LEFT JOIN parent_profiles profile ON profile.parent_user_id=parent.id
+         WHERE link.student_user_id=u.id AND link.status='active'
+         ORDER BY link.accepted_at DESC NULLS LAST,link.id DESC LIMIT 1
+       ) linked_parent ON true
        WHERE u.id=$1`,
       [req.user.id]
     );
@@ -3408,9 +4162,13 @@ app.get("/api/notification-preferences", requireAuth, async (req, res) => {
 app.put("/api/notification-preferences", requireAuth, async (req, res) => {
   try {
     await operationalTablesReady;
-    const { booking_updates, complaint_updates, announcements, attendance_updates, location_updates, transport_updates, communication_updates, availability_updates, email_enabled } = req.body;
-    if ([booking_updates, complaint_updates, announcements, attendance_updates, location_updates, transport_updates, communication_updates, availability_updates, email_enabled].some((value) => value != null && typeof value !== "boolean")) {
+    const { booking_updates, complaint_updates, announcements, attendance_updates, location_updates, transport_updates, communication_updates, availability_updates, email_enabled, fee_reminders } = req.body;
+    if ([booking_updates, complaint_updates, announcements, attendance_updates, location_updates, transport_updates, communication_updates, availability_updates, email_enabled, fee_reminders].some((value) => value != null && typeof value !== "boolean")) {
       return res.status(400).json({ error: "Notification preferences must be boolean values" });
+    }
+    // Fee reminders are stored separately; emergency alerts are always delivered.
+    if (fee_reminders != null) {
+      await pool.query("INSERT INTO notification_preferences (user_id, fee_reminders) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET fee_reminders=EXCLUDED.fee_reminders", [req.user.id, fee_reminders]);
     }
     const result = await pool.query(
       `INSERT INTO notification_preferences (user_id, booking_updates, complaint_updates, announcements, attendance_updates, location_updates, transport_updates, communication_updates, availability_updates, email_enabled)
@@ -3570,6 +4328,59 @@ app.get("/api/parent/children", requireAuth, requireRole("parent"), async (req, 
   } catch (error) { res.status(500).json({ error: "Failed to fetch linked children" }); }
 });
 
+app.get("/api/parent/profile", requireAuth, requireRole("parent"), async (req, res) => {
+  try {
+    await operationalTablesReady;
+    const result = await pool.query(
+      `SELECT u.id,u.name,
+              COALESCE(NULLIF(p.personal_email,''),NULLIF(CASE WHEN u.email ILIKE '%@staybuddy.local' THEN NULL ELSE u.email END,'')) AS personal_email,
+              COALESCE(NULLIF(p.phone,''),NULLIF(u.phone,'')) AS phone,
+              p.relation,p.cnic
+         FROM users u
+         LEFT JOIN parent_profiles p ON p.parent_user_id=u.id
+        WHERE u.id=$1 AND u.role='parent'`,
+      [req.user.id],
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Parent profile not found" });
+    res.json({ profile: result.rows[0] });
+  } catch (_) { res.status(500).json({ error: "Failed to fetch parent profile" }); }
+});
+
+app.put("/api/parent/profile", requireAuth, requireRole("parent"), async (req, res) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    const personalEmail = String(req.body?.personal_email || "").trim().toLowerCase();
+    const phone = String(req.body?.phone || "").trim();
+    const relation = String(req.body?.relation || "").trim().toLowerCase();
+    const cnic = String(req.body?.cnic || "").replace(/\D/g, "");
+    if (name.length < 2 || name.length > 120) return res.status(400).json({ error: "Enter a valid full name" });
+    if (personalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personalEmail)) return res.status(400).json({ error: "Enter a valid personal email address or leave it blank" });
+    if (!/^03\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return res.status(400).json({ error: "Enter a valid Pakistani phone number (03XXXXXXXXX)" });
+    if (!['father','mother','sibling','guardian'].includes(relation)) return res.status(400).json({ error: "Select the relation with your child" });
+    if (!/^\d{13}$/.test(cnic)) return res.status(400).json({ error: "CNIC must contain exactly 13 digits" });
+    await operationalTablesReady;
+    const result = await pool.query(
+      `WITH account AS (
+         UPDATE users SET name=$1 WHERE id=$2 AND role='parent' RETURNING id,name
+       ), profile AS (
+         INSERT INTO parent_profiles(parent_user_id,personal_email,phone,relation,cnic,updated_at)
+         VALUES($2,$3,$4,$5,$6,NOW())
+         ON CONFLICT(parent_user_id) DO UPDATE SET
+           personal_email=EXCLUDED.personal_email,phone=EXCLUDED.phone,relation=EXCLUDED.relation,
+           cnic=EXCLUDED.cnic,updated_at=NOW()
+         RETURNING personal_email,phone,relation,cnic
+       )
+       SELECT account.id,account.name,profile.personal_email,profile.phone,profile.relation,profile.cnic
+       FROM account CROSS JOIN profile`,
+      [name, req.user.id, personalEmail || null, phone.replace(/[\s-]/g, ""), relation, cnic],
+    );
+    res.json({ profile: result.rows[0] });
+  } catch (error) {
+    if (error && error.code === "23505") return res.status(409).json({ error: "This email is already in use" });
+    res.status(500).json({ error: "Failed to update parent profile" });
+  }
+});
+
 app.get("/api/parent/children/:studentId/overview", requireAuth, requireRole("parent"), async (req, res) => {
   try {
     await operationalTablesReady;
@@ -3577,18 +4388,30 @@ app.get("/api/parent/children/:studentId/overview", requireAuth, requireRole("pa
     if (!isValidInt(studentId) || !await parentHasStudent(pool, req.user.id, studentId)) {
       return res.status(404).json({ error: "Linked student not found" });
     }
-    const [student, bookings, payments, announcements, wardens] = await Promise.all([
+    const [student, bookings, payments, announcements, wardens, attendance] = await Promise.all([
       pool.query(
-        `SELECT u.id,u.name,u.email,u.phone,sp.university,sp.department
-         FROM users u LEFT JOIN student_profiles sp ON sp.user_id=u.id
+        `SELECT u.id,u.name,u.email,u.phone,
+                COALESCE(NULLIF(d.institute,''),NULLIF(sp.university,''),NULLIF(registration.university,'')) AS university,
+                COALESCE(NULLIF(d.department,''),NULLIF(sp.department,''),NULLIF(registration.department,'')) AS department
+         FROM users u
+         LEFT JOIN student_profiles sp ON sp.user_id=u.id
+         LEFT JOIN warden_student_records d ON d.student_user_id=u.id
+         LEFT JOIN LATERAL (
+           SELECT ba.university,ba.department
+           FROM bookings b JOIN booking_applications ba ON ba.booking_id=b.id
+           WHERE b.user_id=u.id ORDER BY b.updated_at DESC,b.id DESC LIMIT 1
+         ) registration ON true
          WHERE u.id=$1 AND u.role='student'`,
         [studentId],
       ),
       pool.query(
         `SELECT b.*, h.name AS hostel_name, h.address AS hostel_address, h.city AS hostel_city,
-                h.amenities, r.room_number, r.room_type, bs.checked_in_at, bs.checked_out_at
+                h.amenities, r.room_number, r.floor_label, r.room_type, ba.semester AS student_semester,
+                bs.checked_in_at, bs.checked_out_at
          FROM bookings b JOIN hostels h ON h.id=b.hostel_id
-         LEFT JOIN rooms r ON r.id=b.room_id LEFT JOIN booking_stays bs ON bs.booking_id=b.id
+         LEFT JOIN rooms r ON r.id=b.room_id
+         LEFT JOIN booking_applications ba ON ba.booking_id=b.id
+         LEFT JOIN booking_stays bs ON bs.booking_id=b.id
          WHERE b.user_id=$1 ORDER BY b.created_at DESC`, [studentId]
       ),
       pool.query(
@@ -3607,9 +4430,21 @@ app.get("/api/parent/children/:studentId/overview", requireAuth, requireRole("pa
          JOIN users u ON u.id=wa.warden_user_id JOIN hostels h ON h.id=b.hostel_id
          WHERE b.user_id=$1`, [studentId]
       ),
+      pool.query(
+        `SELECT direction,occurred_at FROM (
+           SELECT e.id,COALESCE(c.corrected_direction,e.direction) AS direction,
+                  COALESCE(c.corrected_occurred_at,e.occurred_at) AS occurred_at
+             FROM attendance_events e
+             LEFT JOIN LATERAL (SELECT corrected_direction,corrected_occurred_at FROM attendance_corrections ac
+               WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1) c ON true
+            WHERE e.student_user_id=$1) effective
+         WHERE (occurred_at AT TIME ZONE 'Asia/Karachi')::date=(NOW() AT TIME ZONE 'Asia/Karachi')::date
+         ORDER BY occurred_at DESC,id DESC LIMIT 1`,
+        [studentId],
+      ),
     ]);
     if (student.rowCount === 0) return res.status(404).json({ error: "Linked student not found" });
-    res.json({ student: student.rows[0], bookings: bookings.rows, payments: payments.rows, announcements: announcements.rows, wardens: wardens.rows });
+    res.json({ student: student.rows[0], bookings: bookings.rows, payments: payments.rows, announcements: announcements.rows, wardens: wardens.rows, today_attendance: attendance.rows[0] || null });
   } catch (error) { res.status(500).json({ error: "Failed to fetch child overview" }); }
 });
 
@@ -3664,111 +4499,6 @@ app.get(
 
       res.status(500).json({
         error: "Failed to fetch owner hostels",
-        detail: error.message,
-      });
-    }
-  }
-);
-app.patch(
-  "/api/owner/hostels/:id",
-  requireAuth,
-  requireRole("owner"),
-  async (req, res) => {
-    try {
-      await operationalTablesReady;
-
-      const hostelId = Number(req.params.id);
-
-      if (!isValidInt(hostelId)) {
-        return res.status(400).json({
-          error: "Invalid hostel id",
-        });
-      }
-
-      const ownsHostel = await ownerHasHostel(
-        pool,
-        req.user.id,
-        hostelId
-      );
-
-      if (!ownsHostel) {
-        return res.status(404).json({
-          error: "Hostel not found",
-        });
-      }
-
-      const jsonFields = new Set(["amenities", "facilities", "rules", "mess_info", "media", "room_types_available"]);
-      const textFields = new Set(["name", "hostel_type", "city", "address", "university", "description", "area", "contact_phone", "contact_email"]);
-      const numericFields = new Set(["latitude", "longitude", "single_room_price", "double_room_price", "dorm_room_price", "floors"]);
-      const statusFields = new Set(["publication_status"]);
-      const editableFields = new Set([...jsonFields, ...textFields, ...numericFields, ...statusFields]);
-      const entries = Object.entries(req.body).filter(([key, value]) => editableFields.has(key) && value !== undefined);
-
-      if (entries.length === 0) {
-        return res.status(400).json({ error: "No editable hostel fields supplied" });
-      }
-
-      const requiredTextFields = new Set(["name", "hostel_type", "city", "address"]);
-      for (const [key, rawValue] of entries) {
-        if (requiredTextFields.has(key) && rawValue != null && !String(rawValue).trim()) {
-          return res.status(400).json({ error: `${key} cannot be empty` });
-        }
-        if (numericFields.has(key) && rawValue != null && !Number.isFinite(Number(rawValue))) {
-          return res.status(400).json({ error: `${key} must be numeric` });
-        }
-        if (key.endsWith("_price") && Number(rawValue) < 0) {
-          return res.status(400).json({ error: `${key} cannot be negative` });
-        }
-        if (key === "floors" && (!Number.isInteger(Number(rawValue)) || Number(rawValue) < 1)) {
-          return res.status(400).json({ error: "floors must be a positive integer" });
-        }
-        if (key === "latitude" && (Number(rawValue) < -90 || Number(rawValue) > 90)) {
-          return res.status(400).json({ error: "latitude must be between -90 and 90" });
-        }
-        if (key === "longitude" && (Number(rawValue) < -180 || Number(rawValue) > 180)) {
-          return res.status(400).json({ error: "longitude must be between -180 and 180" });
-        }
-        if (key === "publication_status" && !["draft", "submitted", "published", "suspended"].includes(String(rawValue))) {
-          return res.status(400).json({ error: "Invalid publication_status" });
-        }
-        if (key === "contact_phone" && !isValidHostelPhone(rawValue)) {
-          return res.status(400).json({ error: "Hostel phone must be 03XXXXXXXXX or +923XXXXXXXXX" });
-        }
-        if (key === "contact_email" && !isValidHostelEmail(rawValue)) {
-          return res.status(400).json({ error: "Enter a valid hostel email address" });
-        }
-        if (jsonFields.has(key) && (rawValue == null || typeof rawValue !== "object")) {
-          return res.status(400).json({ error: `${key} must be structured JSON` });
-        }
-      }
-
-      const values = entries.map(([key, value]) =>
-        jsonFields.has(key) ? JSON.stringify(value) : numericFields.has(key) && value != null ? Number(value) : value == null ? null : String(value).trim()
-      );
-      const assignments = entries.map(([key], index) => `${key} = $${index + 1}${jsonFields.has(key) ? "::jsonb" : ""}`);
-      const result = await pool.query(
-        `UPDATE hostels SET ${assignments.join(", ")}, updated_at = NOW() WHERE id = $${values.length + 1} RETURNING *`,
-        [...values, hostelId]
-      );
-
-      if (result.rowCount === 0) {
-        return res.status(404).json({
-          error: "Hostel not found",
-        });
-      }
-
-      res.json({
-        success: true,
-        hostel: result.rows[0],
-      });
-    } catch (error) {
-      console.error(
-        "UPDATE OWNER HOSTEL FAILED:",
-        error
-      );
-
-      res.status(500).json({
-        error: "Failed to update hostel",
         detail: error.message,
       });
     }
@@ -3841,6 +4571,8 @@ app.post(
       const name = String(req.body.name || "").trim();
       const address = String(req.body.address || "").trim();
       const city = String(req.body.city || "").trim();
+      if (String(req.body.area || '').trim().length > 100) return res.status(400).json({error:'Area / sector must be 100 characters or fewer.'});
+      const area = require('./registration_location').registrationArea(req.body);
       const university = req.body.university == null
         ? null
         : String(req.body.university).trim();
@@ -3923,9 +4655,9 @@ app.post(
         const beds = Array.isArray(rawRoom?.beds)
           ? rawRoom.beds.map((bed) => String(bed || "").trim())
           : [];
-        if (!floorLabel || !roomNumber || !Number.isInteger(capacity) || capacity < 1 || capacity > 6 ||
+        if (!floorLabel || !roomNumber || !Number.isInteger(capacity) || capacity < 1 || capacity > 1000 ||
           !Number.isInteger(monthlyRent) || monthlyRent < 0 || beds.length !== capacity || beds.some((bed) => !bed)) {
-          return res.status(400).json({ error: "Each room needs a floor, room number, 1–6 beds, and a valid monthly rent" });
+          return res.status(400).json({ error: "Each room needs a floor, room number, 1–1000 beds, and a valid monthly rent" });
         }
         if (new Set(beds.map((bed) => bed.toLowerCase())).size !== beds.length) {
           return res.status(400).json({ error: `Bed numbers must be unique in room ${roomNumber}` });
@@ -3935,7 +4667,11 @@ app.post(
           return res.status(400).json({ error: `Room number ${roomNumber} is repeated` });
         }
         roomNumbers.add(roomKey);
-        normalizedRegistrationRooms.push({ floorLabel, roomNumber, capacity, monthlyRent, roomType, beds });
+        if (rawRoom.amenities != null && (!Array.isArray(rawRoom.amenities) || rawRoom.amenities.some(item => typeof item !== 'string' || item.trim().length > 100))) {
+          return res.status(400).json({ error: 'Room amenities must be a list of facility names (up to 100 characters each)' });
+        }
+        const amenities = [...new Set((rawRoom.amenities || []).map(item => item.trim()).filter(Boolean))];
+        normalizedRegistrationRooms.push({ floorLabel, roomNumber, capacity, monthlyRent, roomType, beds, amenities });
       }
       if (normalizedRegistrationRooms.length > 0) {
         const plannedCapacity = normalizedRegistrationRooms.reduce((sum, room) => sum + room.capacity, 0);
@@ -3968,10 +4704,10 @@ app.post(
           total_capacity, available_capacity, description,
           hostel_type, total_rooms, amenities, room_types_available,
           facilities, rules, mess_info, media, publication_status,
-          floors, contact_phone, contact_email
+          floors, contact_phone, contact_email, area
         )
         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11::jsonb,$12::jsonb,
-                $13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,'published',$17,$18,$19)
+                $13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,'submitted',$17,$18,$19,$20)
         RETURNING *`,
         [
           name,
@@ -3993,6 +4729,7 @@ app.post(
           totalFloors,
           contactPhone || null,
           contactEmail || null,
+          area,
         ]
       );
 
@@ -4008,10 +4745,10 @@ app.post(
 
       for (const room of normalizedRegistrationRooms) {
         const roomResult = await client.query(
-          `INSERT INTO rooms(hostel_id, room_number, floor_label, capacity, available_capacity, room_type, monthly_rent)
-           VALUES($1,$2,$3,$4,$4,$5,$6)
+          `INSERT INTO rooms(hostel_id, room_number, floor_label, capacity, available_capacity, room_type, monthly_rent, amenities)
+           VALUES($1,$2,$3,$4,$4,$5,$6,$7::jsonb)
            RETURNING id`,
-          [hostel.id, room.roomNumber, room.floorLabel, room.capacity, room.roomType, room.monthlyRent],
+          [hostel.id, room.roomNumber, room.floorLabel, room.capacity, room.roomType, room.monthlyRent, JSON.stringify(room.amenities)],
         );
         const roomId = roomResult.rows[0].id;
         for (const bedNumber of room.beds) {
@@ -4028,6 +4765,28 @@ app.post(
         [req.user.id, hostel.id]
       );
 
+      // New hostels must pass admin verification before they are published.
+      const applicationResult = await client.query(
+        `INSERT INTO hostel_registration_applications (owner_user_id, hostel_id, status, submission_notes, submitted_at)
+         VALUES ($1, $2, 'submitted', $3, NOW())
+         RETURNING id`,
+        [req.user.id, hostel.id, "Submitted from owner hostel registration"]
+      );
+      const applicationId = applicationResult.rows[0].id;
+      for (const [code, label] of DEFAULT_VERIFICATION_CHECKLIST) {
+        await client.query(
+          `INSERT INTO hostel_verification_checklist_items (application_id, item_code, label, required, created_by_user_id)
+           VALUES ($1, $2, $3, true, $4)`,
+          [applicationId, code, label, req.user.id]
+        );
+      }
+      await client.query(
+        `INSERT INTO hostel_verification_events (application_id, event_type, actor_user_id, details)
+         VALUES ($1, 'submitted', $2, $3::jsonb)`,
+        [applicationId, req.user.id, JSON.stringify({ source: "owner_registration", hostel_id: hostel.id })]
+      );
+      hostel.verification_application_id = applicationId;
+
       await client.query("COMMIT");
 
       console.log("HOSTEL CREATED AND LINKED:", {
@@ -4038,7 +4797,7 @@ app.post(
 
       res.status(201).json({
         success: true,
-        message: "Hostel registered successfully",
+        message: "Hostel submitted for admin verification",
         hostel,
         roomsCreated: normalizedRegistrationRooms.length,
       });
@@ -4078,12 +4837,17 @@ b.room_id,
 b.bed_number,
 b.status AS booking_status,
 h.name AS hostel_name,
-r.room_number AS room_number,
-ba.student_cnic,ba.university,ba.department,ba.semester,ba.gender,ba.occupation,ba.degree,
+r.room_number AS room_number,r.floor_label AS floor_label,
+ba.student_cnic,ba.university,ba.department,ba.semester,ba.gender,ba.occupation,ba.degree,ba.admission_date,ba.planned_joining_date,ba.student_city,
+CASE WHEN ba.student_email ILIKE '%@staybuddy.local' THEN NULL ELSE ba.student_email END AS personal_email,
 ba.parent_name,ba.parent_phone,ba.parent_cnic,ba.parent_relation,ba.parent_city,ba.parent_email,
 ba.secondary_guardian_name,ba.secondary_guardian_phone,ba.secondary_guardian_relation,ba.secondary_guardian_email,
-ba.special_requirements,hac.id AS hostel_credential_id,
-COALESCE(invoice.status,'no_invoice') AS fee_status
+COALESCE((SELECT json_agg(json_build_object('id',sg.id,'name',sg.name,'phone',sg.phone,'email',sg.email,'relation',sg.relation,'is_primary',sg.is_primary) ORDER BY sg.is_primary DESC,sg.id)
+  FROM student_guardians sg WHERE sg.student_user_id=u.id),'[]'::json) AS guardians,
+(SELECT COUNT(*)::int FROM parent_student_links psl WHERE psl.student_user_id=u.id AND psl.status='active') AS linked_parents,
+COALESCE((SELECT json_build_object('institute_or_workplace',rp.institute_or_workplace,'daily_schedule',rp.daily_schedule,'sleep_schedule',rp.sleep_schedule,'cleanliness',rp.cleanliness,'roommate_notes',rp.roommate_notes)
+  FROM student_roommate_preferences rp WHERE rp.student_user_id=u.id),'{}'::json) AS roommate_preferences,
+ba.special_requirements,hac.id AS hostel_credential_id
         FROM hostel_owners ho
         JOIN hostels h
           ON h.id = ho.hostel_id
@@ -4095,12 +4859,6 @@ COALESCE(invoice.status,'no_invoice') AS fee_status
   ON ba.booking_id = b.id
           LEFT JOIN hostel_access_credentials hac
   ON hac.booking_id = b.id
-          LEFT JOIN LATERAL (
-            SELECT i.status FROM student_fee_assignments assignment
-            JOIN fee_invoices i ON i.assignment_id=assignment.id
-            WHERE assignment.booking_id=b.id AND assignment.active=true
-            ORDER BY i.billing_month DESC,i.id DESC LIMIT 1
-          ) invoice ON TRUE
         JOIN users u
           ON u.id = b.user_id
         WHERE ho.owner_user_id = $1
@@ -4152,6 +4910,10 @@ app.post(
   parent_email,
   parent_relation,
   parent_city,
+  guardians,
+  roommate_preferences,
+  admission_date,
+  planned_joining_date,
   room_number,
   bed_number,
   hostel_id,
@@ -4160,10 +4922,29 @@ const bedNumber =
   typeof bed_number === "string" && bed_number.trim()
     ? bed_number.trim()
     : null;
-      if (!name || !email) {
+      if (!name || !phone) {
         return res.status(400).json({
-          error: "Student name and email are required",
+          error: "Student name and phone number are required",
         });
+      }
+      const personalEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
+      if ((admission_date && !isValidDateInput(admission_date)) || (planned_joining_date && !isValidDateInput(planned_joining_date))) {
+        return res.status(400).json({ error: "Admission and planned joining dates must be valid dates" });
+      }
+      const phoneDigits = String(phone).replace(/\D/g, "");
+      // Keep the private StayBuddy sign-in separate from the student's own
+      // contact email. The personal email is stored only in booking_applications.
+      const loginEmail = `student.${phoneDigits || crypto.randomBytes(4).toString("hex")}@staybuddy.local`;
+      const guardianList = Array.isArray(guardians) ? guardians : [
+        { name: parent_name, phone: parent_phone, email: parent_email, relation: parent_relation, primary: true },
+      ];
+      const cleanedGuardians = guardianList.map((guardian, index) => ({
+        name: String(guardian?.name || "").trim(), phone: String(guardian?.phone || "").trim(),
+        email: String(guardian?.email || "").trim().toLowerCase() || null,
+        relation: String(guardian?.relation || "").trim(), primary: guardian?.primary === true || index === 0,
+      })).filter(guardian => guardian.name || guardian.phone || guardian.relation);
+      if (!cleanedGuardians.length || !cleanedGuardians[0].name || !cleanedGuardians[0].phone || !cleanedGuardians[0].relation) {
+        return res.status(400).json({ error: "Primary guardian name, phone and relation are required" });
       }
 
       await client.query("BEGIN");
@@ -4231,7 +5012,7 @@ const bedNumber =
         WHERE LOWER(email) = LOWER($1)
         LIMIT 1
         `,
-        [email.trim()]
+        [loginEmail]
       );
 
       if (existingUser.rowCount > 0) {
@@ -4283,7 +5064,7 @@ const bedNumber =
         `,
         [
           name.trim(),
-          email.trim().toLowerCase(),
+          loginEmail,
           phone?.trim() || null,
           passwordHash,
         ]
@@ -4357,10 +5138,10 @@ const bedNumber =
       }
 
       // --------------------------------------------------
-      // 6. Reserve one hostel bed
+      // 6. Reserve one hostel bed only after a room has actually been assigned.
       // --------------------------------------------------
-      const hostelCapacityResult =
-        await client.query(
+      if (roomId != null && bedNumber != null) {
+        const hostelCapacityResult = await client.query(
           `
           UPDATE hostels
           SET available_capacity =
@@ -4372,14 +5153,10 @@ const bedNumber =
           [hostelId]
         );
 
-      if (
-        hostelCapacityResult.rowCount === 0
-      ) {
-        await client.query("ROLLBACK");
-
-        return res.status(409).json({
-          error: "Hostel has no available capacity",
-        });
+        if (hostelCapacityResult.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Hostel has no available capacity" });
+        }
       }
 
       // --------------------------------------------------
@@ -4422,17 +5199,39 @@ CURRENT_DATE + 30,
 
       await client.query(
         `INSERT INTO booking_applications
-          (booking_id,student_name,student_email,student_phone,student_cnic,university,department,semester,parent_name,parent_phone,parent_relation,parent_city,parent_email)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+          (booking_id,student_name,student_email,student_phone,student_cnic,student_city,university,department,semester,parent_name,parent_phone,parent_relation,parent_city,parent_email,admission_date,planned_joining_date)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
         [
           bookingResult.rows[0].id,
-          name.trim(), email.trim().toLowerCase(), phone?.trim() || null,
-          cnic?.trim() || null, university?.trim() || null,
+          name.trim(), personalEmail, phone?.trim() || null,
+          cnic?.trim() || null, city?.trim() || null, university?.trim() || null,
           department?.trim() || null, semester?.trim() || null,
           parent_name?.trim() || null, parent_phone?.trim() || null,
-          parent_relation?.trim() || null, parent_city?.trim() || city?.trim() || null,
-          parent_email?.trim().toLowerCase() || null,
+          parent_relation?.trim() || null, parent_city?.trim() || null,
+          parent_email?.trim().toLowerCase() || null, admission_date || null, planned_joining_date || null,
         ],
+      );
+
+      for (const guardian of cleanedGuardians) {
+        await client.query(
+          `INSERT INTO student_guardians(student_user_id,name,phone,email,relation,is_primary)
+           VALUES($1,$2,$3,$4,$5,$6)`,
+          [student.id, guardian.name, guardian.phone, guardian.email, guardian.relation, guardian.primary]
+        );
+      }
+
+      const roommate = roommate_preferences && typeof roommate_preferences === "object"
+        ? roommate_preferences : {};
+      await client.query(
+        `INSERT INTO student_roommate_preferences
+          (student_user_id,institute_or_workplace,daily_schedule,sleep_schedule,cleanliness,roommate_notes)
+         VALUES($1,$2,$3,$4,$5,$6)`,
+        [student.id,
+          String(roommate.institute_or_workplace || university || "").trim() || null,
+          String(roommate.daily_schedule || "").trim() || null,
+          String(roommate.sleep_schedule || "").trim() || null,
+          String(roommate.cleanliness || "").trim() || null,
+          String(roommate.roommate_notes || "").trim().slice(0, 1000) || null],
       );
 
       await client.query("COMMIT");
@@ -4465,6 +5264,10 @@ CURRENT_DATE + 30,
 
         temp_password:
           temporaryPassword,
+        login_username: loginEmail,
+        personal_email: personalEmail,
+        guardians: cleanedGuardians,
+        roommate_preferences: roommate,
       });
     } catch (error) {
       try {
@@ -4493,8 +5296,17 @@ app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (r
   const studentId = Number(req.params.id);
   if (!isValidInt(studentId)) return res.status(400).json({ error: "Invalid student id" });
   const text = (key, limit = 254) => String(req.body?.[key] || "").trim().slice(0, limit);
-  const name = text("name", 160), email = text("email", 254).toLowerCase(), phone = text("phone", 32);
-  if (!name || !email) return res.status(400).json({ error: "Student name and email are required" });
+  const name = text("name", 160), enteredEmail = text("email", 254).toLowerCase(), phone = text("phone", 32);
+  // The generated StayBuddy login belongs to users.email, never to the
+  // optional personal-contact email stored with the booking application.
+  const email = enteredEmail.endsWith("@staybuddy.local") ? "" : enteredEmail;
+  const dateValue = (key) => {
+    const value = text(key, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  };
+  const admissionDate = dateValue("admission_date");
+  const plannedJoiningDate = dateValue("planned_joining_date");
+  if (!name) return res.status(400).json({ error: "Student name is required" });
   const client = await pool.connect();
   try {
     await ensureBookingApplicationTable();
@@ -4505,26 +5317,84 @@ app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (r
       [studentId, req.user.id],
     );
     if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Student not found for this hostel" }); }
-    const duplicate = await client.query("SELECT id FROM users WHERE LOWER(email)=LOWER($1) AND id<>$2", [email, studentId]);
-    if (duplicate.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This email is already in use" }); }
-    const user = await client.query("UPDATE users SET name=$1,email=$2,phone=$3 WHERE id=$4 AND role='student' RETURNING id,name,email,phone", [name,email,phone || null,studentId]);
+    // Login username remains stable. This optional email is the student's personal contact email.
+    const user = await client.query("UPDATE users SET name=$1,phone=$2 WHERE id=$3 AND role='student' RETURNING id,name,email,phone", [name,phone || null,studentId]);
     await client.query(
       `INSERT INTO booking_applications
-        (booking_id,student_name,student_email,student_phone,student_cnic,university,department,semester,parent_name,parent_phone,parent_relation,parent_city,parent_email)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        (booking_id,student_name,student_email,student_phone,student_cnic,student_city,university,department,semester,parent_name,parent_phone,parent_relation,parent_city,parent_email,admission_date,planned_joining_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        ON CONFLICT (booking_id) DO UPDATE SET
          student_name=EXCLUDED.student_name,student_email=EXCLUDED.student_email,student_phone=EXCLUDED.student_phone,
-         student_cnic=EXCLUDED.student_cnic,university=EXCLUDED.university,department=EXCLUDED.department,semester=EXCLUDED.semester,
+         student_cnic=EXCLUDED.student_cnic,student_city=EXCLUDED.student_city,university=EXCLUDED.university,department=EXCLUDED.department,semester=EXCLUDED.semester,
          parent_name=EXCLUDED.parent_name,parent_phone=EXCLUDED.parent_phone,parent_relation=EXCLUDED.parent_relation,
-         parent_city=EXCLUDED.parent_city,parent_email=EXCLUDED.parent_email,updated_at=NOW()`,
-      [booking.rows[0].id,name,email,phone || null,text("cnic",32) || null,text("university",240) || null,text("department",240) || null,text("semester",32) || null,text("parent_name",160) || null,text("parent_phone",32) || null,text("parent_relation",80) || null,text("parent_city",240) || null,text("parent_email",254).toLowerCase() || null],
+         parent_city=EXCLUDED.parent_city,parent_email=EXCLUDED.parent_email,admission_date=EXCLUDED.admission_date,planned_joining_date=EXCLUDED.planned_joining_date,updated_at=NOW()`,
+      [booking.rows[0].id,name,email,phone || null,text("cnic",32) || null,text("city",240) || null,text("university",240) || null,text("department",240) || null,text("semester",32) || null,text("parent_name",160) || null,text("parent_phone",32) || null,text("parent_relation",80) || null,text("parent_city",240) || null,text("parent_email",254).toLowerCase() || null,admissionDate,plannedJoiningDate],
     );
+    const guardians = Array.isArray(req.body?.guardians) ? req.body.guardians : [];
+    if (guardians.length) {
+      await client.query("DELETE FROM student_guardians WHERE student_user_id=$1", [studentId]);
+      for (let index = 0; index < guardians.length; index += 1) {
+        const guardian = guardians[index] || {};
+        const guardianName = String(guardian.name || "").trim();
+        const guardianPhone = String(guardian.phone || "").trim();
+        const relation = String(guardian.relation || "").trim();
+        if (!guardianName || !guardianPhone || !relation) continue;
+        await client.query(
+          "INSERT INTO student_guardians(student_user_id,name,phone,email,relation,is_primary) VALUES($1,$2,$3,$4,$5,$6)",
+          [studentId, guardianName, guardianPhone, String(guardian.email || "").trim().toLowerCase() || null, relation, guardian.primary === true || index === 0],
+        );
+      }
+    }
+    const roommate = req.body?.roommate_preferences;
+    if (roommate && typeof roommate === "object") {
+      await client.query(
+        `INSERT INTO student_roommate_preferences(student_user_id,institute_or_workplace,daily_schedule,sleep_schedule,cleanliness,roommate_notes)
+         VALUES($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (student_user_id) DO UPDATE SET institute_or_workplace=EXCLUDED.institute_or_workplace,daily_schedule=EXCLUDED.daily_schedule,sleep_schedule=EXCLUDED.sleep_schedule,cleanliness=EXCLUDED.cleanliness,roommate_notes=EXCLUDED.roommate_notes,updated_at=NOW()`,
+        [studentId, String(roommate.institute_or_workplace || "").trim() || null, String(roommate.daily_schedule || "").trim() || null, String(roommate.sleep_schedule || "").trim() || null, String(roommate.cleanliness || "").trim() || null, String(roommate.roommate_notes || "").trim().slice(0, 1000) || null],
+      );
+    }
     await client.query("COMMIT");
     res.json({ success: true, student: user.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
     res.status(500).json({ error: "Failed to update student details" });
   } finally { client.release(); }
+});
+
+// Owners use this as a recommendation aid only; they still decide who shares a room.
+app.get("/api/owner/students/:id/roommate-matches", requireAuth, requireRole("owner"), async (req, res) => {
+  const studentId = Number(req.params.id);
+  if (!isValidInt(studentId)) return res.status(400).json({ error: "Invalid student id" });
+  try {
+    await operationalTablesReady;
+    const target = await pool.query(
+      `SELECT b.hostel_id,p.daily_schedule,p.sleep_schedule,p.cleanliness
+       FROM bookings b JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id
+       LEFT JOIN student_roommate_preferences p ON p.student_user_id=b.user_id
+       WHERE b.user_id=$1 AND ho.owner_user_id=$2 ORDER BY b.id DESC LIMIT 1`,
+      [studentId, req.user.id],
+    );
+    if (!target.rowCount) return res.status(404).json({ error: "Student not found for this hostel" });
+    const preference = target.rows[0];
+    const candidates = await pool.query(
+      `SELECT u.id,u.name,r.room_number,
+        p.institute_or_workplace,p.daily_schedule,p.sleep_schedule,p.cleanliness,p.roommate_notes,
+        ((CASE WHEN $3::text IS NOT NULL AND p.daily_schedule=$3 THEN 3 ELSE 0 END) +
+         (CASE WHEN $4::text IS NOT NULL AND p.sleep_schedule=$4 THEN 3 ELSE 0 END) +
+         (CASE WHEN $5::text IS NOT NULL AND p.cleanliness=$5 THEN 2 ELSE 0 END)) AS match_score
+       FROM bookings b JOIN users u ON u.id=b.user_id
+       LEFT JOIN rooms r ON r.id=b.room_id
+       LEFT JOIN student_roommate_preferences p ON p.student_user_id=u.id
+       WHERE b.hostel_id=$1 AND b.user_id<>$2 AND b.status='confirmed' AND u.role='student'
+       ORDER BY match_score DESC,u.name LIMIT 8`,
+      [preference.hostel_id, studentId, preference.daily_schedule || null, preference.sleep_schedule || null, preference.cleanliness || null],
+    );
+    res.json({ matches: candidates.rows });
+  } catch (error) {
+    console.error("Owner roommate matching failed:", error);
+    res.status(500).json({ error: "Failed to find roommate matches" });
+  }
 });
 app.get("/api/owner/bookings", requireAuth, requireRole("owner"), async (req, res) => {
   try {
@@ -4573,6 +5443,9 @@ app.post("/api/owner/bookings/:id/hostel-access-credentials", requireAuth, requi
       [bookingId, req.user.id]
     );
     await client.query("COMMIT");
+    await notifyUserSafe(booking.rows[0].user_id, "booking_access", "Hostel access issued",
+      "Your hostel owner approved your request and issued your hostel access password. Use it in My Bookings to choose your room and bed.",
+      { booking_id: bookingId, hostel_id: booking.rows[0].hostel_id });
     res.status(201).json({
       credential: record.rows[0],
       student_name: booking.rows[0].name,
@@ -4614,7 +5487,15 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
        ON CONFLICT (booking_id) DO UPDATE SET parent_name=EXCLUDED.parent_name,parent_email=EXCLUDED.parent_email,updated_at=NOW()`,
       [bookingId, parentName, parentEmail]
     );
-    const existing = await client.query("SELECT id,role FROM users WHERE LOWER(email)=LOWER($1) FOR UPDATE", [parentEmail]);
+    // One guardian account per person: reuse an existing guardian with the same
+    // personal email (e.g. a parent with children in different hostels).
+    const sameGuardian = await client.query(
+      `SELECT u.id,u.email FROM users u LEFT JOIN parent_profiles pp ON pp.parent_user_id=u.id
+        WHERE u.role='parent' AND (LOWER(pp.personal_email)=LOWER($1) OR LOWER(u.email)=LOWER($1)) LIMIT 1`,
+      [parentEmail]
+    );
+    const loginEmail = sameGuardian.rowCount ? sameGuardian.rows[0].email : `parent.${booking.rows[0].user_id}@staybuddy.local`;
+    const existing = await client.query("SELECT id,role FROM users WHERE LOWER(email)=LOWER($1) FOR UPDATE", [loginEmail]);
     let parentId;
     let temporaryPassword = null;
     if (existing.rowCount) {
@@ -4622,8 +5503,9 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
       parentId = existing.rows[0].id;
     } else {
       temporaryPassword = `SBP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
-      const parent = await client.query("INSERT INTO users (name,email,password_hash,role) VALUES ($1,$2,$3,'parent') RETURNING id", [parentName, parentEmail, await hashPassword(temporaryPassword)]);
+      const parent = await client.query("INSERT INTO users (name,email,password_hash,role) VALUES ($1,$2,$3,'parent') RETURNING id", [parentName, loginEmail, await hashPassword(temporaryPassword)]);
       parentId = parent.rows[0].id;
+      await client.query("INSERT INTO parent_profiles (parent_user_id,personal_email,updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (parent_user_id) DO UPDATE SET personal_email=COALESCE(parent_profiles.personal_email,EXCLUDED.personal_email)", [parentId, parentEmail]);
     }
     const invitationHash = crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
     await client.query(
@@ -4633,7 +5515,7 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
       [parentId, booking.rows[0].user_id, invitationHash]
     );
     await client.query("COMMIT");
-    res.status(201).json({ parent_name: parentName, parent_email: parentEmail, temporary_password: temporaryPassword, existing_account: temporaryPassword == null });
+    res.status(201).json({ parent_name: parentName, parent_email: parentEmail, login_email: loginEmail, temporary_password: temporaryPassword, existing_account: temporaryPassword == null });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Parent credential generation failed:", error.message);
@@ -4678,15 +5560,70 @@ app.patch("/api/owner/bookings/:id", requireAuth, requireRole("owner"), async (r
     if (!isCapacityHoldingStatus(current) && isCapacityHoldingStatus(nextStatus)) { const hostel = await client.query("SELECT available_capacity FROM hostels WHERE id=$1 FOR UPDATE", [booking.rows[0].hostel_id]); if (Number(hostel.rows[0].available_capacity) <= 0) { await client.query("ROLLBACK"); return res.status(409).json({ error: "No beds available" }); } await client.query("UPDATE hostels SET available_capacity=available_capacity-1 WHERE id=$1", [booking.rows[0].hostel_id]); }
     const updated = await client.query("UPDATE bookings SET status=$1,expires_at=NULL,updated_at=NOW() WHERE id=$2 RETURNING *", [nextStatus, bookingId]);
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,$3,$4,$5)", [bookingId,current,nextStatus,req.user.id,String(req.body.reason||'owner decision').slice(0,2000)]);
-    await client.query("COMMIT"); res.json({ booking: updated.rows[0] });
+    await client.query("COMMIT");
+    await notifyUserSafe(booking.rows[0].user_id, "booking_status",
+      nextStatus === "confirmed" ? "Booking confirmed" : "Booking request declined",
+      nextStatus === "confirmed" ? "Your hostel booking has been confirmed." : `Your booking request was declined.${req.body.reason ? " Reason: " + String(req.body.reason).slice(0, 300) : ""}`,
+      { booking_id: bookingId, status: nextStatus });
+    res.json({ booking: updated.rows[0] });
   } catch (error) { await client.query("ROLLBACK"); console.error("Warden booking update failed:", error.message); res.status(500).json({ error: "Failed to update booking" }); } finally { client.release(); }
 });
+
+function redactAnonymousComplaintIdentity(rows) {
+  return rows.map((row) => {
+    const anonymousFlag = row.is_anonymous === true ||
+      ['true', 't', '1'].includes(String(row.is_anonymous || '').toLowerCase());
+    const anonymousName = String(row.student_name || '').toLowerCase() === 'anonymous resident';
+    if (!anonymousFlag && !anonymousName) return row;
+    return {
+      ...row,
+      user_id: null,
+      student_name: "Anonymous resident",
+      student_email: null,
+      room_id: null,
+      floor_label: null,
+      room_number: null,
+      bed_number: null,
+    };
+  });
+}
 
 app.get("/api/owner/complaints", requireAuth, requireRole("owner"), async (req, res) => {
   try {
     await operationalTablesReady;
-    const result = await pool.query(`SELECT c.*, u.name AS student_name, h.name AS hostel_name FROM complaints c JOIN hostel_owners ho ON ho.hostel_id=c.hostel_id JOIN users u ON u.id=c.user_id JOIN hostels h ON h.id=c.hostel_id WHERE ho.owner_user_id=$1 ORDER BY c.created_at DESC`, [req.user.id]);
-    res.json(result.rows);
+    const result = await pool.query(`
+      SELECT c.*, CASE WHEN c.is_anonymous THEN NULL ELSE c.user_id END AS user_id,
+             CASE WHEN c.is_anonymous THEN 'Anonymous resident' ELSE u.name END AS student_name, h.name AS hostel_name,
+             COALESCE(cr.floor_label, br.floor_label, 'Ground Floor') AS floor_label,
+             COALESCE(cr.room_number, br.room_number) AS room_number,
+             COALESCE(c.bed_number, latest_booking.bed_number) AS bed_number,
+             assigned.name AS assigned_warden_name,
+             resolver.name AS resolved_by_warden_name,
+             resolution.safe_resolution_summary,
+             resolution.actions_taken,
+             resolution.prevention_follow_up_notes,
+             resolution.resolved_at AS resolution_recorded_at
+        FROM complaints c
+        JOIN hostel_owners ho ON ho.hostel_id=c.hostel_id
+        JOIN users u ON u.id=c.user_id
+        JOIN hostels h ON h.id=c.hostel_id
+        LEFT JOIN rooms cr ON cr.id=c.room_id
+        LEFT JOIN LATERAL (
+          SELECT b.room_id,b.bed_number
+            FROM bookings b
+           WHERE b.hostel_id=c.hostel_id
+             AND b.user_id=c.user_id
+             AND b.status IN ('pending','confirmed')
+           ORDER BY b.updated_at DESC,b.id DESC
+           LIMIT 1
+        ) latest_booking ON true
+        LEFT JOIN rooms br ON br.id=latest_booking.room_id
+        LEFT JOIN users assigned ON assigned.id=c.assigned_to
+        LEFT JOIN complaint_resolution_records resolution ON resolution.complaint_id=c.id
+        LEFT JOIN users resolver ON resolver.id=resolution.resolver_user_id
+       WHERE ho.owner_user_id=$1
+       ORDER BY c.created_at DESC`, [req.user.id]);
+       res.json(redactAnonymousComplaintIdentity(result.rows));
   } catch (error) { res.status(500).json({ error: "Failed to fetch owner complaints" }); }
 });
 
@@ -4746,17 +5683,22 @@ app.get(
           h.name AS hostel_name,
           h.city,
           h.hostel_type,
-          h.total_rooms,
+          -- The real number of rooms set up, falling back to the registration estimate.
+          COALESCE(NULLIF((SELECT COUNT(*)::int FROM rooms rm WHERE rm.hostel_id=h.id), 0), h.total_rooms) AS total_rooms,
 
           COALESCE(h.total_capacity, 0)::int AS total,
 
-          GREATEST(
-            COALESCE(h.total_capacity, 0) -
-            COALESCE(h.available_capacity, 0),
-            0
-          )::int AS occupied,
+          (
+            SELECT COUNT(*)::int FROM bookings b
+             WHERE b.hostel_id=h.id AND b.status='confirmed'
+               AND b.room_id IS NOT NULL AND b.bed_number IS NOT NULL
+          ) AS occupied,
 
-          COALESCE(h.available_capacity, 0)::int AS available,
+          GREATEST(0, COALESCE(h.total_capacity, 0) - (
+            SELECT COUNT(*)::int FROM bookings b
+             WHERE b.hostel_id=h.id AND b.status='confirmed'
+               AND b.room_id IS NOT NULL AND b.bed_number IS NOT NULL
+          ))::int AS available,
 
           (
             SELECT COUNT(DISTINCT b.user_id)::int
@@ -4815,13 +5757,34 @@ app.get(
 
           (
             SELECT COUNT(*)::int
-            FROM fee_invoices fi
-            INNER JOIN student_fee_assignments sfa
-              ON sfa.id = fi.assignment_id
-            INNER JOIN bookings b
-              ON b.id = sfa.booking_id
+            FROM bookings b
             WHERE b.hostel_id = h.id
-              AND fi.status IN ('pending', 'overdue')
+              AND b.status IN ('pending', 'confirmed')
+              AND NOT EXISTS (
+                SELECT 1
+                FROM fee_invoices fi
+                INNER JOIN student_fee_assignments sfa
+                  ON sfa.id = fi.assignment_id
+                LEFT JOIN LATERAL (
+                  SELECT COALESCE(SUM(amount), 0)::numeric AS paid_amount
+                  FROM (
+                    SELECT amount
+                    FROM fee_receipt_allocations
+                    WHERE invoice_id = fi.id
+
+                    UNION ALL
+
+                    SELECT amount
+                    FROM warden_cash_fee_payments
+                    WHERE invoice_id = fi.id
+                      AND voided_at IS NULL
+                  ) collected_payments
+                ) collected ON TRUE
+                WHERE sfa.booking_id = b.id
+                  AND fi.billing_month = DATE_TRUNC('month', CURRENT_DATE)::date
+                  AND fi.status <> 'cancelled'
+                  AND fi.amount <= collected.paid_amount
+              )
           ) AS pending_fees
 
         FROM hostels h
@@ -4899,6 +5862,39 @@ app.get(
       // ----------------------------------------------------------
       for (const hostel of hostelResult.rows) {
         const hostelId = hostel.hostel_id;
+
+        // Attendance reports use the same persisted gate events shown to
+        // students, parents, and wardens (including staff corrections).
+        const attendanceTodayResult = await pool.query(
+          `WITH residents AS (
+             SELECT DISTINCT ON (b.user_id) b.user_id,b.created_at AS assigned_at
+             FROM bookings b
+             WHERE b.hostel_id=$1 AND b.status='confirmed'
+               AND b.room_id IS NOT NULL
+               AND NULLIF(TRIM(COALESCE(b.bed_number,'')),'') IS NOT NULL
+             ORDER BY b.user_id,b.updated_at DESC,b.id DESC
+           ), scanned AS (
+             SELECT r.user_id AS student_user_id
+             FROM residents r
+             WHERE EXISTS (
+               SELECT 1 FROM attendance_events e
+               LEFT JOIN LATERAL (
+                 SELECT * FROM attendance_corrections ac
+                 WHERE ac.attendance_event_id=e.id
+                 ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1
+               ) c ON true
+               WHERE e.hostel_id=$1 AND e.student_user_id=r.user_id
+                 AND COALESCE(c.corrected_occurred_at,e.occurred_at)>=r.assigned_at
+                 AND (COALESCE(c.corrected_occurred_at,e.occurred_at) AT TIME ZONE 'Asia/Karachi')::date
+                     = (NOW() AT TIME ZONE 'Asia/Karachi')::date
+             )
+           )
+           SELECT COUNT(*)::int AS total,
+                  COUNT(*) FILTER (WHERE s.student_user_id IS NOT NULL)::int AS scanned
+           FROM residents r LEFT JOIN scanned s ON s.student_user_id=r.user_id`,
+          [hostelId]
+        );
+        const attendanceToday = attendanceTodayResult.rows[0] || { total: 0, scanned: 0 };
 
         // Current students
         const studentsResult = await pool.query(
@@ -5042,19 +6038,26 @@ app.get(
               date_trunc('month', CURRENT_DATE),
               INTERVAL '1 month'
             ) AS month_start
+          ), payments AS (
+            SELECT a.amount, a.allocated_at AS received_at
+            FROM fee_receipt_allocations a
+            JOIN fee_receipt_submissions r ON r.id = a.receipt_submission_id
+            WHERE r.hostel_id = $1
+
+            UNION ALL
+
+            SELECT c.amount, c.received_on::timestamp AS received_at
+            FROM warden_cash_fee_payments c
+            WHERE c.hostel_id = $1
+              AND c.voided_at IS NULL
           )
           SELECT
             TO_CHAR(m.month_start, 'Mon') AS month,
-            COALESCE(
-              SUM(a.amount),
-              0
-            )::numeric AS value
+            COALESCE(SUM(p.amount), 0)::numeric AS value
           FROM months m
-          LEFT JOIN fee_receipt_submissions r ON r.hostel_id=$1
-          LEFT JOIN fee_receipt_allocations a
-            ON a.receipt_submission_id=r.id
-           AND a.allocated_at >= m.month_start
-           AND a.allocated_at < m.month_start + INTERVAL '1 month'
+          LEFT JOIN payments p
+            ON p.received_at >= m.month_start
+           AND p.received_at < m.month_start + INTERVAL '1 month'
           GROUP BY m.month_start
           ORDER BY m.month_start
           `,
@@ -5131,6 +6134,11 @@ app.get(
 
           fees_collected: Number(feeSummaryResult.rows[0]?.collected || 0),
           fees_pending: Number(feeSummaryResult.rows[0]?.pending || 0),
+          attendance_today: {
+            total: Number(attendanceToday.total || 0),
+            scanned: Number(attendanceToday.scanned || 0),
+            percentage: Number(attendanceToday.total || 0) === 0 ? 0 : Math.round(Number(attendanceToday.scanned || 0) * 100 / Number(attendanceToday.total)),
+          },
           registered_students: registeredStudentsResult.rows.map((student) => ({
             ...student,
             total_fee: Number(student.total_fee || 0),
@@ -5144,6 +6152,11 @@ app.get(
             available_capacity: Number(room.available_capacity || 0),
             occupied: Number(room.occupied || 0),
             monthly_rent: Number(room.monthly_rent || 0),
+            occupancy:
+              Number(room.capacity || 0) > 0
+                ? Number(room.occupied || 0) / Number(room.capacity || 0)
+                : 0,
+            revenue: Number(room.monthly_rent || 0) * Number(room.occupied || 0),
           })),
 
           monthly_revenue:
@@ -5242,7 +6255,7 @@ false && app.get(
         [req.user.id]
       );
 
-      res.json(result.rows);
+     res.json(result.rows);
     } catch (error) {
       console.error(
         "Get owner wardens failed:",
@@ -5643,34 +6656,14 @@ app.get("/api/warden/dashboard", requireAuth, requireRole("warden"), async (req,
          h.city,
          h.total_capacity,
          h.available_capacity,
-         COUNT(DISTINCT b.user_id) FILTER (
-           WHERE b.status = 'confirmed'
-         )::int AS confirmed_students,
-         COUNT(DISTINCT c.id) FILTER (
-           WHERE c.status NOT IN ('resolved', 'closed')
-         )::int AS pending_complaints,
-         COALESCE(
-           ROUND(
-             100.0 * COUNT(DISTINCT d.student_user_id) FILTER (
-               WHERE d.status = 'present'
-             ) / NULLIF(
-               COUNT(DISTINCT b.user_id) FILTER (
-                 WHERE b.status = 'confirmed'
-               ),
-               0
-             )
-           ),
-           0
-         )::int AS attendance_percentage
+         (SELECT COUNT(DISTINCT b.user_id)::int FROM bookings b
+           WHERE b.hostel_id=h.id AND b.status='confirmed') AS confirmed_students,
+         (SELECT COUNT(*)::int FROM complaints c
+           WHERE c.hostel_id=h.id AND c.status NOT IN ('resolved','closed')) AS pending_complaints,
+         0::int AS attendance_percentage
        FROM warden_assignments wa
        JOIN hostels h ON h.id = wa.hostel_id
-       LEFT JOIN bookings b ON b.hostel_id = h.id
-       LEFT JOIN complaints c ON c.hostel_id = h.id
-       LEFT JOIN daily_warden_attendance d
-         ON d.hostel_id = h.id
-        AND d.attendance_date = (NOW() AT TIME ZONE 'Asia/Karachi')::date
        WHERE wa.warden_user_id = $1
-       GROUP BY h.id
        ORDER BY h.id
        LIMIT 1`,
       [req.user.id]
@@ -5683,6 +6676,39 @@ app.get("/api/warden/dashboard", requireAuth, requireRole("warden"), async (req,
     }
 
     const hostel = result.rows[0];
+    const attendanceTodayResult = await pool.query(
+      `WITH residents AS (
+         SELECT DISTINCT ON (b.user_id) b.user_id,b.created_at AS assigned_at
+         FROM bookings b
+         WHERE b.hostel_id=$1 AND b.status='confirmed'
+           AND b.room_id IS NOT NULL
+           AND NULLIF(TRIM(COALESCE(b.bed_number,'')),'') IS NOT NULL
+         ORDER BY b.user_id,b.updated_at DESC,b.id DESC
+       ), scanned AS (
+         SELECT r.user_id AS student_user_id
+         FROM residents r
+         WHERE EXISTS (
+           SELECT 1 FROM attendance_events e
+           LEFT JOIN LATERAL (
+             SELECT * FROM attendance_corrections ac
+             WHERE ac.attendance_event_id=e.id
+             ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1
+           ) c ON true
+           WHERE e.hostel_id=$1 AND e.student_user_id=r.user_id
+             AND COALESCE(c.corrected_occurred_at,e.occurred_at)>=r.assigned_at
+             AND (COALESCE(c.corrected_occurred_at,e.occurred_at) AT TIME ZONE 'Asia/Karachi')::date
+                 = (NOW() AT TIME ZONE 'Asia/Karachi')::date
+         )
+       )
+       SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE s.student_user_id IS NOT NULL)::int AS scanned
+       FROM residents r LEFT JOIN scanned s ON s.student_user_id=r.user_id`,
+      [hostel.id]
+    );
+    const attendanceToday = attendanceTodayResult.rows[0] || { total: 0, scanned: 0 };
+    const liveAttendancePercentage = Number(attendanceToday.total) === 0
+      ? 0
+      : Math.round(Number(attendanceToday.scanned) * 100 / Number(attendanceToday.total));
 
     res.json({
       success: true,
@@ -5691,7 +6717,12 @@ app.get("/api/warden/dashboard", requireAuth, requireRole("warden"), async (req,
       city: hostel.city,
       students: hostel.confirmed_students,
       complaints: hostel.pending_complaints,
-      attendance: hostel.attendance_percentage,
+      attendance: liveAttendancePercentage,
+      attendance_today: {
+        total: Number(attendanceToday.total || 0),
+        scanned: Number(attendanceToday.scanned || 0),
+        percentage: liveAttendancePercentage,
+      },
       available_beds: hostel.available_capacity,
       hostel
     });
@@ -5724,16 +6755,18 @@ app.get("/api/warden/students", requireAuth, requireRole("warden"), async (req, 
     await operationalTablesReady;
     const result = await pool.query(
       `SELECT DISTINCT ON (student_id) * FROM (
-        SELECT u.id AS student_id, u.name, u.email, u.phone,
+        SELECT u.id AS student_id, u.name, u.email AS login_email,
+               COALESCE(NULLIF(d.personal_email,''),NULLIF(CASE WHEN ba.student_email ILIKE '%@staybuddy.local' THEN NULL ELSE ba.student_email END,'')) AS personal_email, u.phone,
                b.id AS booking_id, b.status AS booking_status, b.room_id,
                r.room_number, r.floor_label, b.bed_number,
                COALESCE(d.cnic,ba.student_cnic) AS cnic,
-               COALESCE(d.address,ba.parent_city) AS address,
+               d.address,
+               COALESCE(d.student_city,ba.student_city) AS student_city,COALESCE(d.institute,ba.university) AS institute,COALESCE(d.department,ba.department) AS department,COALESCE(d.admission_date,ba.admission_date) AS admission_date,COALESCE(d.planned_joining_date,ba.planned_joining_date) AS planned_joining_date,
                COALESCE(d.guardian_name,ba.parent_name) AS guardian_name,
                COALESCE(d.guardian_relationship,ba.parent_relation) AS guardian_relationship,
                COALESCE(d.guardian_phone,ba.parent_phone) AS guardian_phone,
                COALESCE(d.guardian_email,ba.parent_email) AS guardian_email,
-               COALESCE(d.guardian_address,ba.parent_city) AS guardian_address
+               d.guardian_address,COALESCE(d.guardian_cnic,ba.parent_cnic) AS guardian_cnic,COALESCE(d.guardian_city,ba.parent_city) AS guardian_city
           FROM warden_assignments wa
           JOIN bookings b ON b.hostel_id=wa.hostel_id
           JOIN users u ON u.id=b.user_id AND u.role='student'
@@ -5742,11 +6775,11 @@ app.get("/api/warden/students", requireAuth, requireRole("warden"), async (req, 
           LEFT JOIN booking_applications ba ON ba.booking_id=b.id
          WHERE wa.warden_user_id=$1 AND b.status IN ('pending','confirmed')
         UNION ALL
-        SELECT u.id AS student_id, u.name, u.email, u.phone,
+        SELECT u.id AS student_id, u.name, u.email AS login_email,d.personal_email, u.phone,
                NULL::integer AS booking_id, NULL::varchar AS booking_status,
                NULL::integer AS room_id, NULL::varchar AS room_number, NULL::varchar AS floor_label, NULL::varchar AS bed_number,
-               d.cnic, d.address, d.guardian_name, d.guardian_relationship,
-               d.guardian_phone, d.guardian_email, d.guardian_address
+               d.cnic, d.address, d.student_city,d.institute,d.department,d.admission_date,d.planned_joining_date,
+               d.guardian_name, d.guardian_relationship,d.guardian_phone, d.guardian_email, d.guardian_address,d.guardian_cnic,d.guardian_city
           FROM warden_student_records d
           JOIN users u ON u.id=d.student_user_id AND u.role='student'
           JOIN warden_assignments wa ON wa.hostel_id=d.hostel_id
@@ -5755,21 +6788,122 @@ app.get("/api/warden/students", requireAuth, requireRole("warden"), async (req, 
       ORDER BY student_id, booking_id DESC NULLS LAST`,
       [req.user.id],
     );
-    res.json(result.rows.map((row) => ({ ...row, id: row.student_id })));
+    // Students whose guardians were linked as parent accounts (rather than typed
+    // into the booking form) show their primary linked guardian.
+    const missing = result.rows.filter((row) => !row.guardian_name).map((row) => row.student_id);
+    const linked = missing.length ? await pool.query(
+      `SELECT DISTINCT ON (l.student_user_id) l.student_user_id,pu.name,pu.phone,pu.email,l.relation
+         FROM parent_student_links l JOIN users pu ON pu.id=l.parent_user_id
+        WHERE l.student_user_id=ANY($1::int[]) AND l.status='active'
+        ORDER BY l.student_user_id,l.is_primary DESC,l.id ASC`, [missing]) : { rows: [] };
+    const byStudent = new Map(linked.rows.map((row) => [Number(row.student_user_id), row]));
+    res.json(result.rows.map((row) => {
+      const g = byStudent.get(Number(row.student_id));
+      return g && !row.guardian_name
+        ? { ...row, id: row.student_id, guardian_name: g.name, guardian_relationship: g.relation, guardian_phone: g.phone, guardian_email: g.email }
+        : { ...row, id: row.student_id };
+    }));
   } catch (error) {
     console.error("Get warden students failed:", error);
     res.status(500).json({ error: "Failed to fetch warden students" });
   }
 });
 
+// Allocation is deliberately limited to confirmed students who have not yet
+// received any room or bed. Existing residents move only via their approved
+// room-change request.
+app.get("/api/warden/unallocated-students", requireAuth, requireRole("warden"), async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT b.id AS booking_id, u.id AS student_id, u.name, u.email
+         FROM bookings b
+         JOIN warden_assignments wa ON wa.hostel_id=b.hostel_id
+         JOIN users u ON u.id=b.user_id AND u.role='student'
+        WHERE wa.warden_user_id=$1
+          AND b.status='confirmed'
+          AND b.room_id IS NULL
+          AND b.bed_number IS NULL
+        ORDER BY u.name ASC, b.id ASC`,
+      [req.user.id],
+    );
+    res.json(result.rows);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch unallocated students' });
+  }
+});
+
 function wardenStudentPayload(body) {
   const text = (key, limit = 4000) => String(body[key] || '').trim().slice(0, limit);
   return {
-    name: text('name', 160), email: text('email', 180).toLowerCase(), phone: text('phone', 30),
+    name: text('name', 160), personal_email: text('personal_email', 180).toLowerCase(), phone: text('phone', 30),
     cnic: text('cnic', 20), address: text('address'), guardian_name: text('guardian_name', 160),
     guardian_relationship: text('guardian_relationship', 80), guardian_phone: text('guardian_phone', 30),
     guardian_email: text('guardian_email', 180).toLowerCase(), guardian_address: text('guardian_address'),
+    student_city: text('student_city', 120), institute: text('institute', 180), department: text('department', 180),
+    admission_date: text('admission_date', 10), planned_joining_date: text('planned_joining_date', 10),
+    guardian_cnic: text('guardian_cnic', 20), guardian_city: text('guardian_city', 120),
   };
+}
+
+function wardenStudentProfileError(data) {
+  const emailOk = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value));
+  const phoneOk = (value) => /^03\d{9}$/.test(String(value).replace(/\D/g, ''));
+  const cnicOk = (value) => /^\d{13}$/.test(String(value).replace(/\D/g, ''));
+  const nameOk = (value) => /^[A-Za-z][A-Za-z .'-]{1,159}$/.test(String(value));
+  const shortTextOk = (value) => !value || String(value).trim().length >= 2;
+  const dateOk = (value) => {
+    if (!value) return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+  };
+  if (!nameOk(data.name) || !phoneOk(data.phone) || !cnicOk(data.cnic)) return 'Student name must use letters only; phone must be 03XXXXXXXXX and CNIC exactly 13 digits.';
+  if (data.personal_email && !emailOk(data.personal_email)) return 'Enter a valid student personal email, or leave it blank.';
+  if (!nameOk(data.guardian_name) || !nameOk(data.guardian_relationship) || !phoneOk(data.guardian_phone)) return 'Guardian name and relationship must use letters only; phone must be 03XXXXXXXXX.';
+  if (data.guardian_email && !emailOk(data.guardian_email)) return 'Enter a valid guardian personal email, or leave it blank.';
+  if (data.guardian_cnic && !cnicOk(data.guardian_cnic)) return 'Guardian CNIC must contain exactly 13 digits.';
+  if (!shortTextOk(data.address) || !shortTextOk(data.student_city) || !shortTextOk(data.institute) || !shortTextOk(data.department) || !shortTextOk(data.guardian_address) || !shortTextOk(data.guardian_city)) return 'Optional address, city, institute, and department fields must contain at least 2 characters when provided.';
+  if (!dateOk(data.admission_date) || !dateOk(data.planned_joining_date)) return 'Dates must use YYYY-MM-DD.';
+  return null;
+}
+
+async function syncWardenStudentSharedRecords(client, studentId, data) {
+  // These are the shared records used by student and parent flows—not merely
+  // the warden form—so later screens always see the latest profile.
+  await client.query(
+    `INSERT INTO student_profiles (user_id,university,department)
+     VALUES ($1,$2,$3)
+     ON CONFLICT (user_id) DO UPDATE SET university=EXCLUDED.university,department=EXCLUDED.department,updated_at=NOW()`,
+    [studentId, data.institute, data.department],
+  );
+  await client.query('DELETE FROM student_guardians WHERE student_user_id=$1', [studentId]);
+  await client.query(
+    `INSERT INTO student_guardians (student_user_id,name,phone,email,relation,is_primary,cnic,address,city)
+     VALUES ($1,$2,$3,$4,$5,true,$6,$7,$8)`,
+    [studentId, data.guardian_name, data.guardian_phone, data.guardian_email, data.guardian_relationship, data.guardian_cnic, data.guardian_address, data.guardian_city],
+  );
+  await client.query(
+    `UPDATE booking_applications a
+        SET student_name=u.name,student_email=$2,student_phone=$3,student_cnic=$4,student_city=$5,
+            university=$6,department=$7,parent_name=$8,parent_phone=$9,parent_cnic=$10,
+            parent_relation=$11,parent_city=$12,parent_email=$13,admission_date=NULLIF($14,'')::date,
+            planned_joining_date=NULLIF($15,'')::date,updated_at=NOW()
+       FROM users u
+      WHERE a.booking_id=(SELECT id FROM bookings WHERE user_id=$1 ORDER BY id DESC LIMIT 1)
+        AND u.id=$1`,
+    [studentId, data.personal_email, data.phone, data.cnic, data.student_city, data.institute, data.department, data.guardian_name, data.guardian_phone, data.guardian_cnic, data.guardian_relationship, data.guardian_city, data.guardian_email, data.admission_date, data.planned_joining_date],
+  );
+  // A linked parent's login email is never silently changed. If it already
+  // matches the guardian email, its display name and phone stay in sync.
+  await client.query(
+    `UPDATE users parent
+        SET name=$2,phone=$3
+       FROM parent_student_links link
+      WHERE link.parent_user_id=parent.id AND link.student_user_id=$1
+        AND link.status='active' AND parent.role='parent'
+        AND LOWER(parent.email)=LOWER($4)`,
+    [studentId, data.guardian_name, data.guardian_phone, data.guardian_email],
+  );
 }
 
 async function wardenCanManageStudent(wardenId, studentId) {
@@ -5788,65 +6922,102 @@ app.get("/api/warden/students/:id", requireAuth, requireRole("warden"), async (r
   const studentId = Number(req.params.id);
   if (!isValidInt(studentId) || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(404).json({ error: 'Student not found' });
   const result = await pool.query(
-    `SELECT u.id, u.name, u.email, u.phone, COALESCE(d.cnic,ba.student_cnic) AS cnic,
-            COALESCE(d.address,ba.parent_city) AS address, COALESCE(d.guardian_name,ba.parent_name) AS guardian_name,
-            COALESCE(d.guardian_relationship,ba.parent_relation) AS guardian_relationship,
-            COALESCE(d.guardian_phone,ba.parent_phone) AS guardian_phone,
-            COALESCE(d.guardian_email,ba.parent_email) AS guardian_email,
-            COALESCE(d.guardian_address,ba.parent_city) AS guardian_address,
+    `SELECT u.id, u.name,u.email AS login_email,COALESCE(NULLIF(d.personal_email,''),NULLIF(CASE WHEN ba.student_email ILIKE '%@staybuddy.local' THEN NULL ELSE ba.student_email END,'')) AS personal_email,u.phone, COALESCE(d.cnic,ba.student_cnic) AS cnic,
+            d.address, COALESCE(d.guardian_name,ba.parent_name,pg.name) AS guardian_name,
+            COALESCE(d.guardian_relationship,ba.parent_relation,pg.relation) AS guardian_relationship,
+            COALESCE(d.guardian_phone,ba.parent_phone,pg.phone) AS guardian_phone,
+            COALESCE(NULLIF(d.guardian_email,''),NULLIF(CASE WHEN ba.parent_email ILIKE '%@staybuddy.local' THEN NULL ELSE ba.parent_email END,'')) AS guardian_email,
+            d.guardian_address,
+            COALESCE(d.student_city,ba.student_city) AS student_city,COALESCE(d.institute,ba.university) AS institute,COALESCE(d.department,ba.department) AS department,COALESCE(d.admission_date,ba.admission_date) AS admission_date,COALESCE(d.planned_joining_date,ba.planned_joining_date) AS planned_joining_date,COALESCE(d.guardian_cnic,ba.parent_cnic) AS guardian_cnic,COALESCE(d.guardian_city,ba.parent_city) AS guardian_city,
             r.room_number
        FROM users u
        LEFT JOIN warden_student_records d ON d.student_user_id=u.id
        LEFT JOIN LATERAL (
-         SELECT room_id FROM bookings WHERE user_id=u.id AND status IN ('pending','confirmed') ORDER BY id DESC LIMIT 1
+         SELECT room_id FROM bookings WHERE user_id=u.id AND status IN ('pending','confirmed') ORDER BY (status='confirmed') DESC, id DESC LIMIT 1
        ) b ON TRUE
        LEFT JOIN rooms r ON r.id=b.room_id
-       LEFT JOIN booking_applications ba ON ba.booking_id=(SELECT id FROM bookings WHERE user_id=u.id AND status IN ('pending','confirmed') ORDER BY id DESC LIMIT 1)
+       LEFT JOIN booking_applications ba ON ba.booking_id=(SELECT id FROM bookings WHERE user_id=u.id AND status IN ('pending','confirmed') ORDER BY (status='confirmed') DESC, id DESC LIMIT 1)
+       LEFT JOIN LATERAL (
+         SELECT pu.name, pu.phone, l.relation FROM parent_student_links l JOIN users pu ON pu.id=l.parent_user_id
+          WHERE l.student_user_id=u.id AND l.status='active' ORDER BY l.is_primary DESC, l.id ASC LIMIT 1
+       ) pg ON TRUE
       WHERE u.id=$1`, [studentId],
   );
   res.json(result.rows[0]);
 });
 
 app.post("/api/warden/students", requireAuth, requireRole("warden"), async (req, res) => {
+  await operationalTablesReady;
+  await ensureBookingApplicationTable();
   const data = wardenStudentPayload(req.body);
-  if (!data.name || !data.email) return res.status(400).json({ error: 'Student full name and email are required' });
+  const profileError = wardenStudentProfileError(data);
+  if (profileError) return res.status(400).json({ error: profileError });
   const hostel = await pool.query('SELECT hostel_id FROM warden_assignments WHERE warden_user_id=$1 LIMIT 1', [req.user.id]);
   if (!hostel.rowCount) return res.status(409).json({ error: 'No hostel is assigned to this warden' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const exists = await client.query('SELECT id FROM users WHERE email=$1', [data.email]);
-    if (exists.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'A student with this email already exists' }); }
+    const generatedLogin = `student.${data.phone.replace(/\D/g, '')}@staybuddy.local`;
+    const exists = await client.query('SELECT id FROM users WHERE email=$1', [generatedLogin]);
+    if (exists.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'A student account with this phone number already exists' }); }
     const temporaryPassword = `SB@${crypto.randomBytes(6).toString('hex').toUpperCase()}x`;
     const student = await client.query(
       `INSERT INTO users (name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,'student') RETURNING id,name,email,phone`,
-      [data.name, data.email, data.phone || null, await hashPassword(temporaryPassword)],
+      [data.name, generatedLogin, data.phone || null, await hashPassword(temporaryPassword)],
     );
     await client.query(
       `INSERT INTO warden_student_records
-       (student_user_id,hostel_id,cnic,address,guardian_name,guardian_relationship,guardian_phone,guardian_email,guardian_address,created_by_warden_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [student.rows[0].id, hostel.rows[0].hostel_id, data.cnic || null, data.address || null, data.guardian_name || null, data.guardian_relationship || null, data.guardian_phone || null, data.guardian_email || null, data.guardian_address || null, req.user.id],
+       (student_user_id,hostel_id,personal_email,cnic,address,student_city,institute,department,admission_date,planned_joining_date,guardian_name,guardian_relationship,guardian_phone,guardian_email,guardian_address,guardian_cnic,guardian_city,created_by_warden_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::date,NULLIF($10,'')::date,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      [student.rows[0].id, hostel.rows[0].hostel_id, data.personal_email, data.cnic, data.address, data.student_city, data.institute, data.department, data.admission_date, data.planned_joining_date, data.guardian_name, data.guardian_relationship, data.guardian_phone, data.guardian_email, data.guardian_address, data.guardian_cnic, data.guardian_city, req.user.id],
     );
+    // A warden-created student must be a full hostel resident, not an
+    // isolated profile. Room and bed stay empty until the warden allocates
+    // them, after which all role dashboards read this same booking.
+    const booking = await client.query(
+      `INSERT INTO bookings (user_id,hostel_id,check_in,check_out,status,currency,updated_at)
+       VALUES ($1,$2,CURRENT_DATE,CURRENT_DATE + 30,'confirmed','PKR',NOW())
+       RETURNING id`,
+      [student.rows[0].id, hostel.rows[0].hostel_id],
+    );
+    await client.query(
+      `INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason)
+       VALUES ($1,NULL,'confirmed',$2,'warden created resident record')`,
+      [booking.rows[0].id, req.user.id],
+    );
+    await client.query(
+      `INSERT INTO booking_applications
+        (booking_id,student_name,student_email,student_phone,student_cnic,student_city,university,department,parent_name,parent_phone,parent_cnic,parent_relation,parent_city,parent_email,admission_date,planned_joining_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NULLIF($15,'')::date,NULLIF($16,'')::date)`,
+      [booking.rows[0].id, data.name, data.personal_email, data.phone, data.cnic, data.student_city,
+        data.institute, data.department, data.guardian_name, data.guardian_phone, data.guardian_cnic,
+        data.guardian_relationship, data.guardian_city, data.guardian_email,
+        data.admission_date, data.planned_joining_date],
+    );
+    await syncWardenStudentSharedRecords(client, student.rows[0].id, data);
     await client.query('COMMIT');
-    res.status(201).json({ student: student.rows[0], temporary_password: temporaryPassword });
+    res.status(201).json({ student: student.rows[0], booking_id: booking.rows[0].id, temporary_password: temporaryPassword });
   } catch (error) { await client.query('ROLLBACK'); res.status(500).json({ error: 'Failed to create student record' }); }
   finally { client.release(); }
 });
 
 app.put("/api/warden/students/:id", requireAuth, requireRole("warden"), async (req, res) => {
+  await operationalTablesReady;
+  await ensureBookingApplicationTable();
   const studentId = Number(req.params.id), data = wardenStudentPayload(req.body);
-  if (!isValidInt(studentId) || !data.name || !data.email || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(400).json({ error: 'Valid student name and email are required' });
+  const profileError = wardenStudentProfileError(data);
+  if (!isValidInt(studentId) || profileError || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(400).json({ error: profileError || 'Valid student record is required' });
   const hostel = await pool.query('SELECT hostel_id FROM warden_assignments WHERE warden_user_id=$1 LIMIT 1', [req.user.id]);
   try {
-    await pool.query('UPDATE users SET name=$1,email=$2,phone=$3 WHERE id=$4 AND role=\'student\'', [data.name, data.email, data.phone || null, studentId]);
+    await pool.query('UPDATE users SET name=$1,phone=$2 WHERE id=$3 AND role=\'student\'', [data.name, data.phone || null, studentId]);
     await pool.query(
       `INSERT INTO warden_student_records
-       (student_user_id,hostel_id,cnic,address,guardian_name,guardian_relationship,guardian_phone,guardian_email,guardian_address,created_by_warden_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-       ON CONFLICT (student_user_id) DO UPDATE SET cnic=EXCLUDED.cnic,address=EXCLUDED.address,guardian_name=EXCLUDED.guardian_name,guardian_relationship=EXCLUDED.guardian_relationship,guardian_phone=EXCLUDED.guardian_phone,guardian_email=EXCLUDED.guardian_email,guardian_address=EXCLUDED.guardian_address,updated_at=NOW()`,
-      [studentId, hostel.rows[0].hostel_id, data.cnic || null, data.address || null, data.guardian_name || null, data.guardian_relationship || null, data.guardian_phone || null, data.guardian_email || null, data.guardian_address || null, req.user.id],
+       (student_user_id,hostel_id,personal_email,cnic,address,student_city,institute,department,admission_date,planned_joining_date,guardian_name,guardian_relationship,guardian_phone,guardian_email,guardian_address,guardian_cnic,guardian_city,created_by_warden_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::date,NULLIF($10,'')::date,$11,$12,$13,$14,$15,$16,$17,$18)
+       ON CONFLICT (student_user_id) DO UPDATE SET personal_email=EXCLUDED.personal_email,cnic=EXCLUDED.cnic,address=EXCLUDED.address,student_city=EXCLUDED.student_city,institute=EXCLUDED.institute,department=EXCLUDED.department,admission_date=EXCLUDED.admission_date,planned_joining_date=EXCLUDED.planned_joining_date,guardian_name=EXCLUDED.guardian_name,guardian_relationship=EXCLUDED.guardian_relationship,guardian_phone=EXCLUDED.guardian_phone,guardian_email=EXCLUDED.guardian_email,guardian_address=EXCLUDED.guardian_address,guardian_cnic=EXCLUDED.guardian_cnic,guardian_city=EXCLUDED.guardian_city,updated_at=NOW()`,
+      [studentId, hostel.rows[0].hostel_id, data.personal_email, data.cnic, data.address, data.student_city, data.institute, data.department, data.admission_date, data.planned_joining_date, data.guardian_name, data.guardian_relationship, data.guardian_phone, data.guardian_email, data.guardian_address, data.guardian_cnic, data.guardian_city, req.user.id],
     );
+    await syncWardenStudentSharedRecords(pool, studentId, data);
     res.json({ success: true });
   } catch (error) { if (error.code === '23505') return res.status(409).json({ error: 'This email is already in use' }); res.status(500).json({ error: 'Failed to update student record' }); }
 });
@@ -5936,6 +7107,8 @@ app.post("/api/warden/complaints", requireAuth, requireRole("warden"), async (re
   const studentId = Number(req.body.student_id);
   const description = String(req.body.description || '').trim();
   if (!isValidInt(studentId) || description.length < 3 || description.length > 4000) return res.status(400).json({ error: 'Student and a complaint description of 3 to 4000 characters are required' });
+  const languageCheck = englishComplaintValidation(description);
+  if (!languageCheck.valid) return res.status(400).json({ error: languageCheck.error });
   try {
     const booking = await pool.query(
       `SELECT b.hostel_id,b.room_id FROM bookings b
@@ -5949,17 +7122,18 @@ app.post("/api/warden/complaints", requireAuth, requireRole("warden"), async (re
     if (!aiResult?.success || !aiResult.category) {
       return res.status(503).json({ error: 'The trained complaint AI is unavailable. Start the Complaint AI service and try again.' });
     }
-    const category = String(aiResult.category).trim().slice(0, 80);
-    const severity = priorityToSeverity(aiResult.priority || 'Medium');
+    const safety = urgentComplaintSafeguard(description);
+    const category = String(safety?.category || aiResult.category).trim().slice(0, 80);
+    const severity = safety ? safety.priority.toLowerCase() : priorityToSeverity(aiResult.priority || 'Medium');
     const confidence = Number.isFinite(Number(aiResult.confidence))
       ? Math.max(0, Math.min(1, Number(aiResult.confidence)))
       : null;
     const saved = await pool.query(
-      `INSERT INTO complaints (user_id,hostel_id,room_id,category,severity,status,description,idempotency_key,triage_source,triage_confidence)
-       VALUES ($1,$2,$3,$4,$5,'open',$6,$7,'ai',$8) RETURNING *`,
-      [studentId, booking.rows[0].hostel_id, booking.rows[0].room_id, category, severity, description, `warden-ai-${req.user.id}-${studentId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`, confidence],
+      `INSERT INTO complaints (user_id,hostel_id,room_id,category,severity,priority,status,description,idempotency_key,triage_source,triage_confidence,triage_requires_review)
+       VALUES ($1,$2,$3,$4,$5,$6,'open',$7,$8,$9,$10,$11) RETURNING *`,
+      [studentId, booking.rows[0].hostel_id, booking.rows[0].room_id, category, severity, safety ? safety.priority.toLowerCase() : severity, description, `warden-ai-${req.user.id}-${studentId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`, aiResult.inference_source || 'csv_fallback', confidence, Boolean(safety) || confidence == null || confidence < 0.70],
     );
-    res.status(201).json({ complaint: saved.rows[0], triage: { source: 'ai', category, subcategory: aiResult.subcategory || 'General', priority: aiResult.priority || 'Medium', confidence, suggestion: aiResult.suggestion || null, model_version: aiResult.model_version || null } });
+    res.status(201).json({ complaint: saved.rows[0], triage: { source: aiResult.inference_source || 'csv_fallback', category, subcategory: safety?.subcategory || aiResult.subcategory || 'General', priority: safety?.priority || aiResult.priority || 'Medium', confidence, suggestion: safety?.suggestion || aiResult.suggestion || null, requires_human_review: Boolean(safety) || confidence == null || confidence < 0.70, model_version: aiResult.model_version || null } });
   } catch (error) { res.status(500).json({ error: 'Failed to save complaint' }); }
 });
 
@@ -5968,6 +7142,8 @@ app.post("/api/warden/complaint-analysis", requireAuth, requireRole("warden"), a
   if (description.length < 3 || description.length > 4000) {
     return res.status(400).json({ error: 'Complaint description must be 3 to 4000 characters.' });
   }
+  const languageCheck = englishComplaintValidation(description);
+  if (!languageCheck.valid) return res.status(400).json({ error: languageCheck.error });
   const aiResult = await callAiComplaintCategorizer(description);
   if (!aiResult?.success || !aiResult.category) {
     return res.status(503).json({ error: 'The trained complaint AI is unavailable. Start the Complaint AI service and try again.' });
@@ -5975,14 +7151,16 @@ app.post("/api/warden/complaint-analysis", requireAuth, requireRole("warden"), a
   const confidence = Number.isFinite(Number(aiResult.confidence))
     ? Math.max(0, Math.min(1, Number(aiResult.confidence)))
     : null;
+  const safety = urgentComplaintSafeguard(description);
   res.json({
-    source: 'trained_model',
+    source: aiResult.inference_source || 'csv_fallback',
     model_version: aiResult.model_version || null,
-    category: String(aiResult.category),
-    subcategory: String(aiResult.subcategory || 'General'),
-    priority: String(aiResult.priority || 'Medium'),
+    category: String(safety?.category || aiResult.category),
+    subcategory: String(safety?.subcategory || aiResult.subcategory || 'General'),
+    priority: safety?.priority || String(aiResult.priority || 'Medium'),
     confidence,
-    suggestion: String(aiResult.suggestion || 'Review the complaint and respond appropriately.'),
+    suggestion: safety?.suggestion || String(aiResult.suggestion || 'Review the complaint and respond appropriately.'),
+    requires_human_review: Boolean(safety) || confidence == null || confidence < 0.70,
     all_suggestions: Array.isArray(aiResult.all_suggestions) ? aiResult.all_suggestions : [],
     top3_categories: Array.isArray(aiResult.top3_categories) ? aiResult.top3_categories : [],
   });
@@ -5992,7 +7170,9 @@ app.get("/api/warden/complaints", requireAuth, requireRole("warden"), async (req
   try {
     await operationalTablesReady;
     const result = await pool.query(
-      `SELECT c.*, u.name AS student_name, u.email AS student_email, h.name AS hostel_name,
+      `SELECT c.*, CASE WHEN c.is_anonymous THEN NULL ELSE c.user_id END AS user_id,
+              CASE WHEN c.is_anonymous THEN 'Anonymous resident' ELSE u.name END AS student_name,
+              CASE WHEN c.is_anonymous THEN NULL ELSE u.email END AS student_email, h.name AS hostel_name,
               r.room_number, COALESCE(r.floor_label, 'Ground Floor') AS floor_label,
               (
                 SELECT b.bed_number
@@ -6008,7 +7188,7 @@ app.get("/api/warden/complaints", requireAuth, requireRole("warden"), async (req
        LEFT JOIN rooms r ON r.id=c.room_id
        WHERE wa.warden_user_id=$1 ORDER BY c.created_at DESC`, [req.user.id]
     );
-    res.json(result.rows);
+    res.json(redactAnonymousComplaintIdentity(result.rows));
   } catch (error) { res.status(500).json({ error: "Failed to fetch warden complaints" }); }
 });
 
@@ -6181,7 +7361,7 @@ app.get("/api/hostels/:hostel_id/rooms", requireAuth, requireRole("owner", "ward
               COALESCE(
                 json_agg(
                   json_build_object('id', rb.id, 'bed_number', rb.bed_number,
-                                    'status', rb.status)
+                                    'status', CASE WHEN rb.status='occupied' OR EXISTS (SELECT 1 FROM bookings ob WHERE ob.room_id=r.id AND ob.bed_number=rb.bed_number AND ob.status='confirmed') THEN 'occupied' ELSE rb.status END)
                   ORDER BY rb.bed_number
                 ) FILTER (WHERE rb.id IS NOT NULL),
                 '[]'::json
@@ -6219,7 +7399,7 @@ app.get("/api/student/hostels/:hostel_id/rooms", requireAuth, requireRole("stude
     const rooms = await pool.query(
       `SELECT r.id,r.hostel_id,r.floor_label,r.room_number,r.capacity,r.available_capacity,
               r.room_type,r.monthly_rent,r.amenities,
-              COALESCE(json_agg(json_build_object('id',rb.id,'bed_number',rb.bed_number,'status',rb.status)
+              COALESCE(json_agg(json_build_object('id',rb.id,'bed_number',rb.bed_number,'status',CASE WHEN rb.status='occupied' OR EXISTS (SELECT 1 FROM bookings ob WHERE ob.room_id=r.id AND ob.bed_number=rb.bed_number AND ob.status='confirmed') THEN 'occupied' ELSE rb.status END)
                 ORDER BY rb.bed_number) FILTER (WHERE rb.id IS NOT NULL),'[]'::json) AS beds
        FROM rooms r LEFT JOIN room_beds rb ON rb.room_id=r.id
        WHERE r.hostel_id=$1 AND r.available_capacity>0
@@ -6370,6 +7550,9 @@ app.post("/api/student/bookings/:id/select-bed", requireAuth, requireRole("stude
       [bookingId, req.user.id]
     );
     await client.query("COMMIT");
+    await notifyHostelStaff(booking.rows[0].hostel_id, "booking_status", "Room selected",
+      `${req.user.name || "A student"} chose bed ${bedNumber} and the booking is now confirmed.`, { booking_id: bookingId, room_id: roomId, bed_number: bedNumber });
+    await notifyUserSafe(req.user.id, "booking_status", "Booking confirmed", `Your bed ${bedNumber} is confirmed. Welcome to your hostel!`, { booking_id: bookingId });
     res.json({ success: true, booking: updated.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -6398,7 +7581,7 @@ app.post("/api/rooms", requireAuth, requireRole("owner"), async (req, res) => {
     
     if (!isValidInt(hostelId)) return res.status(400).json({ error: "hostel_id must be a positive integer" });
     if (!room_number) return res.status(400).json({ error: "room_number is required" });
-    if (!isValidInt(capacityInt) || capacityInt < 1 || capacityInt > 6) return res.status(400).json({ error: "capacity must be between 1 and 6" });
+    if (!isValidInt(capacityInt) || capacityInt < 1 || capacityInt > 1000) return res.status(400).json({ error: "capacity must be between 1 and 1000" });
     if (!Number.isInteger(monthlyRentInt) || monthlyRentInt < 0) {
   return res.status(400).json({
     error: "monthly_rent must be a non-negative integer",
@@ -6561,7 +7744,7 @@ app.patch("/api/rooms/:id", requireAuth, requireRole("owner"), async (req, res) 
 });
 
 // POST /api/bookings/:id/assign-room (assign a specific room to a booking)
-app.post("/api/bookings/:id/assign-room", requireAuth, requireRole("warden"), async (req, res) => {
+app.post("/api/bookings/:id/assign-room", requireAuth, requireRole("owner", "warden"), async (req, res) => {
   const client = await pool.connect();
   try {
     const bookingId = parseInt(req.params.id, 10);
@@ -6574,7 +7757,7 @@ app.post("/api/bookings/:id/assign-room", requireAuth, requireRole("warden"), as
     await client.query("BEGIN");
     
     const bookingResult = await client.query(
-      "SELECT id, hostel_id, room_id, status FROM bookings WHERE id=$1 FOR UPDATE",
+      "SELECT id, user_id, hostel_id, room_id, bed_number, status FROM bookings WHERE id=$1 FOR UPDATE",
       [bookingId]
     );
     if (bookingResult.rows.length === 0) {
@@ -6583,9 +7766,17 @@ app.post("/api/bookings/:id/assign-room", requireAuth, requireRole("warden"), as
     }
     
     const booking = bookingResult.rows[0];
-    if (!await wardenHasHostel(client, req.user.id, booking.hostel_id)) {
+    const canManage = req.user.role === "owner"
+      ? await ownerHasHostel(client, req.user.id, booking.hostel_id)
+      : await wardenHasHostel(client, req.user.id, booking.hostel_id);
+    if (!canManage) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Booking not found" });
+    }
+
+    if (req.user.role === 'warden' && booking.room_id != null) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Existing allocations can only change through an approved room-change request" });
     }
     
     const roomResult = await client.query(
@@ -6630,11 +7821,26 @@ app.post("/api/bookings/:id/assign-room", requireAuth, requireRole("warden"), as
       for (let candidate = 1; candidate <= Number(room.capacity); candidate += 1) if (!used.has(String(candidate))) { bedNumber = String(candidate); break; }
     }
     if (!bedNumber) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Room has no unassigned bed" }); }
+
+    const bedResult = await client.query(
+      "SELECT id,status FROM room_beds WHERE room_id=$1 AND bed_number=$2 FOR UPDATE",
+      [roomId, bedNumber],
+    );
+    if (!bedResult.rowCount || bedResult.rows[0].status !== 'available') {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Selected bed is no longer available" });
+    }
     
     if (oldRoomId != null) {
       await client.query(
         "UPDATE rooms SET available_capacity = LEAST(available_capacity + 1, capacity) WHERE id=$1",
         [oldRoomId]
+      );
+    } else {
+      // This booking was previously unassigned, so it starts occupying hostel capacity now.
+      await client.query(
+        "UPDATE hostels SET available_capacity=GREATEST(available_capacity-1,0) WHERE id=$1",
+        [booking.hostel_id],
       );
     }
     
@@ -6648,10 +7854,17 @@ app.post("/api/bookings/:id/assign-room", requireAuth, requireRole("warden"), as
       "UPDATE bookings SET room_id=$1,bed_number=$2,updated_at=NOW() WHERE id=$3 RETURNING *",
       [roomId, bedNumber, bookingId]
     );
+    await client.query("UPDATE room_beds SET status='occupied' WHERE id=$1", [bedResult.rows[0].id]);
     await client.query(
       "INSERT INTO room_assignment_history (booking_id,previous_room_id,next_room_id,assigned_by_user_id) VALUES ($1,$2,$3,$4)",
       [bookingId, oldRoomId, roomId, req.user.id]
     );
+    if (oldRoomId != null && Number(oldRoomId) !== Number(roomId)) {
+      const rentChange = await applyRoomRent(client, bookingId, roomId);
+      if (rentChange) await createNotification(client, booking.user_id, "booking_status", "Room changed",
+        `You were moved to a new room. Your monthly rent is now PKR ${rentChange.next.toLocaleString("en-PK")} (was PKR ${rentChange.previous.toLocaleString("en-PK")}).`,
+        { booking_id: bookingId, room_id: roomId, monthly_rent: rentChange.next }, "booking_updates");
+    }
     
     await client.query("COMMIT");
     res.json({ message: "Room assigned to booking âœ…", booking: updatedBooking.rows[0] });
@@ -6689,7 +7902,7 @@ app.delete("/api/bookings/:id/room-allocation", requireAuth, requireRole("warden
 });
 
 // GET /api/bookings/:id/available-rooms
-app.get("/api/bookings/:id/available-rooms", requireAuth, requireRole("warden"), async (req, res) => {
+app.get("/api/bookings/:id/available-rooms", requireAuth, requireRole("owner", "warden"), async (req, res) => {
   try {
     const bookingId = parseInt(req.params.id, 10);
     if (!isValidInt(bookingId)) return res.status(400).json({ error: "Invalid booking id" });
@@ -6701,9 +7914,26 @@ app.get("/api/bookings/:id/available-rooms", requireAuth, requireRole("warden"),
     if (bookingResult.rows.length === 0) return res.status(404).json({ error: "Booking not found" });
     
     const booking = bookingResult.rows[0];
-    if (!await wardenHasHostel(pool, req.user.id, booking.hostel_id)) return res.status(404).json({ error: "Booking not found" });
+    const canManage = req.user.role === "owner"
+      ? await ownerHasHostel(pool, req.user.id, booking.hostel_id)
+      : await wardenHasHostel(pool, req.user.id, booking.hostel_id);
+    if (!canManage) return res.status(404).json({ error: "Booking not found" });
     const roomsResult = await pool.query(
-      "SELECT id, room_number, capacity, available_capacity, room_type FROM rooms WHERE hostel_id=$1 AND available_capacity > 0 ORDER BY room_number ASC",
+      `SELECT r.id, r.room_number, r.capacity, r.available_capacity, r.room_type,
+              ARRAY(
+                SELECT candidate::text
+                  FROM generate_series(1, r.capacity) AS candidate
+                 WHERE NOT EXISTS (
+                   SELECT 1 FROM bookings assigned
+                    WHERE assigned.room_id=r.id
+                      AND assigned.status='confirmed'
+                      AND assigned.bed_number=candidate::text
+                 )
+                 ORDER BY candidate
+              ) AS available_beds
+         FROM rooms r
+        WHERE r.hostel_id=$1 AND r.available_capacity > 0
+        ORDER BY r.room_number ASC`,
       [booking.hostel_id]
     );
     
@@ -6768,11 +7998,30 @@ app.get("/api/payments", requireAuth, requireRole("student"), (_req, res) => {
   res.status(410).json({ error: "In-app payments are disabled; use /api/fee-receipts for receipt history" });
 });
 
+require('./owner_profile_routes').registerOwnerProfileRoutes(app, { pool, requireAuth, requireRole, ready: operationalTablesReady, isValidHostelPhone, isValidHostelEmail });
+require('./owner_room_plan_routes').registerOwnerRoomPlanRoutes(app, { pool, requireAuth, requireRole });
+
+// Unknown API paths and unexpected errors always answer in JSON, never with an
+// HTML page or a stack trace (which would expose server file paths).
+app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = Number(err.status || err.statusCode) || 500;
+  if (status >= 500) console.error(`${req.method} ${req.originalUrl} failed:`, err.message);
+  res.status(status >= 400 && status < 600 ? status : 500).json({ error: status >= 500 ? "Something went wrong. Please try again." : (err.expose && err.message) || "Invalid request" });
+});
+
 const PORT = process.env.PORT || 5000;
 if (require.main === module) {
-  const server = app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+  const server = app.listen(PORT, (error) => {
+    if (!error) console.log(`Server running on http://localhost:${PORT}`);
+  });
   server.on("error", (error) => {
-    console.error("Server error:", error.message);
+    console.error(error.code === "EADDRINUSE"
+      ? `Cannot start: port ${PORT} is already in use. Stop the existing backend before running this one.`
+      : `Server error: ${error.message}`);
+    pool.end().finally(() => process.exit(1));
+    setTimeout(() => process.exit(1), 2000).unref();
   });
   server.on("close", () => {
     console.warn("Server listener closed.");

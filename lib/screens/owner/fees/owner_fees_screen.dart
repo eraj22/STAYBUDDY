@@ -1,8 +1,11 @@
+import '../../../utils/save_bytes.dart';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../api.dart';
 import '../../../theme.dart';
+import '../../../utils/currency.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/video_background.dart';
 
@@ -61,7 +64,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
 
   num _number(dynamic value) =>
       value is num ? value : num.tryParse('$value') ?? 0;
-  String _money(dynamic value) => 'PKR ${_number(value).toStringAsFixed(0)}';
+  String _money(dynamic value) => formatPkr(value);
 
   Future<void> _setup(Map<String, dynamic> record) async {
     try {
@@ -82,14 +85,14 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
     final amount = TextEditingController(
       text: _number(record['remaining_amount']).toStringAsFixed(0),
     );
-    final note = TextEditingController();
     DateTime receivedOn = DateTime.now();
     final save = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(
-            'Record cash rent',
+            'Record cash rent payment',
             style: GoogleFonts.dmSans(fontWeight: FontWeight.w800),
           ),
           content: Column(
@@ -100,15 +103,17 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'Amount (PKR)'),
               ),
-              TextField(
-                controller: note,
-                decoration: const InputDecoration(labelText: 'Note (optional)'),
+              const SizedBox(height: 10),
+              const InputDecorator(
+                decoration: InputDecoration(labelText: 'Payment method'),
+                child: Text('Cash'),
               ),
               const SizedBox(height: 12),
               TextButton.icon(
                 onPressed: () async {
                   final picked = await showDatePicker(
                     context: context,
+                    useRootNavigator: false,
                     initialDate: receivedOn,
                     firstDate: DateTime(2020),
                     lastDate: DateTime(2100),
@@ -142,7 +147,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
         amount: double.parse(amount.text),
         receivedOn:
             '${receivedOn.year.toString().padLeft(4, '0')}-${receivedOn.month.toString().padLeft(2, '0')}-${receivedOn.day.toString().padLeft(2, '0')}',
-        note: note.text,
+        paymentMethod: 'Cash',
       );
       await _load();
     } catch (error) {
@@ -150,6 +155,50 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not record payment: $error')),
         );
+    }
+  }
+
+  Future<void> _reviewOnlineReceipt(Map<String, dynamic> record) async {
+    final receiptId = _number(record['receipt_id']).toInt();
+    if (receiptId <= 0) return;
+    try {
+      final response = await Api().downloadFeeReceipt(receiptId);
+      if (!mounted) return;
+      final contentType = response.headers['content-type'] ?? record['receipt_content_type']?.toString() ?? '';
+      final isImage = contentType.startsWith('image/');
+      if (!isImage) {
+        await saveBytes(response.bodyBytes, record['receipt_filename']?.toString() ?? 'payment-receipt.pdf', contentType);
+      }
+      var paymentMethod = 'Online';
+      var paymentDate = DateTime.now();
+      final approval = await showDialog<(String, DateTime)?>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(builder: (context, setLocal) => AlertDialog(
+          title: Text('Online payment receipt', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(record['receipt_filename']?.toString() ?? 'Payment receipt', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('Amount: ${_money(record['receipt_amount'])}', style: GoogleFonts.dmSans(color: AppTheme.textMuted)),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(value: paymentMethod, decoration: const InputDecoration(labelText: 'Verified payment method'), items: const [DropdownMenuItem(value: 'Online', child: Text('Online transfer')), DropdownMenuItem(value: 'Cash', child: Text('Cash'))], onChanged: (value) { if (value != null) setLocal(() => paymentMethod = value); }),
+              OutlinedButton.icon(onPressed: () async { final picked = await showDatePicker(context: context, initialDate: paymentDate, firstDate: DateTime(2000), lastDate: DateTime.now()); if (picked != null) setLocal(() => paymentDate = DateTime(picked.year, picked.month, picked.day)); }, icon: const Icon(Icons.calendar_month_rounded), label: Text('Actual payment date · ${paymentDate.day}/${paymentDate.month}/${paymentDate.year}')),
+              const SizedBox(height: 14),
+              if (isImage) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(response.bodyBytes, fit: BoxFit.contain))
+              else Text('This PDF receipt has opened as a download. Review it, then approve only if the payment is correct.', style: GoogleFonts.dmSans(height: 1.4)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+            FilledButton.icon(onPressed: () => Navigator.pop(dialogContext, (paymentMethod, paymentDate)), icon: const Icon(Icons.verified_rounded), label: const Text('Confirm payment')),
+          ],
+        )),
+      );
+      if (approval == null) return;
+      await Api().reviewOwnerFeeReceipt(receiptId: receiptId, status: 'verified', paymentMethod: approval.$1, paidAt: approval.$2);
+      await _load();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not open or approve receipt: $error')));
     }
   }
 
@@ -180,7 +229,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Fees & Rent',
+                        'Hostel Rent',
                         style: GoogleFonts.playfairDisplay(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
@@ -301,8 +350,8 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
   Widget _recordCard(Map<String, dynamic> record) {
     final invoice = record['invoice_id'] != null;
     final remaining = _number(record['remaining_amount']);
-    final paid = _number(record['paid_amount']);
     final fullyPaid = invoice && remaining <= 0;
+    final receiptSubmitted = record['receipt_status']?.toString() == 'submitted';
     final color = fullyPaid ? AppTheme.tealMint : const Color(0xFFFFC978);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -367,22 +416,9 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
           ),
           const SizedBox(height: 12),
           Divider(color: Colors.white.withOpacity(.08)),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Rent: ${_money(invoice ? record['invoice_amount'] : record['room_monthly_rent'])}',
-                style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10),
-              ),
-              Text(
-                'Paid: ${_money(paid)}',
-                style: GoogleFonts.dmSans(
-                  color: AppTheme.tealMint,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+          Text(
+            'Rent: ${_money(invoice ? record['invoice_amount'] : record['room_monthly_rent'])}',
+            style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -392,6 +428,8 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                   ? () => _setup(record)
                   : fullyPaid
                   ? null
+                  : receiptSubmitted
+                  ? () => _reviewOnlineReceipt(record)
                   : () => _cash(record),
               icon: Icon(
                 !invoice
@@ -404,7 +442,9 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                     ? 'Create rent record'
                     : fullyPaid
                     ? 'Rent paid'
-                    : 'Mark cash payment',
+                    : receiptSubmitted
+                    ? 'View receipt & mark paid'
+                    : 'Record payment',
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.teal,

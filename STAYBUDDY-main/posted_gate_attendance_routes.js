@@ -79,9 +79,11 @@ async function permittedParents(client, studentId, preference) {
   if (!allowed.has(preference)) throw new Error("Invalid attendance preference");
   const preferenceCondition = preference === "return_watch" ? "true" : `COALESCE(p.${preference},true)`;
   const result = await client.query(`SELECT l.parent_user_id FROM parent_student_links l
-    JOIN student_attendance_notification_permissions c ON c.parent_student_link_id=l.id AND c.allowed=true
+    LEFT JOIN student_attendance_notification_permissions c ON c.parent_student_link_id=l.id
     LEFT JOIN parent_attendance_preferences p ON p.parent_user_id=l.parent_user_id AND p.student_user_id=l.student_user_id
-    WHERE l.student_user_id=$1 AND l.status='active' AND ${preferenceCondition}`, [studentId]);
+    WHERE l.student_user_id=$1 AND l.status='active'
+      AND CASE WHEN $2='return_watch' THEN COALESCE(c.allowed,false) ELSE COALESCE(c.allowed,true) END
+      AND ${preferenceCondition}`, [studentId, preference]);
   return result.rows.map((row) => row.parent_user_id);
 }
 
@@ -121,7 +123,14 @@ function disciplineForStreak(consecutive, settings) {
 
 async function applyAttendanceConsequences(client, event, settings, createNotification) {
   const { hostel_id: hostelId, student_user_id: studentId, direction } = event;
-  const data = { hostel_id: hostelId, student_id: studentId, attendance_event_id: event.id, direction, source: event.source };
+  const student = await client.query("SELECT name FROM users WHERE id=$1", [studentId]);
+  const studentName = student.rows[0]?.name || "Your linked student";
+  const occurredAt = new Date(event.occurred_at);
+  const occurredLabel = new Intl.DateTimeFormat("en-PK", {
+    timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short",
+  }).format(occurredAt);
+  const data = { hostel_id: hostelId, student_id: studentId, attendance_event_id: event.id,
+    direction, source: event.source, occurred_at: occurredAt.toISOString(), entry_point: event.entry_point || null };
   const classification = settings.enabled ? policyResult(new Date(event.occurred_at), direction, settings) : { kind: null, policyDate: null, severe: false };
   const auditType = event.metadata?.gate_request_id ? "gate_scan_recorded"
     : event.metadata?.qr_token_id ? "qr_scan_accepted" : "attendance_recorded";
@@ -132,7 +141,8 @@ async function applyAttendanceConsequences(client, event, settings, createNotifi
     JSON.stringify({ gate_request_id: event.metadata?.gate_request_id || null, qr_token_id: event.metadata?.qr_token_id || null,
       direction, source: event.source, policy: classification })]);
   await notifyParents(client, createNotification, studentId, direction === "in" ? "notify_entry" : "notify_exit",
-    "attendance", `Student checked ${direction}`, `A ${direction.toUpperCase()} event was recorded at ${event.entry_point}.`, data);
+    "attendance", direction === "in" ? `${studentName} entered the hostel` : `${studentName} left the hostel`,
+    `Recorded at ${event.entry_point || "the hostel gate"} on ${occurredLabel}.`, data);
   if (direction === "in") {
     const watches = await client.query(`UPDATE attendance_return_watches SET active=false,fulfilled_by_event_id=$1,fulfilled_at=NOW()
       WHERE student_user_id=$2 AND hostel_id=$3 AND active=true RETURNING parent_user_id`, [event.id, studentId, hostelId]);
@@ -195,15 +205,6 @@ async function applyAttendanceConsequences(client, event, settings, createNotifi
 }
 
 function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification }) {
-  // Older StayBuddy databases were created before the printable QR image was
-  // stored with a gate record.  Keep this migration beside the feature that
-  // needs it so an existing installation can use QR attendance after an update.
-  const gateQrSchemaReady = pool.query(
-    "ALTER TABLE hostel_gate_qr_codes ADD COLUMN IF NOT EXISTS qr_image TEXT"
-  );
-  const ensureGateQrSchema = async () => {
-    await gateQrSchemaReady;
-  };
   const canManage = (req, hostelId) => req.user.role === "warden"
     ? wardenHasHostel(pool, req.user.id, hostelId)
     : req.user.role === "owner" && ownerHasHostel(pool, req.user.id, hostelId);
@@ -268,7 +269,6 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
   });
 
   app.post("/api/warden/hostels/:id/gate-qr", requireAuth, requireRole("warden"), async (req, res) => {
-    await ensureGateQrSchema();
     const hostelId = Number(req.params.id), label = String(req.body?.gate_label || "Main Gate").trim();
     if (!isValidInt(hostelId) || !await wardenHasHostel(pool, req.user.id, hostelId)) return res.status(404).json({ error: "Hostel not found" });
     if (!label || label.length > 120) return res.status(400).json({ error: "gate_label must be 1-120 characters" });
@@ -298,7 +298,6 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
   });
 
   app.get("/api/warden/hostels/:id/gate-qr", requireAuth, requireRole("warden"), async (req, res) => {
-    await ensureGateQrSchema();
     const hostelId = Number(req.params.id);
     if (!isValidInt(hostelId) || !await wardenHasHostel(pool, req.user.id, hostelId)) return res.status(404).json({ error: "Hostel not found" });
     const result = await pool.query("SELECT id,hostel_id,gate_label,active,created_at,revoked_at,CASE WHEN active THEN qr_image ELSE NULL END AS qr_image FROM hostel_gate_qr_codes WHERE hostel_id=$1 ORDER BY id DESC", [hostelId]);
@@ -306,7 +305,6 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
   });
 
   app.delete("/api/warden/hostels/:id/gate-qr/:gateId", requireAuth, requireRole("warden"), async (req, res) => {
-    await ensureGateQrSchema();
     const hostelId = Number(req.params.id), gateId = Number(req.params.gateId);
     if (!isValidInt(hostelId) || !isValidInt(gateId) || !await wardenHasHostel(pool, req.user.id, hostelId)) return res.status(404).json({ error: "Gate not found" });
     const result = await pool.query("UPDATE hostel_gate_qr_codes SET active=false,revoked_at=COALESCE(revoked_at,NOW()) WHERE id=$1 AND hostel_id=$2 RETURNING id,active,revoked_at", [gateId, hostelId]);
@@ -358,7 +356,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
     const boundary = parseAttendanceBoundary(hostel.attendance_boundary);
     res.json({
       hostel: { id: hostel.hostel_id, name: hostel.name, latitude: Number(hostel.latitude), longitude: Number(hostel.longitude) },
-      radius_m: Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS || 5),
+      radius_m: Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS || 200),
       attendance_boundary: boundary,
     });
   });
@@ -381,7 +379,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
       const gate = await client.query("SELECT g.id,g.hostel_id,g.gate_label,h.latitude,h.longitude,b.boundary AS attendance_boundary FROM hostel_gate_qr_codes g JOIN hostels h ON h.id=g.hostel_id LEFT JOIN hostel_attendance_geofences b ON b.hostel_id=h.id AND b.enabled=true WHERE g.code_hash=$1 AND g.active=true FOR SHARE OF g,h", [hash(code)]);
       if (!gate.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Gate QR is invalid or revoked" }); }
       const { id: gateId, hostel_id: hostelId } = gate.rows[0];
-      const radiusMeters = Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS || 5);
+      const radiusMeters = Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS || 200);
       if (location == null || gate.rows[0].latitude == null || gate.rows[0].longitude == null) {
         await client.query("ROLLBACK");
         return res.status(403).json({ error: "Location permission and a configured hostel location are required for QR attendance" });
@@ -391,18 +389,14 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
         Number(location.latitude), Number(location.longitude), boundary,
       );
       const distance = distanceMeters(Number(location.latitude), Number(location.longitude), Number(gate.rows[0].latitude), Number(gate.rows[0].longitude));
-      // A reading less accurate than the required radius cannot prove that the
-      // scan was made at the hostel gate. Do not expand the allowed area using
-      // GPS accuracy; that would allow a distant proxy scan.
-      if (Number(location.accuracy_m) > radiusMeters) {
-        await client.query("ROLLBACK");
-        return res.status(403).json({ error: `GPS accuracy must be ${radiusMeters}m or better to scan this QR code` });
-      }
+      // GPS accuracy is included only as a tolerance, capped so an inaccurate
+      // reading cannot turn a distant scan into an accepted attendance event.
+      const tolerance = Math.min(Number(location.accuracy_m), 50);
       if (boundary != null && !insideBoundary) {
         await client.query("ROLLBACK");
         return res.status(403).json({ error: "You must be inside the hostel building, gate, or entrance attendance boundary to scan this QR code" });
       }
-      if (boundary == null && distance > radiusMeters) {
+      if (boundary == null && distance > radiusMeters + tolerance) {
         await client.query("ROLLBACK");
         return res.status(403).json({ error: `You must be within ${radiusMeters}m of the hostel to scan this QR code` });
       }

@@ -1,15 +1,17 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
-import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../api.dart';
-import '../services/app_language.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
+import '../widgets/video_background.dart';
+import '../widgets/feature_ui.dart' show showSnack, promptText, errorText, asInt;
+import '../widgets/voice_input_sheet.dart';
+import 'hostel_detail_screen.dart';
+import 'my_bookings_screen.dart';
 
 /// The authenticated StayBuddy AI assistant. The backend supplies the RAG
 /// answer and only role-authorized account information for the current user.
@@ -24,8 +26,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final Api _api = Api();
   final _composer = TextEditingController();
   final _scroll = ScrollController();
-  final stt.SpeechToText _speech = stt.SpeechToText();
-  final FlutterTts _tts = FlutterTts();
   List<Map<String, dynamic>> _sessions = const [];
   List<Map<String, dynamic>> _messages = const [];
   String? _sessionId;
@@ -33,23 +33,88 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   String? _error;
   bool _loading = true;
   bool _sending = false;
-  bool _listening = false;
-  bool _speakReplies = false;
   String _provider = 'ollama';
   http.Client? _activeClient;
   int _sequence = 0;
+  // UC13: reply language and hostels that replies can link to.
+  String _language = 'en';
+  List<Map<String, dynamic>> _knownHostels = const [];
 
   @override
   void initState() {
     super.initState();
     _initialize();
+    _loadKnownHostels();
+  }
+
+  Future<void> _loadKnownHostels() async {
+    try {
+      final rows = await _api.getJson('/api/hostels');
+      if (mounted) setState(() => _knownHostels = _api.listOf(rows));
+    } catch (_) {}
+  }
+
+  Future<void> _escalateToHuman() async {
+    if (_sessionId == null) await _newChat();
+    final sessionId = _sessionId;
+    if (sessionId == null || !mounted) return;
+    final reason = await promptText(context, title: 'Talk to a human', hint: 'What do you need help with?', confirm: 'Request support');
+    if (reason == null || !mounted) return;
+    try {
+      final result = await _api.escalateChatSession(sessionId, reason);
+      if (!mounted) return;
+      final replayed = result['replayed'] == true;
+      showSnack(context, replayed ? 'Your request is already with the StayBuddy support team.' : 'A StayBuddy support agent will reply in this chat soon.');
+      setState(() => _messages = [
+            ..._messages,
+            {'id': 'escalation-${DateTime.now().millisecondsSinceEpoch}', 'role': 'assistant', 'content': 'I have passed this conversation to a human support agent. You will be notified when they reply.'},
+          ]);
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e), error: true);
+    }
+  }
+
+  Future<void> _voiceInput() async {
+    final text = await showVoiceInputSheet(
+      context,
+      title: _language == 'ur' ? 'بولیں' : 'Ask by voice',
+      hint: _language == 'ur' ? 'مثال: میری بکنگ کا اسٹیٹس کیا ہے؟' : 'e.g. What is the status of my booking?',
+      localeId: _language == 'ur' ? 'ur_PK' : 'en_US',
+      confirmLabel: 'Send',
+    );
+    if (text == null || !mounted) return;
+    _composer.text = text;
+    await _send();
+  }
+
+  List<Widget> _replyLinks(String content) {
+    if (_role != 'student') return const [];
+    final lower = content.toLowerCase();
+    final links = <Widget>[];
+    for (final h in _knownHostels) {
+      final name = h['name']?.toString() ?? '';
+      final id = asInt(h['id']);
+      if (name.length < 4 || id == null || !lower.contains(name.toLowerCase())) continue;
+      links.add(ActionChip(
+        avatar: const Icon(Icons.apartment_rounded, size: 16),
+        label: Text('Open $name'),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HostelDetailScreen(id: id))),
+      ));
+      if (links.length >= 3) break;
+    }
+    if (RegExp(r'\bbooking|بکنگ').hasMatch(lower)) {
+      links.add(ActionChip(
+        avatar: const Icon(Icons.event_note_rounded, size: 16),
+        label: const Text('My bookings'),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBookingsScreen())),
+      ));
+    }
+    return links;
   }
 
   @override
   void dispose() {
     _activeClient?.close();
-    _speech.stop();
-    _tts.stop();
     _composer.dispose();
     _scroll.dispose();
     super.dispose();
@@ -125,6 +190,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     final controller = TextEditingController(text: session['title']?.toString() ?? '');
     final title = await showDialog<String>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: const Text('Rename chat'),
         content: TextField(controller: controller, autofocus: true, maxLength: 160),
@@ -190,10 +256,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     try {
       final result = await _api.sendChatMessage(
         sessionId: sessionId,
-        message: text,
+        message: _language == 'ur' ? 'Please reply in Urdu (اردو). $text' : text,
         requestId: requestId,
         provider: _provider,
-        language: AppLanguage.chatLanguageCode,
         client: client,
       );
       if (!mounted || sequence != _sequence) return;
@@ -203,7 +268,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           : <String, dynamic>{};
       assistant['metadata'] = {...existingMetadata, ...result};
       setState(() => _messages = [..._messages.where((item) => item['id'] != pendingId), assistant]);
-      if (_speakReplies) await _speak(assistant['content']?.toString() ?? '');
       await _loadSessions();
     } catch (error) {
       if (!mounted || sequence != _sequence) return;
@@ -230,56 +294,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ? {...item, 'content': 'Response stopped.', 'pending': false}
           : item).toList();
     });
-  }
-
-  Future<void> _toggleVoiceInput() async {
-    if (_sending) return;
-    if (_listening) {
-      await _speech.stop();
-      if (mounted) setState(() => _listening = false);
-      return;
-    }
-    final available = await _speech.initialize(
-      onStatus: (status) {
-        if (mounted && (status == 'done' || status == 'notListening')) {
-          setState(() => _listening = false);
-        }
-      },
-      onError: (error) {
-        if (mounted) {
-          setState(() => _listening = false);
-          _showError('Voice input error: ${error.errorMsg}');
-        }
-      },
-    );
-    if (!mounted) return;
-    if (!available) {
-      _showError('Voice input is unavailable. Allow microphone access and use a supported device or browser.');
-      return;
-    }
-    setState(() => _listening = true);
-    await _speech.listen(
-      localeId: 'en_US',
-      partialResults: true,
-      onResult: (result) {
-        if (!mounted) return;
-        _composer.value = _composer.value.copyWith(
-          text: result.recognizedWords,
-          selection: TextSelection.collapsed(offset: result.recognizedWords.length),
-        );
-        if (result.finalResult && result.recognizedWords.trim().isNotEmpty) {
-          _send();
-        }
-      },
-    );
-  }
-
-  Future<void> _speak(String text) async {
-    if (text.trim().isEmpty) return;
-    await _tts.stop();
-    await _tts.setLanguage('en-US');
-    await _tts.setSpeechRate(0.45);
-    await _tts.speak(text);
   }
 
   Future<void> _performAction(Map<String, dynamic> action) async {
@@ -309,6 +323,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   Future<bool> _confirm(String text) async => await showDialog<bool>(
     context: context,
+    useRootNavigator: false,
     builder: (context) => AlertDialog(title: const Text('Confirm action'), content: Text(text), actions: [
       TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
       FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirm')),
@@ -319,6 +334,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     final controller = TextEditingController();
     final value = await showDialog<String>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(title: Text(label), content: TextField(controller: controller, autofocus: true, maxLines: 3), actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Continue')),
@@ -338,9 +354,22 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   @override
   Widget build(BuildContext context) => ResponsiveShell(
-    child: Scaffold(
-      backgroundColor: AppTheme.bg,
+    child: VideoBackground(
+      assetPath: 'assets/images/background.mp4',
+      overlayOpacity: 0.18,
+      tintColor: AppTheme.tealDeep,
+      tintOpacity: 0.54,
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
+        backgroundColor: const Color(0xE6074D50),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        titleTextStyle: GoogleFonts.dmSans(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: 18,
+        ),
         // This screen is opened from each actor's dashboard.  An explicit
         // back button takes the user to that same dashboard; the chat drawer
         // remains available through the menu button on the right.
@@ -350,11 +379,31 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           tooltip: 'Back to dashboard',
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('StayBuddy AI Assistant'),
-          Text(_role == null ? 'Loading account...' : '${_role![0].toUpperCase()}${_role!.substring(1)} assistant', style: const TextStyle(fontSize: 11)),
+        title: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppTheme.tealMint.withOpacity(.15),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: AppTheme.tealMint.withOpacity(.28)),
+            ),
+            child: const Icon(Icons.auto_awesome_rounded, color: AppTheme.tealMint, size: 20),
+          ),
+          const SizedBox(width: 11),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Text('StayBuddy AI Assistant', maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(_role == null ? 'Loading account...' : '${_role![0].toUpperCase()}${_role!.substring(1)} assistant', style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(.78))),
+          ])),
         ]),
         actions: [
+          TextButton(
+            onPressed: () => setState(() => _language = _language == 'en' ? 'ur' : 'en'),
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            child: Text(_language == 'en' ? 'EN | اردو' : 'اردو | EN', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          if (_role != null)
+            IconButton(onPressed: _escalateToHuman, tooltip: 'Talk to a human', icon: const Icon(Icons.support_agent_rounded)),
           if (_role != null)
             Builder(builder: (buttonContext) => IconButton(
               onPressed: () => Scaffold.of(buttonContext).openDrawer(),
@@ -362,69 +411,130 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               icon: const Icon(Icons.menu),
             )),
           IconButton(onPressed: _sending ? _stop : _newChat, tooltip: _sending ? 'Stop response' : 'New chat', icon: Icon(_sending ? Icons.stop_circle_outlined : Icons.add_comment_outlined)),
-          IconButton(
-            onPressed: () async {
-              final next = !_speakReplies;
-              if (!next) await _tts.stop();
-              if (mounted) setState(() => _speakReplies = next);
-            },
-            tooltip: _speakReplies ? 'Turn off spoken replies' : 'Turn on spoken replies',
-            icon: Icon(_speakReplies ? Icons.volume_up_rounded : Icons.volume_off_rounded),
-          ),
         ],
       ),
       drawer: _role == null ? null : _drawer(),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _role == null || (_error != null && _sessions.isEmpty && _messages.isEmpty)
-              ? _errorView()
-              : Column(children: [
-                  if (_error != null) _errorBanner(),
-                  _providerBar(),
-                  Expanded(child: _messages.isEmpty ? _emptyChat() : _chatList()),
-                  _composerBar(),
-                ]),
+      body: Center(child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: ResponsiveShell.isWebPreview(context) ? 960 : double.infinity),
+        child: Padding(
+        padding: EdgeInsets.all(ResponsiveShell.isWebPreview(context) ? 12 : 0),
+        child: Container(
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xD9065554), Color(0xE600292C), Color(0xD9044445)],
+            ),
+            borderRadius: BorderRadius.circular(ResponsiveShell.isWebPreview(context) ? 26 : 0),
+            border: ResponsiveShell.isWebPreview(context)
+                ? Border.all(color: AppTheme.tealMint.withOpacity(.20))
+                : null,
+            boxShadow: ResponsiveShell.isWebPreview(context)
+                ? [BoxShadow(color: Colors.black.withOpacity(.18), blurRadius: 24, offset: const Offset(0, 9))]
+                : const [],
+          ),
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(color: AppTheme.tealMint))
+              : _role == null ||
+                      (_error != null && _sessions.isEmpty && _messages.isEmpty)
+                  ? _errorView()
+                  : Column(children: [
+                      if (_error != null) _errorBanner(),
+                      _providerBar(),
+                      Expanded(
+                        child: _messages.isEmpty ? _emptyChat() : _chatList(),
+                      ),
+                      _composerBar(),
+                    ]),
+        ),
+      )),
+    ),
+    ),
     ),
   );
 
-  Widget _drawer() => Drawer(child: SafeArea(child: Column(children: [
-    Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-      const Expanded(child: Text('Your chats', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
-      IconButton(onPressed: _newChat, icon: const Icon(Icons.add)),
+  Widget _drawer() => Drawer(
+    backgroundColor: const Color(0xFF062F32),
+    child: SafeArea(child: Column(children: [
+    Padding(padding: const EdgeInsets.fromLTRB(18, 18, 12, 14), child: Row(children: [
+      Container(width: 42, height: 42, decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.14), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.forum_rounded, color: AppTheme.tealMint)),
+      const SizedBox(width: 12),
+      const Expanded(child: Text('Your chats', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+      IconButton(tooltip: 'New chat', onPressed: _newChat, icon: const Icon(Icons.add_rounded, color: AppTheme.tealMint)),
     ])),
     Expanded(child: _sessions.isEmpty
-        ? const Center(child: Text('No saved chats yet.'))
-        : ListView.builder(itemCount: _sessions.length, itemBuilder: (context, index) {
+        ? const Center(child: Text('No saved chats yet.', style: TextStyle(color: Colors.white60)))
+        : ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 10), itemCount: _sessions.length, itemBuilder: (context, index) {
             final session = _sessions[index];
             return ListTile(
               selected: session['id'].toString() == _sessionId,
-              leading: const Icon(Icons.chat_bubble_outline),
-              title: Text(session['title']?.toString() ?? 'Untitled chat', maxLines: 1, overflow: TextOverflow.ellipsis),
+              selectedTileColor: AppTheme.tealMint.withOpacity(.12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              leading: const Icon(Icons.chat_bubble_outline_rounded, color: AppTheme.tealMint),
+              title: Text(session['title']?.toString() ?? 'Untitled chat', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
               onTap: () { Navigator.pop(context); _openSession(session['id'].toString()); },
-              trailing: PopupMenuButton<String>(onSelected: (value) => value == 'rename' ? _rename(session) : _delete(session), itemBuilder: (_) => const [
-                PopupMenuItem(value: 'rename', child: Text('Rename')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              trailing: PopupMenuButton<String>(iconColor: Colors.white70, color: const Color(0xFF0A4848), onSelected: (value) => value == 'rename' ? _rename(session) : _delete(session), itemBuilder: (_) => const [
+                PopupMenuItem(value: 'rename', child: Text('Rename', style: TextStyle(color: Colors.white))),
+                PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: Colors.white))),
               ]),
             );
           })),
   ])));
 
-  Widget _errorView() => Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-    const Icon(Icons.lock_outline, size: 42, color: AppTheme.teal), const SizedBox(height: 12),
-    Text(_error ?? 'Unable to open assistant.', textAlign: TextAlign.center), const SizedBox(height: 14),
-    FilledButton(onPressed: _initialize, child: const Text('Try again')),
-  ])));
+  Widget _errorView() => Center(
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(26),
+          constraints: const BoxConstraints(maxWidth: 480),
+          decoration: BoxDecoration(
+            color: const Color(0xC9003032),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppTheme.tealMint.withOpacity(.22)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 58, height: 58, decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.12), borderRadius: BorderRadius.circular(18)), child: const Icon(Icons.lock_outline_rounded, size: 29, color: AppTheme.tealMint)),
+            const SizedBox(height: 15),
+            Text(_error ?? 'Unable to open assistant.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, height: 1.45)),
+            const SizedBox(height: 18),
+            FilledButton.icon(onPressed: _initialize, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
+          ]),
+        ),
+      );
 
-  Widget _errorBanner() => Container(width: double.infinity, color: Colors.red.shade50, padding: const EdgeInsets.all(10), child: Text(_error!, style: TextStyle(color: Colors.red.shade800)));
+  Widget _errorBanner() => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: const Color(0xFF482B2C),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFFF9A9A).withOpacity(.28)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.info_outline_rounded, color: Color(0xFFFFB1A8), size: 18),
+          const SizedBox(width: 9),
+          Expanded(child: Text(_error!, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11.5, height: 1.35))),
+        ]),
+      );
 
-  Widget _providerBar() => Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 4), child: Row(children: [
-    const Icon(Icons.privacy_tip_outlined, size: 17, color: AppTheme.teal), const SizedBox(width: 7),
-    const Expanded(child: Text('Answers use only records you are authorized to access.', style: TextStyle(fontSize: 12))),
-    DropdownButton<String>(value: _provider, underline: const SizedBox(), items: const [
-      DropdownMenuItem(value: 'ollama', child: Text('Ollama')),
-      DropdownMenuItem(value: 'groq', child: Text('Groq')),
-    ], onChanged: _sending ? null : (value) => setState(() => _provider = value ?? 'ollama')),
-  ]));
+  Widget _providerBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(.075),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.tealMint.withOpacity(.20)),
+          ),
+          child: Row(children: [
+            Container(width: 29, height: 29, decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.13), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.verified_user_outlined, size: 16, color: AppTheme.tealMint)),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Answers use only records you are authorized to access.', style: GoogleFonts.dmSans(fontSize: 11.5, height: 1.3, color: Colors.white.withOpacity(.92)))),
+          ]),
+        ),
+      );
 
   Widget _emptyChat() {
     final suggestions = switch (_role) {
@@ -433,43 +543,178 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       'parent' => ["When is my child's next fee due?", "Show my child's attendance", 'Notify me when my child returns'],
       _ => ['How do I book a hostel?', 'Show my due payments', 'What is my attendance status?'],
     };
-    return Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Container(width: 62, height: 62, decoration: BoxDecoration(color: AppTheme.teal.withOpacity(.12), shape: BoxShape.circle), child: const Icon(Icons.auto_awesome, color: AppTheme.teal, size: 30)),
-      const SizedBox(height: 16), const Text('How can I help?', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8), const Text('Ask about StayBuddy or your own authorized records.', textAlign: TextAlign.center),
-      const SizedBox(height: 22),
-      ...suggestions.map((item) => Padding(padding: const EdgeInsets.only(bottom: 9), child: OutlinedButton(onPressed: () { _composer.text = item; _send(); }, child: Text(item)))),
-    ])));
+    final roleLabel = _role == null ? 'PERSONAL ASSISTANT' : '${_role!.toUpperCase()} ASSISTANT';
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFF21AA91), Color(0xFF087471)]),
+                borderRadius: BorderRadius.circular(25),
+                boxShadow: [BoxShadow(color: AppTheme.tealMint.withOpacity(.20), blurRadius: 24, spreadRadius: 1)],
+              ),
+              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 36),
+            ),
+            const SizedBox(height: 17),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.10), borderRadius: BorderRadius.circular(20), border: Border.all(color: AppTheme.tealMint.withOpacity(.20))),
+              child: Text(roleLabel, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+            ),
+            const SizedBox(height: 12),
+            Text('How can I help?', style: GoogleFonts.dmSans(fontSize: 25, fontWeight: FontWeight.w800, color: Colors.white)),
+            const SizedBox(height: 7),
+            Text('Ask about StayBuddy or your own authorized records.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 13, height: 1.4)),
+            const SizedBox(height: 25),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: suggestions.map((item) => OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white.withOpacity(.055),
+                  side: BorderSide(color: AppTheme.tealMint.withOpacity(.40)),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                onPressed: () { _composer.text = item; _send(); },
+                child: Text(item, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+              )).toList(),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
-  Widget _chatList() => ListView.builder(controller: _scroll, padding: const EdgeInsets.fromLTRB(14, 8, 14, 14), itemCount: _messages.length, itemBuilder: (context, index) => _bubble(_messages[index]));
+  Widget _chatList() => ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+        itemCount: _messages.length,
+        itemBuilder: (context, index) => _bubble(_messages[index]),
+      );
 
   Widget _bubble(Map<String, dynamic> message) {
     final assistant = message['role'] == 'assistant';
     final metadata = message['metadata'] is Map ? Map<String, dynamic>.from(message['metadata'] as Map) : <String, dynamic>{};
     final actions = (metadata['actions'] as List? ?? const []).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).where((item) => item['type'] == 'api').toList();
     final id = int.tryParse(message['id']?.toString() ?? '');
-    return Align(alignment: assistant ? Alignment.centerLeft : Alignment.centerRight, child: Container(
-      constraints: const BoxConstraints(maxWidth: 650), margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(color: assistant ? Colors.white : AppTheme.teal, borderRadius: BorderRadius.circular(16), border: assistant ? Border.all(color: AppTheme.border) : null),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(message['content']?.toString() ?? '', style: TextStyle(height: 1.45, color: assistant ? AppTheme.textPrimary : Colors.white)),
-        if (assistant && message['pending'] == true) const Padding(padding: EdgeInsets.only(top: 8), child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))),
-        if (assistant && actions.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: actions.map((action) => OutlinedButton.icon(onPressed: () => _performAction(action), icon: const Icon(Icons.verified_user_outlined, size: 16), label: Text(action['label']?.toString() ?? 'Confirm action'))).toList()),
-        ],
-        if (assistant && id != null && message['pending'] != true) Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Helpful', onPressed: () => _feedback(id, true), icon: const Icon(Icons.thumb_up_outlined, size: 17)),
-          IconButton(tooltip: 'Not helpful', onPressed: () => _feedback(id, false), icon: const Icon(Icons.thumb_down_outlined, size: 17)),
+    return Align(
+      alignment: assistant ? Alignment.centerLeft : Alignment.centerRight,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 780),
+        margin: const EdgeInsets.only(bottom: 15),
+        padding: const EdgeInsets.fromLTRB(17, 14, 17, 10),
+        decoration: BoxDecoration(
+          gradient: assistant
+              ? const LinearGradient(colors: [Color(0xE6104B4B), Color(0xE6093B3D)])
+              : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF138D82), Color(0xFF08746F)]),
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(21),
+            topRight: const Radius.circular(21),
+            bottomLeft: Radius.circular(assistant ? 7 : 21),
+            bottomRight: Radius.circular(assistant ? 21 : 7),
+          ),
+          border: Border.all(color: AppTheme.tealMint.withOpacity(assistant ? .20 : .38)),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 14, offset: const Offset(0, 5))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (assistant) ...[
+            Row(children: [
+              Container(width: 23, height: 23, decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.auto_awesome_rounded, color: AppTheme.tealMint, size: 14)),
+              const SizedBox(width: 8),
+              Text('StayBuddy AI', style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 10, fontWeight: FontWeight.w800)),
+              if (message['pending'] == true) ...[
+                const SizedBox(width: 8),
+                const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.8, color: AppTheme.tealMint)),
+              ],
+            ]),
+            const SizedBox(height: 9),
+          ],
+          Text(message['content']?.toString() ?? '', style: GoogleFonts.dmSans(height: 1.5, fontSize: 13, color: Colors.white)),
+          if (assistant && actions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: actions.map((action) => OutlinedButton.icon(onPressed: () => _performAction(action), icon: const Icon(Icons.verified_user_outlined, size: 16), label: Text(action['label']?.toString() ?? 'Confirm action'))).toList()),
+          ],
+          if (assistant && message['pending'] != true) ...[
+            Builder(builder: (_) {
+              final links = _replyLinks(message['content']?.toString() ?? '');
+              if (links.isEmpty) return const SizedBox.shrink();
+              return Padding(padding: const EdgeInsets.only(top: 10), child: Wrap(spacing: 8, runSpacing: 8, children: links));
+            }),
+          ],
+          if (assistant && id != null && message['pending'] != true) Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: 'Helpful', visualDensity: VisualDensity.compact, onPressed: () => _feedback(id, true), icon: const Icon(Icons.thumb_up_outlined, size: 16, color: AppTheme.tealMint)),
+            IconButton(tooltip: 'Not helpful', visualDensity: VisualDensity.compact, onPressed: () => _feedback(id, false), icon: const Icon(Icons.thumb_down_outlined, size: 16, color: AppTheme.tealMint)),
+          ]),
         ]),
-      ]),
-    ));
+      ),
+    );
   }
 
-  Widget _composerBar() => SafeArea(top: false, child: Container(padding: const EdgeInsets.fromLTRB(12, 8, 12, 12), decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppTheme.border))), child: Row(children: [
-    Expanded(child: TextField(controller: _composer, minLines: 1, maxLines: 5, enabled: !_sending, textInputAction: TextInputAction.send, onSubmitted: (_) => _send(), decoration: const InputDecoration(hintText: 'Ask your StayBuddy assistant...', border: InputBorder.none, filled: false))),
-    IconButton(onPressed: _sending ? null : _toggleVoiceInput, icon: Icon(_listening ? Icons.stop_circle_outlined : Icons.mic_none_rounded), tooltip: _listening ? 'Stop listening' : 'Speak your question'),
-    const SizedBox(width: 8), IconButton.filled(onPressed: _sending ? _stop : _send, icon: Icon(_sending ? Icons.stop : Icons.send), tooltip: _sending ? 'Stop response' : 'Send'),
-  ])));
+  Widget _composerBar() => SafeArea(
+    top: false,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      decoration: BoxDecoration(
+        color: const Color(0xE6063436),
+        border: Border(top: BorderSide(color: Colors.white.withOpacity(.13))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              child: TextField(
+                controller: _composer,
+                minLines: 1,
+                maxLines: 5,
+                enabled: !_sending,
+                cursorColor: AppTheme.tealMint,
+                style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13),
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _send(),
+                decoration: InputDecoration(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
+                  hintText: 'Ask your StayBuddy assistant...',
+                  hintStyle: GoogleFonts.dmSans(color: Colors.white54, fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xA5001F22),
+                  prefixIcon: const Icon(Icons.chat_bubble_outline_rounded, color: AppTheme.tealMint, size: 19),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: Colors.white.withOpacity(.13))),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: AppTheme.tealMint.withOpacity(.75), width: 1.3)),
+                  disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: Colors.white.withOpacity(.08))),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: _sending ? null : _voiceInput,
+            tooltip: 'Voice input',
+            icon: const Icon(Icons.mic_rounded, color: AppTheme.tealMint),
+          ),
+          const SizedBox(width: 3),
+          Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF16A18D), Color(0xFF08756F)]),
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: AppTheme.tealMint.withOpacity(.18), blurRadius: 12, offset: const Offset(0, 4))],
+            ),
+            child: IconButton(
+              onPressed: _sending ? _stop : _send,
+              color: Colors.white,
+              icon: Icon(_sending ? Icons.stop : Icons.send),
+              tooltip: _sending ? 'Stop response' : 'Send',
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

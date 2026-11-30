@@ -1,13 +1,51 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:http/http.dart' as http;
+import 'package:http/http.dart' as http_raw;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 
+part 'api_features.dart';
+
+/// Thin wrapper over package:http used by every API call in this file. When the
+/// server cannot be reached (no internet, backend down) it throws a clear
+/// message instead of a raw "ClientException: Failed to fetch, uri=..." text,
+/// because screens show the error message to the user as-is.
+class _FriendlyHttp {
+  const _FriendlyHttp();
+
+  static const offlineMessage =
+      'Cannot reach StayBuddy right now. Check your internet connection and try again.';
+
+  Future<http_raw.Response> _guard(Future<http_raw.Response> Function() call) async {
+    try {
+      return await call();
+    } on http_raw.ClientException {
+      throw Exception(offlineMessage);
+    }
+  }
+
+  Future<http_raw.Response> get(Uri url, {Map<String, String>? headers}) =>
+      _guard(() => http_raw.get(url, headers: headers));
+  Future<http_raw.Response> post(Uri url, {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
+      _guard(() => http_raw.post(url, headers: headers, body: body, encoding: encoding));
+  Future<http_raw.Response> put(Uri url, {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
+      _guard(() => http_raw.put(url, headers: headers, body: body, encoding: encoding));
+  Future<http_raw.Response> patch(Uri url, {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
+      _guard(() => http_raw.patch(url, headers: headers, body: body, encoding: encoding));
+  Future<http_raw.Response> delete(Uri url, {Map<String, String>? headers, Object? body, Encoding? encoding}) =>
+      _guard(() => http_raw.delete(url, headers: headers, body: body, encoding: encoding));
+}
+
+const http = _FriendlyHttp();
+
 // =============================================================================
 // AUTH STORAGE
 // =============================================================================
+
+/// SharedPreferences key holding the parent's currently selected child id.
+const parentSelectedChildKey = 'parent_selected_child_id';
 
 class AuthStore {
   static const _tokenKey = 'auth_token';
@@ -92,7 +130,9 @@ class Api {
       },
     );
     final response = await http.get(uri, headers: await _authHeaders());
-    final data = Map<String, dynamic>.from(_parse(response, 'Get chats') as Map);
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'Get chats') as Map,
+    );
     return List<dynamic>.from(data['sessions'] as List? ?? const []);
   }
 
@@ -110,11 +150,16 @@ class Api {
       Uri.parse('$_base/api/chat/sessions/$sessionId/messages'),
       headers: await _authHeaders(),
     );
-    final data = Map<String, dynamic>.from(_parse(response, 'Get messages') as Map);
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'Get messages') as Map,
+    );
     return List<dynamic>.from(data['messages'] as List? ?? const []);
   }
 
-  Future<Map<String, dynamic>> renameChatSession(String sessionId, String title) async {
+  Future<Map<String, dynamic>> renameChatSession(
+    String sessionId,
+    String title,
+  ) async {
     final response = await http.patch(
       Uri.parse('$_base/api/chat/sessions/$sessionId'),
       headers: await _authHeaders(),
@@ -135,11 +180,10 @@ class Api {
     required String sessionId,
     required String message,
     String provider = 'groq',
-    String language = 'en',
     String? requestId,
-    http.Client? client,
+    http_raw.Client? client,
   }) async {
-    final requester = client ?? http.Client();
+    final requester = client ?? http_raw.Client();
     try {
       final response = await requester.post(
         Uri.parse('$_base/api/chat/sessions/$sessionId/messages'),
@@ -147,8 +191,8 @@ class Api {
         body: jsonEncode({
           'message': message.trim(),
           'provider': provider,
-          'language': language,
-          'request_id': requestId ?? DateTime.now().microsecondsSinceEpoch.toString(),
+          'request_id':
+              requestId ?? DateTime.now().microsecondsSinceEpoch.toString(),
         }),
       );
       return Map<String, dynamic>.from(_parse(response, 'Send message') as Map);
@@ -157,7 +201,10 @@ class Api {
     }
   }
 
-  Future<Map<String, dynamic>> submitChatFeedback(int messageId, {required bool helpful}) async {
+  Future<Map<String, dynamic>> submitChatFeedback(
+    int messageId, {
+    required bool helpful,
+  }) async {
     final response = await http.post(
       Uri.parse('$_base/api/chat/messages/$messageId/feedback'),
       headers: await _authHeaders(),
@@ -166,7 +213,9 @@ class Api {
     return Map<String, dynamic>.from(_parse(response, 'Save feedback') as Map);
   }
 
-  Future<Map<String, dynamic>> executeAssistantAction(Map<String, dynamic> action) async {
+  Future<Map<String, dynamic>> executeAssistantAction(
+    Map<String, dynamic> action,
+  ) async {
     final path = action['path']?.toString();
     final method = action['method']?.toString().toUpperCase() ?? 'POST';
     if (path == null || !path.startsWith('/api/')) {
@@ -177,25 +226,43 @@ class Api {
         : <String, dynamic>{};
     final headers = await _authHeaders();
     final uri = Uri.parse('$_base$path');
-    late final http.Response response;
+    late final http_raw.Response response;
     switch (method) {
       case 'PATCH':
-        response = await http.patch(uri, headers: headers, body: jsonEncode(body));
+        response = await http.patch(
+          uri,
+          headers: headers,
+          body: jsonEncode(body),
+        );
         break;
       case 'PUT':
-        response = await http.put(uri, headers: headers, body: jsonEncode(body));
+        response = await http.put(
+          uri,
+          headers: headers,
+          body: jsonEncode(body),
+        );
         break;
       case 'DELETE':
-        response = await http.delete(uri, headers: headers, body: jsonEncode(body));
+        response = await http.delete(
+          uri,
+          headers: headers,
+          body: jsonEncode(body),
+        );
         break;
       default:
-        response = await http.post(uri, headers: headers, body: jsonEncode(body));
+        response = await http.post(
+          uri,
+          headers: headers,
+          body: jsonEncode(body),
+        );
     }
     final value = _parse(response, 'Assistant action');
-    return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+    return value is Map
+        ? Map<String, dynamic>.from(value)
+        : <String, dynamic>{};
   }
 
-  dynamic _parse(http.Response response, String label) {
+  dynamic _parse(http_raw.Response response, String label) {
     final body = response.body.trim();
 
     if (body.isEmpty) {
@@ -204,14 +271,13 @@ class Api {
       }
 
       throw Exception(
-        '$label failed [${response.statusCode}]: Empty server response',
+        'Something went wrong (error ${response.statusCode}). Please try again.',
       );
     }
 
     if (body.startsWith('<') || body.startsWith('<!')) {
       throw Exception(
-        '$label failed [${response.statusCode}]: '
-        'Server returned HTML. Check that the Node.js backend is running on port 5000.',
+        'StayBuddy is not responding correctly (error ${response.statusCode}). Please try again later.',
       );
     }
 
@@ -222,20 +288,19 @@ class Api {
     try {
       final parsed = jsonDecode(body);
 
+      // Server error messages are written for users; show them without the
+      // internal request label and status code.
       if (parsed is Map) {
-        throw Exception(
-          '$label failed [${response.statusCode}]: '
-          '${parsed['error'] ?? parsed['message'] ?? body}',
-        );
+        throw Exception('${parsed['error'] ?? parsed['message'] ?? 'Something went wrong (error ${response.statusCode}).'}');
       }
 
-      throw Exception('$label failed [${response.statusCode}]: $body');
+      throw Exception('Something went wrong (error ${response.statusCode}). Please try again.');
     } catch (error) {
       if (error is Exception) {
         rethrow;
       }
 
-      throw Exception('$label failed [${response.statusCode}]: $body');
+      throw Exception('Something went wrong (error ${response.statusCode}). Please try again.');
     }
   }
 
@@ -243,7 +308,34 @@ class Api {
   // AUTH
   // ===========================================================================
 
+  /// Set by the splash screen when the app reopens with a saved session: the
+  /// next [login] call checks the saved token instead of sending a password,
+  /// so each role's login screen can reuse its normal post-login routing.
+  static bool resumeSavedSession = false;
+
+  /// Returns `{token, user}` when the saved session is still valid, else null.
+  Future<Map<String, dynamic>?> restoreSession() async {
+    final token = await AuthStore.getToken();
+    if (token == null || token.isEmpty) return null;
+    try {
+      final me = await getMe().timeout(const Duration(seconds: 10));
+      final user = me['user'] is Map ? Map<String, dynamic>.from(me['user'] as Map) : me;
+      if (user['role'] == null) return null;
+      await AuthStore.saveUser(user);
+      return {'token': token, 'user': user};
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Map<String, dynamic>> login(String email, String password) async {
+    if (resumeSavedSession) {
+      resumeSavedSession = false;
+      final restored = await restoreSession();
+      if (restored != null) return restored;
+      await AuthStore.clear();
+      throw Exception('Your session has expired. Please log in again.');
+    }
     final response = await http
         .post(
           Uri.parse('$_base/api/auth/login'),
@@ -349,6 +441,11 @@ class Api {
     );
   }
 
+  Future<Map<String, dynamic>> getStudentMealTimetable() async {
+    final response = await http.get(Uri.parse('$_base/api/student/meal-timetable'), headers: await _authHeaders());
+    return Map<String, dynamic>.from(_parse(response, 'GetStudentMealTimetable') as Map);
+  }
+
   Future<Map<String, dynamic>> updateStudentProfile(
     Map<String, dynamic> values,
   ) async {
@@ -365,7 +462,10 @@ class Api {
   Future<Map<String, dynamic>> getBedAvailability(int hostelId) async {
     final response = await http.get(
       Uri.parse('$_base/api/student/hostels/$hostelId/bed-availability'),
-      headers: await _authHeaders(),
+      headers: {
+        ...await _authHeaders(),
+        'Cache-Control': 'no-cache',
+      },
     );
     return Map<String, dynamic>.from(
       _parse(response, 'GetBedAvailability') as Map,
@@ -377,6 +477,7 @@ class Api {
     required String reason,
     required int requestedRoomId,
     required String requestedBedNumber,
+    int? requestedRoommateUserId,
   }) async {
     final response = await http.post(
       Uri.parse('$_base/api/student/hostels/$hostelId/room-change-requests'),
@@ -385,10 +486,33 @@ class Api {
         'reason': reason.trim(),
         'requested_room_id': requestedRoomId,
         'requested_bed_number': requestedBedNumber.trim(),
+        if (requestedRoommateUserId != null)
+          'requested_roommate_user_id': requestedRoommateUserId,
       }),
     );
     return Map<String, dynamic>.from(
       _parse(response, 'CreateRoomChangeRequest') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> updateRoomChangeRequest({
+    required int hostelId,
+    required int requestId,
+    required String reason,
+    required int requestedRoomId,
+    required String requestedBedNumber,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$_base/api/student/hostels/$hostelId/room-change-requests/$requestId'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'reason': reason.trim(),
+        'requested_room_id': requestedRoomId,
+        'requested_bed_number': requestedBedNumber.trim(),
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'UpdateRoomChangeRequest') as Map,
     );
   }
 
@@ -436,20 +560,49 @@ class Api {
   Future<Map<String, dynamic>> saveRoomPreferences({
     required int hostelId,
     String? culture,
-    String? caste,
     String? university,
+    bool? shareProfile,
+    String? sleepSchedule,
+    String? dailySchedule,
+    String? cleanliness,
+    String? foodPreference,
+    String? studyHabits,
+    String? smokingPreference,
+    String? guestPolicy,
+    String? noisePreference,
+    String? description,
   }) async {
     final response = await http.put(
       Uri.parse('$_base/api/student/hostels/$hostelId/preferences'),
       headers: await _authHeaders(),
       body: jsonEncode({
         'culture_preference': culture?.trim() ?? '',
-        'caste_preference': caste?.trim() ?? '',
         'university_preference': university?.trim() ?? '',
+        'sleep_schedule': sleepSchedule ?? '',
+        'daily_schedule': dailySchedule ?? '',
+        'cleanliness': cleanliness ?? '',
+        'food_preference': foodPreference ?? '',
+        'study_habits': studyHabits ?? '',
+        'smoking_preference': smokingPreference ?? '',
+        'guest_policy': guestPolicy ?? '',
+        'noise_preference': noisePreference ?? '',
+        'roommate_description': description?.trim() ?? '',
+        if (shareProfile != null) 'share_profile': shareProfile,
       }),
     );
     return Map<String, dynamic>.from(
       _parse(response, 'SaveRoomPreferences') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> getStudentRoommateMatches(int hostelId) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/roommate-matches'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'hostel_id': hostelId}),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'GetStudentRoommateMatches') as Map,
     );
   }
 
@@ -468,13 +621,105 @@ class Api {
     required int hostelId,
     required String channel,
     required String body,
+    String? audioData,
+    String? audioMime,
   }) async {
     final response = await http.post(
       Uri.parse('$_base/api/student/hostels/$hostelId/chat/$channel'),
       headers: await _authHeaders(),
-      body: jsonEncode({'body': body.trim()}),
+      body: jsonEncode({
+        'body': body.trim(),
+        if (audioData != null) 'audio_data': audioData,
+        if (audioMime != null) 'audio_mime': audioMime,
+      }),
     );
     return Map<String, dynamic>.from(_parse(response, 'SendHostelChat') as Map);
+  }
+
+  Future<Map<String, dynamic>> uploadConversationMessageAttachment({
+    required int messageId,
+    required String fileName,
+    required String contentType,
+    required Uint8List bytes,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/conversation-messages/$messageId/attachments'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'filename': fileName,
+        'content_type': contentType,
+        'content_base64': base64Encode(bytes),
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'Upload chat attachment') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> uploadHostelChatMessageAttachment({
+    required int messageId,
+    required String fileName,
+    required String contentType,
+    required Uint8List bytes,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/student/hostel-chat-messages/$messageId/attachments'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'filename': fileName,
+        'content_type': contentType,
+        'content_base64': base64Encode(bytes),
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'Upload roommate chat attachment') as Map,
+    );
+  }
+
+  Future<Uint8List> downloadMessageAttachment(
+    int attachmentId, {
+    bool hostelChat = false,
+  }) async {
+    final path = hostelChat
+        ? '/api/hostel-message-attachments/$attachmentId/download'
+        : '/api/message-attachments/$attachmentId/download';
+    final response = await http.get(
+      Uri.parse('$_base$path'),
+      headers: await _authHeaders(),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      _parse(response, 'Download chat attachment');
+    }
+    return response.bodyBytes;
+  }
+
+  Future<Map<String, dynamic>> getStudentChatContacts(int hostelId) async {
+    final response = await http.get(
+      Uri.parse('$_base/api/student/hostels/$hostelId/chat-contacts'),
+      headers: await _authHeaders(),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'GetStudentChatContacts') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> openStudentConversation({
+    required int hostelId,
+    required String recipientType,
+    required int recipientUserId,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/student/conversations'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'hostel_id': hostelId,
+        'recipient_type': recipientType,
+        'recipient_user_id': recipientUserId,
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'OpenStudentConversation') as Map,
+    );
   }
 
   Future<List<dynamic>> getAnnouncements() async {
@@ -487,9 +732,21 @@ class Api {
 
   /// Student's own verified invoice and balance statement.  The server
   /// calculates payments from approved receipts and warden cash entries.
-  Future<Map<String, dynamic>> getStudentFeeStatement() async {
+  Future<Map<String, dynamic>> getStudentFeeStatement({
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    String dateOnly(DateTime value) =>
+        '${value.year.toString().padLeft(4, '0')}-'
+        '${value.month.toString().padLeft(2, '0')}-'
+        '${value.day.toString().padLeft(2, '0')}';
     final response = await http.get(
-      Uri.parse('$_base/api/fee-statements'),
+      Uri.parse('$_base/api/fee-statements').replace(
+        queryParameters: {
+          if (from != null) 'from': dateOnly(from),
+          if (to != null) 'to': dateOnly(to),
+        },
+      ),
       headers: await _authHeaders(),
     );
     return Map<String, dynamic>.from(
@@ -511,22 +768,14 @@ class Api {
 
   Future<Map<String, dynamic>> submitFeeReceipt({
     required int invoiceId,
-    required int paymentDestinationId,
-    required double amount,
-    required String paymentReference,
-    required DateTime paidAt,
     required String filename,
     required String contentType,
     required String contentBase64,
   }) async {
     final response = await http.post(
-      Uri.parse('$_base/api/fee-invoices/$invoiceId/receipt-submissions'),
+      Uri.parse('$_base/api/fee-invoices/$invoiceId/evidence'),
       headers: await _authHeaders(),
       body: jsonEncode({
-        'payment_destination_id': paymentDestinationId,
-        'amount': amount,
-        'payment_reference': paymentReference.trim(),
-        'paid_at': paidAt.toIso8601String(),
         'filename': filename,
         'content_type': contentType,
         'content_base64': contentBase64,
@@ -676,18 +925,28 @@ class Api {
     );
   }
 
+  Future<int> _currentUserId() async {
+    final user = await AuthStore.getUser();
+    final id = int.tryParse('${user?['id'] ?? ''}');
+    if (id == null) throw Exception('Please sign in again.');
+    return id;
+  }
+
+  // Backend: GET /api/favorites/:user_id
   Future<List<dynamic>> getFavourites() async {
+    final uid = await _currentUserId();
     final response = await http.get(
-      Uri.parse('$_base/api/student/favourites'),
+      Uri.parse('$_base/api/favorites/$uid'),
       headers: await _authHeaders(),
     );
 
     return _parse(response, 'GetFavourites') as List<dynamic>;
   }
 
+  // Backend: POST /api/favorites
   Future<Map<String, dynamic>> addFavourite(int hostelId) async {
     final response = await http.post(
-      Uri.parse('$_base/api/student/favourites'),
+      Uri.parse('$_base/api/favorites'),
       headers: await _authHeaders(),
       body: jsonEncode({'hostel_id': hostelId}),
     );
@@ -695,9 +954,11 @@ class Api {
     return Map<String, dynamic>.from(_parse(response, 'AddFavourite') as Map);
   }
 
+  // Backend: DELETE /api/favorites/:user_id/:hostel_id
   Future<void> removeFavourite(int hostelId) async {
+    final uid = await _currentUserId();
     final response = await http.delete(
-      Uri.parse('$_base/api/student/favourites/$hostelId'),
+      Uri.parse('$_base/api/favorites/$uid/$hostelId'),
       headers: await _authHeaders(),
     );
 
@@ -798,14 +1059,14 @@ class Api {
     String? textReview,
   }) async {
     final response = await http.post(
-      Uri.parse('$_base/api/student/reviews'),
+      Uri.parse('$_base/api/reviews'),
       headers: await _authHeaders(),
       body: jsonEncode({
         'hostel_id': hostelId,
-        'overall_rating': overallRating,
-        if (cleanliness != null) 'cleanliness': cleanliness,
-        if (facilities != null) 'facilities': facilities,
-        if (management != null) 'management': management,
+        'overall_rating': overallRating.round(),
+        'cleanliness': (cleanliness ?? overallRating).round(),
+        'facilities': (facilities ?? overallRating).round(),
+        'management': (management ?? overallRating).round(),
         if (textReview != null) 'text_review': textReview,
       }),
     );
@@ -819,6 +1080,7 @@ class Api {
     required String severity,
     required String description,
     List<String> attachments = const [],
+    bool isAnonymous = false,
   }) async {
     final response = await http.post(
       Uri.parse('$_base/api/complaints'),
@@ -832,6 +1094,7 @@ class Api {
         'severity': severity,
         'description': description,
         'attachments': attachments,
+        'is_anonymous': isAnonymous,
       }),
     );
 
@@ -841,7 +1104,10 @@ class Api {
   Future<List<dynamic>> getComplaints() async {
     final response = await http.get(
       Uri.parse('$_base/api/complaints'),
-      headers: await _authHeaders(),
+      headers: {
+        ...await _authHeaders(),
+        'Cache-Control': 'no-cache',
+      },
     );
 
     return _parse(response, 'GetComplaints') as List<dynamic>;
@@ -859,25 +1125,6 @@ class Api {
     );
   }
 
-  Future<Map<String, dynamic>> getLiveMlRecommendations({
-    int topK = 5,
-    int? budgetMax,
-    List<String> requiredAmenities = const [],
-  }) async {
-    final response = await http.post(
-      Uri.parse('$_base/api/recommendations/ml'),
-      headers: await _authHeaders(),
-      body: jsonEncode({
-        'top_k': topK,
-        if (budgetMax != null) 'budget_max': budgetMax,
-        'required_amenities': requiredAmenities,
-      }),
-    );
-    return Map<String, dynamic>.from(
-      _parse(response, 'GetLiveMlRecommendations') as Map,
-    );
-  }
-
   // ===========================================================================
   // OWNER APIs
   // ===========================================================================
@@ -887,6 +1134,7 @@ class Api {
     required String hostelType,
     required String city,
     required String address,
+    String? area,
     double? latitude,
     double? longitude,
     int? totalCapacity,
@@ -913,6 +1161,7 @@ class Api {
         'hostel_type': hostelType,
         'city': city,
         'address': address,
+        if (area != null) 'area': area.trim(),
         if (latitude != null) 'latitude': latitude,
         if (longitude != null) 'longitude': longitude,
         if (totalCapacity != null) 'total_capacity': totalCapacity,
@@ -938,10 +1187,12 @@ class Api {
   }
 
   Future<List<dynamic>> getOwnerHostels() async {
-    final response = await http.get(
-      Uri.parse('$_base/api/owner/hostels'),
-      headers: await _authHeaders(),
-    );
+    final response = await http
+        .get(
+          Uri.parse('$_base/api/owner/hostels'),
+          headers: await _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 10));
 
     return _parse(response, 'GetOwnerHostels') as List<dynamic>;
   }
@@ -1009,7 +1260,7 @@ class Api {
     required int invoiceId,
     required double amount,
     required String receivedOn,
-    String? note,
+    String paymentMethod = 'Cash',
   }) async {
     final response = await http.post(
       Uri.parse('$_base/api/owner/cash-fee-payments'),
@@ -1018,19 +1269,53 @@ class Api {
         'invoice_id': invoiceId,
         'amount': amount,
         'received_on': receivedOn,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        'payment_method': paymentMethod,
       }),
     );
     _parse(response, 'RecordOwnerCashFeePayment');
   }
 
-  Future<List<dynamic>> getHostelRooms(int hostelId) async {
-    final response = await http.get(
-      Uri.parse('$_base/api/hostels/$hostelId/rooms'),
+  Future<Map<String, dynamic>> reviewOwnerFeeReceipt({
+    required int receiptId,
+    required String status,
+    String reviewNote = '',
+    String? paymentMethod,
+    DateTime? paidAt,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$_base/api/owner/fee-receipts/$receiptId'),
       headers: await _authHeaders(),
+      body: jsonEncode({'status': status, 'review_note': reviewNote, if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toIso8601String()}),
     );
+    return Map<String, dynamic>.from(
+      _parse(response, 'ReviewOwnerFeeReceipt') as Map,
+    );
+  }
+
+  Future<List<dynamic>> getHostelRooms(int hostelId) async {
+    final response = await http
+        .get(
+          Uri.parse('$_base/api/hostels/$hostelId/rooms'),
+          headers: await _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 10));
 
     return _parse(response, 'GetHostelRooms') as List<dynamic>;
+  }
+
+  Future<void> saveOwnerRoomPlan(
+    int hostelId,
+    List<Map<String, dynamic>> rooms,
+    int floors,
+  ) async {
+    final response = await http
+        .put(
+          Uri.parse('$_base/api/owner/hostels/$hostelId/room-plan'),
+          headers: await _authHeaders(),
+          body: jsonEncode({'floors': floors, 'rooms': rooms}),
+        )
+        .timeout(const Duration(seconds: 30));
+    _parse(response, 'Save room plan');
   }
 
   Future<Map<String, dynamic>> addRoom({
@@ -1096,11 +1381,13 @@ class Api {
     required int hostelId,
     required Map<String, dynamic> updates,
   }) async {
-    final response = await http.patch(
-      Uri.parse('$_base/api/owner/hostels/$hostelId'),
-      headers: await _authHeaders(),
-      body: jsonEncode(updates),
-    );
+    final response = await http
+        .patch(
+          Uri.parse('$_base/api/owner/hostels/$hostelId'),
+          headers: await _authHeaders(),
+          body: jsonEncode(updates),
+        )
+        .timeout(const Duration(seconds: 30));
 
     return Map<String, dynamic>.from(
       _parse(response, 'UpdateOwnerHostel') as Map,
@@ -1127,6 +1414,26 @@ class Api {
     );
     return Map<String, dynamic>.from(
       _parse(response, 'UpdateWardenAccountStatus') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> resetOwnerWardenPassword(int wardenId) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/owner/wardens/$wardenId/reset-password'),
+      headers: await _authHeaders(),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'ResetOwnerWardenPassword') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> resetOwnerManagedAccountPassword(int userId) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/owner/credentials/$userId/reset-password'),
+      headers: await _authHeaders(),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'ResetOwnerManagedAccountPassword') as Map,
     );
   }
 
@@ -1177,7 +1484,7 @@ class Api {
 
   Future<Map<String, dynamic>> addOwnerStudent({
     required String name,
-    required String email,
+    String? email,
     required String phone,
     String? cnic,
     String? city,
@@ -1189,14 +1496,19 @@ class Api {
     String? parentEmail,
     String? parentRelation,
     String? parentCity,
+    String? admissionDate,
+    String? plannedJoiningDate,
     int? hostelId,
+    List<Map<String, dynamic>>? guardians,
+    Map<String, dynamic>? roommatePreferences,
   }) async {
     final response = await http.post(
       Uri.parse('$_base/api/owner/students'),
       headers: await _authHeaders(),
       body: jsonEncode({
         'name': name.trim(),
-        'email': email.trim().toLowerCase(),
+        if (email != null && email.trim().isNotEmpty)
+          'email': email.trim().toLowerCase(),
         'phone': phone.trim(),
         if (cnic != null) 'cnic': cnic.trim(),
         if (city != null) 'city': city.trim(),
@@ -1208,7 +1520,11 @@ class Api {
         if (parentEmail != null) 'parent_email': parentEmail.trim(),
         if (parentRelation != null) 'parent_relation': parentRelation.trim(),
         if (parentCity != null) 'parent_city': parentCity.trim(),
+        if (admissionDate != null && admissionDate.trim().isNotEmpty) 'admission_date': admissionDate.trim(),
+        if (plannedJoiningDate != null && plannedJoiningDate.trim().isNotEmpty) 'planned_joining_date': plannedJoiningDate.trim(),
         if (hostelId != null) 'hostel_id': hostelId,
+        if (roommatePreferences != null) 'roommate_preferences': roommatePreferences,
+        if (guardians != null) 'guardians': guardians,
       }),
     );
 
@@ -1231,97 +1547,15 @@ class Api {
     );
   }
 
-  Future<Map<String, dynamic>> setOwnerUserAccountStatus(int userId, bool enabled) async {
-    final response = await http.patch(Uri.parse('$_base/api/owner/users/$userId/account-status'), headers: await _authHeaders(), body: jsonEncode({'status': enabled ? 'active' : 'disabled'}));
-    return Map<String, dynamic>.from(_parse(response, 'SetOwnerUserAccountStatus') as Map);
-  }
-
-  Future<List<dynamic>> resetOwnerUserPasswords(List<int> userIds) async {
-    final response = await http.post(Uri.parse('$_base/api/owner/users/password-reset'), headers: await _authHeaders(), body: jsonEncode({'user_ids': userIds}));
-    final data = Map<String, dynamic>.from(_parse(response, 'ResetOwnerUserPasswords') as Map);
-    return List<dynamic>.from(data['resets'] as List? ?? const []);
-  }
-
-  Future<void> revokeOwnerUserSessions(int userId) async {
-    final response = await http.post(Uri.parse('$_base/api/owner/users/$userId/logout'), headers: await _authHeaders());
-    _parse(response, 'RevokeOwnerUserSessions');
-  }
-
-  Future<List<dynamic>> getOwnerAuditEvents() async {
-    final response = await http.get(Uri.parse('$_base/api/owner/audit-events'), headers: await _authHeaders());
-    final data = Map<String, dynamic>.from(_parse(response, 'GetOwnerAuditEvents') as Map);
-    return List<dynamic>.from(data['events'] as List? ?? const []);
-  }
-
-  Future<void> revokeOtherOwnerSessions() async {
-    final response = await http.post(
-      Uri.parse('$_base/api/owner/sessions/revoke-other-devices'),
-      headers: await _authHeaders(),
-    );
-    _parse(response, 'Revoke other owner sessions');
-  }
-
-  Future<List<dynamic>> getOwnerSessions() async {
-    final response = await http.get(Uri.parse('$_base/api/owner/sessions'), headers: await _authHeaders());
-    final data = Map<String, dynamic>.from(_parse(response, 'Get owner sessions') as Map);
-    return List<dynamic>.from(data['sessions'] as List? ?? const []);
-  }
-
-  Future<void> revokeOwnerSession(String sessionId) async {
-    final response = await http.delete(Uri.parse('$_base/api/owner/sessions/$sessionId'), headers: await _authHeaders());
-    _parse(response, 'Revoke owner session');
-  }
-
-  Future<List<dynamic>> getOwnerAvailableRooms(int bookingId) async {
-    final response = await http.get(Uri.parse('$_base/api/owner/bookings/$bookingId/available-rooms'), headers: await _authHeaders());
-    final data = Map<String, dynamic>.from(_parse(response, 'Get available rooms') as Map);
-    return List<dynamic>.from(data['rooms'] as List? ?? const []);
-  }
-
-  Future<Map<String, dynamic>> moveOwnerStudentRoom(int bookingId, int roomId) async {
-    final response = await http.post(Uri.parse('$_base/api/owner/bookings/$bookingId/move-room'), headers: await _authHeaders(), body: jsonEncode({'room_id': roomId}));
-    return Map<String, dynamic>.from(_parse(response, 'Move student room') as Map);
-  }
-
-  Future<Map<String, dynamic>> getOwnerHostelRules(int hostelId) async {
+  Future<List<dynamic>> getOwnerRoommateMatches(int studentId) async {
     final response = await http.get(
-      Uri.parse('$_base/api/owner/hostels/$hostelId/rules'),
+      Uri.parse('$_base/api/owner/students/$studentId/roommate-matches'),
       headers: await _authHeaders(),
     );
-    final data = Map<String, dynamic>.from(_parse(response, 'Get hostel rules') as Map);
-    return Map<String, dynamic>.from(data['settings'] as Map? ?? const {});
-  }
-
-  Future<Map<String, dynamic>> saveOwnerHostelRules(
-    int hostelId, {
-    required List<String> rules,
-    Map<String, dynamic> messTimings = const {},
-    Map<String, dynamic> gatePolicy = const {},
-    Map<String, dynamic> announcementPolicy = const {},
-  }) async {
-    final response = await http.put(
-      Uri.parse('$_base/api/owner/hostels/$hostelId/rules'),
-      headers: await _authHeaders(),
-      body: jsonEncode({
-        'rules': rules,
-        'mess_timings': messTimings,
-        'gate_policy': gatePolicy,
-        'announcement_policy': announcementPolicy,
-      }),
-    );
-    final data = Map<String, dynamic>.from(_parse(response, 'Save hostel rules') as Map);
-    return Map<String, dynamic>.from(data['settings'] as Map? ?? const {});
-  }
-
-  Future<String> getOwnerExportCsv(String kind) async {
-    final response = await http.get(
-      Uri.parse('$_base/api/owner/exports/$kind'),
-      headers: await _authHeaders(),
-    );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      _parse(response, 'Export $kind');
-    }
-    return response.body;
+    final data = _parse(response, 'GetOwnerRoommateMatches');
+    return data is Map && data['matches'] is List
+        ? List<dynamic>.from(data['matches'])
+        : <dynamic>[];
   }
 
   Future<List<dynamic>> getOwnerBookings() async {
@@ -1497,7 +1731,7 @@ class Api {
     );
   }
 
-  Future<http.Response> downloadFeeReceipt(int receiptId) async {
+  Future<http_raw.Response> downloadFeeReceipt(int receiptId) async {
     final response = await http.get(
       Uri.parse('$_base/api/fee-receipts/$receiptId/download'),
       headers: await _authHeaders(),
@@ -1512,11 +1746,13 @@ class Api {
     required int receiptId,
     required String status,
     required String note,
+    String? paymentMethod,
+    DateTime? paidAt,
   }) async {
     final response = await http.patch(
       Uri.parse('$_base/api/warden/fee-receipts/$receiptId'),
       headers: await _authHeaders(),
-      body: jsonEncode({'status': status, 'review_note': note.trim()}),
+      body: jsonEncode({'status': status, 'review_note': note.trim(), if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toIso8601String()}),
     );
     return Map<String, dynamic>.from(
       _parse(response, 'ReviewWardenFeeReceipt') as Map,
@@ -1738,6 +1974,26 @@ class Api {
     return List<dynamic>.from(data['requests'] ?? const []);
   }
 
+  /// Authoritative attendance events, including QR scans and any corrections.
+  Future<List<dynamic>> getStudentAttendanceEvents({
+    int? hostelId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final uri = Uri.parse('$_base/api/student/attendance').replace(
+      queryParameters: {
+        if (hostelId != null && hostelId > 0) 'hostel_id': '$hostelId',
+        if (from != null) 'from': from.toUtc().toIso8601String(),
+        if (to != null) 'to': to.toUtc().toIso8601String(),
+      },
+    );
+    final response = await http.get(uri, headers: await _authHeaders());
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'GetStudentAttendanceEvents') as Map,
+    );
+    return List<dynamic>.from(data['events'] as List? ?? const []);
+  }
+
   Future<Map<String, dynamic>> getStudentQrAttendanceAccess() async {
     final r = await http.get(
       Uri.parse('$_base/api/student/attendance/qr-access'),
@@ -1853,7 +2109,121 @@ class Api {
     final data = Map<String, dynamic>.from(
       _parse(response, 'GetParentChildren') as Map,
     );
-    return List<dynamic>.from(data['children'] as List? ?? const []);
+    final children = List<dynamic>.from(data['children'] as List? ?? const []);
+    // P-1: the child chosen in the dashboard switcher is returned first, so
+    // every parent screen (which uses the first child) follows the selection.
+    final prefs = await SharedPreferences.getInstance();
+    final selected = prefs.getString(parentSelectedChildKey);
+    if (selected != null) {
+      final index = children.indexWhere((c) => c is Map && c['id']?.toString() == selected);
+      if (index > 0) children.insert(0, children.removeAt(index));
+    }
+    return children;
+  }
+
+  Future<Map<String, dynamic>> getParentProfile() async {
+    final response = await http.get(Uri.parse('$_base/api/parent/profile'), headers: await _authHeaders());
+    final data = Map<String, dynamic>.from(_parse(response, 'GetParentProfile') as Map);
+    return Map<String, dynamic>.from(data['profile'] as Map);
+  }
+
+  Future<Map<String, dynamic>> updateParentProfile({
+    required String name,
+    required String phone,
+    required String relation,
+    required String cnic,
+    String personalEmail = '',
+  }) async {
+    final response = await http.put(
+      Uri.parse('$_base/api/parent/profile'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'name': name.trim(),
+        'personal_email': personalEmail.trim(),
+        'phone': phone.trim(),
+        'relation': relation.trim(),
+        'cnic': cnic.trim(),
+      }),
+    );
+    final data = Map<String, dynamic>.from(_parse(response, 'UpdateParentProfile') as Map);
+    return Map<String, dynamic>.from(data['profile'] as Map);
+  }
+
+  Future<Map<String, dynamic>> runParentVoiceCommand({
+    required String transcript,
+    String language = 'en',
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/parent/voice/command'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'transcript': transcript.trim(),
+        'language': language,
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'ParentVoiceCommand') as Map,
+    );
+  }
+
+  Future<List<dynamic>> getNotifications() async {
+    final response = await http.get(
+      Uri.parse('$_base/api/notifications'),
+      headers: await _authHeaders(),
+    );
+    final data = _parse(response, 'GetNotifications');
+    return List<dynamic>.from(data as List? ?? const []);
+  }
+
+  Future<void> registerNotificationDevice(String token, String platform) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/notifications/devices'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'token': token, 'platform': platform}),
+    );
+    _parse(response, 'RegisterNotificationDevice');
+  }
+
+  Future<void> unregisterNotificationDevice(String token) async {
+    final response = await http.delete(
+      Uri.parse('$_base/api/notifications/devices'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'token': token}),
+    );
+    if (response.statusCode != 204) _parse(response, 'UnregisterNotificationDevice');
+  }
+
+  Future<void> markNotificationRead(int notificationId) async {
+    final response = await http.patch(
+      Uri.parse('$_base/api/notifications/$notificationId/read'),
+      headers: await _authHeaders(),
+    );
+    _parse(response, 'MarkNotificationRead');
+  }
+
+  Future<Map<String, dynamic>> createStudentEmergency({
+    String alertType = 'general',
+    String? description,
+    double? latitude,
+    double? longitude,
+    double? accuracyMeters,
+  }) async {
+    final key = 'student-emergency-${DateTime.now().microsecondsSinceEpoch}';
+    final response = await http.post(
+      Uri.parse('$_base/api/emergencies'),
+      headers: {...await _authHeaders(), 'Idempotency-Key': key},
+      body: jsonEncode({
+        'alert_type': alertType,
+        if (description != null && description.trim().isNotEmpty)
+          'description': description.trim(),
+        if (latitude != null && longitude != null) 'latitude': latitude,
+        if (latitude != null && longitude != null) 'longitude': longitude,
+        if (accuracyMeters != null) 'location_accuracy_m': accuracyMeters,
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'CreateStudentEmergency') as Map,
+    );
   }
 
   Future<Map<String, dynamic>> getParentChildOverview(int studentId) async {
@@ -1876,74 +2246,47 @@ class Api {
     );
   }
 
-  Future<List<dynamic>> getParentChildTransport(int studentId) async {
-    final response = await http.get(
-      Uri.parse('$_base/api/parent/children/$studentId/transport'),
-      headers: await _authHeaders(),
-    );
-    final data = Map<String, dynamic>.from(
-      _parse(response, 'GetParentChildTransport') as Map,
-    );
-    return List<dynamic>.from(data['assignments'] as List? ?? const []);
-  }
-
-  Future<List<dynamic>> getStudentTransport() async {
-    final response = await http.get(
-      Uri.parse('$_base/api/student/transport'),
-      headers: await _authHeaders(),
-    );
-    final data = Map<String, dynamic>.from(
-      _parse(response, 'GetStudentTransport') as Map,
-    );
-    return List<dynamic>.from(data['assignments'] as List? ?? const []);
-  }
-
-  Future<Map<String, dynamic>> openParentStudentConversation(int studentId) async {
-    final response = await http.post(
-      Uri.parse('$_base/api/parent/conversations'),
-      headers: await _authHeaders(),
-      body: jsonEncode({'student_id': studentId, 'type': 'parent_student'}),
-    );
-    final data = Map<String, dynamic>.from(
-      _parse(response, 'OpenParentStudentConversation') as Map,
-    );
-    return Map<String, dynamic>.from(data['conversation'] as Map);
-  }
-
-  Future<List<dynamic>> getConversationMessages(int conversationId) async {
-    final response = await http.get(
-      Uri.parse('$_base/api/conversations/$conversationId/messages'),
-      headers: await _authHeaders(),
-    );
-    return List<dynamic>.from(
-      _parse(response, 'GetConversationMessages') as List? ?? const [],
-    );
-  }
-
-  Future<Map<String, dynamic>> sendConversationMessage({
-    required int conversationId,
-    required String body,
+  Future<List<dynamic>> getParentChildAttendance(
+    int studentId, {
+    DateTime? from,
+    DateTime? to,
   }) async {
-    final response = await http.post(
-      Uri.parse('$_base/api/conversations/$conversationId/messages'),
+    final uri = Uri.parse('$_base/api/parent/children/$studentId/attendance').replace(
+      queryParameters: {
+        if (from != null) 'from': from.toUtc().toIso8601String(),
+        if (to != null) 'to': to.toUtc().toIso8601String(),
+      },
+    );
+    final response = await http.get(
+      uri,
       headers: await _authHeaders(),
-      body: jsonEncode({'body': body.trim()}),
     );
     final data = Map<String, dynamic>.from(
-      _parse(response, 'SendConversationMessage') as Map,
+      _parse(response, 'GetParentChildAttendance') as Map,
     );
-    return Map<String, dynamic>.from(data['message'] as Map);
+    return List<dynamic>.from(data['events'] as List? ?? const []);
   }
 
-  Future<Map<String, dynamic>> runParentVoiceCommand(String transcript) async {
-    final response = await http.post(
-      Uri.parse('$_base/api/parent/voice/command'),
+  Future<List<dynamic>> getParentChildFeeInvoices(int studentId) async {
+    final response = await http.get(
+      Uri.parse('$_base/api/parent/children/$studentId/fee-invoices'),
       headers: await _authHeaders(),
-      body: jsonEncode({'transcript': transcript.trim()}),
     );
-    return Map<String, dynamic>.from(
-      _parse(response, 'RunParentVoiceCommand') as Map,
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'GetParentChildFeeInvoices') as Map,
     );
+    return List<dynamic>.from(data['invoices'] as List? ?? const []);
+  }
+
+  Future<List<dynamic>> getParentChildAnnouncements(int studentId) async {
+    final response = await http.get(
+      Uri.parse('$_base/api/parent/children/$studentId/announcements'),
+      headers: await _authHeaders(),
+    );
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'GetParentChildAnnouncements') as Map,
+    );
+    return List<dynamic>.from(data['announcements'] as List? ?? const []);
   }
 
   Future<List<dynamic>> getParentChildEmergencies(int studentId) async {
@@ -1955,6 +2298,83 @@ class Api {
       _parse(response, 'GetParentChildEmergencies') as Map,
     );
     return List<dynamic>.from(data['incidents'] as List? ?? const []);
+  }
+
+  Future<List<dynamic>> getConversations() async {
+    final response = await http.get(
+      Uri.parse('$_base/api/conversations'),
+      headers: await _authHeaders(),
+    );
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'GetConversations') as Map,
+    );
+    return List<dynamic>.from(data['conversations'] as List? ?? const []);
+  }
+
+  Future<Map<String, dynamic>> openParentConversation({
+    required int studentId,
+    required String type,
+    int? staffUserId,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/parent/conversations'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'student_id': studentId,
+        'type': type,
+        if (staffUserId != null) 'staff_user_id': staffUserId,
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'OpenParentConversation') as Map,
+    );
+  }
+
+  Future<List<dynamic>> getConversationMessages(int conversationId) async {
+    final response = await http.get(
+      Uri.parse('$_base/api/conversations/$conversationId/messages'),
+      headers: await _authHeaders(),
+    );
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'GetConversationMessages') as Map,
+    );
+    return List<dynamic>.from(data['messages'] as List? ?? const []);
+  }
+
+  Future<Map<String, dynamic>> sendConversationMessage({
+    required int conversationId,
+    required String body,
+    String? audioData,
+    String? audioMime,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/conversations/$conversationId/messages'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'body': body.trim(),
+        if (audioData != null) 'audio_data': audioData,
+        if (audioMime != null) 'audio_mime': audioMime,
+      }),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'SendConversationMessage') as Map,
+    );
+  }
+
+  Future<void> deleteConversationMessage(int messageId, {required String scope}) async {
+    final response = await http.delete(
+      Uri.parse('$_base/api/conversation-messages/$messageId?scope=$scope'),
+      headers: await _authHeaders(),
+    );
+    _parse(response, 'DeleteConversationMessage');
+  }
+
+  Future<void> markConversationMessageRead(int messageId) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/conversation-messages/$messageId/read'),
+      headers: await _authHeaders(),
+    );
+    _parse(response, 'MarkConversationMessageRead');
   }
 
   // ------------------------------------------------------------------
@@ -2003,10 +2423,22 @@ class Api {
     return _parse(r, 'GetWardenPenalties') as List<dynamic>;
   }
 
+  Future<List<dynamic>> getStudentPenalties() async {
+    final response = await http.get(
+      Uri.parse('$_base/api/student/penalties'),
+      headers: await _authHeaders(),
+    );
+    final data = Map<String, dynamic>.from(
+      _parse(response, 'GetStudentPenalties') as Map,
+    );
+    return List<dynamic>.from(data['penalties'] as List? ?? const []);
+  }
+
   Future<Map<String, dynamic>> assignPenalty({
     required int studentId,
     required String reason,
     required double amount,
+    required DateTime penaltyDate,
     String? note,
   }) async {
     final r = await http.post(
@@ -2016,6 +2448,7 @@ class Api {
         'student_id': studentId,
         'reason': reason.trim(),
         'amount': amount,
+        'penalty_date': '${penaltyDate.year.toString().padLeft(4, '0')}-${penaltyDate.month.toString().padLeft(2, '0')}-${penaltyDate.day.toString().padLeft(2, '0')}',
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       }),
     );
@@ -2023,12 +2456,50 @@ class Api {
     return _parse(r, 'AssignPenalty') as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> markWardenPenaltyPaid(int penaltyId) async {
+  Future<Map<String, dynamic>> markWardenPenaltyPaid(int penaltyId, {String? paymentMethod, DateTime? paidAt}) async {
     final r = await http.patch(
       Uri.parse('$_base/api/warden/penalties/$penaltyId/paid'),
       headers: await _authHeaders(),
+      body: jsonEncode({if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toIso8601String()}),
     );
     return Map<String, dynamic>.from(_parse(r, 'MarkWardenPenaltyPaid') as Map);
+  }
+
+  Future<Map<String, dynamic>> submitStudentPenaltyPayment({
+    required int penaltyId,
+    required String method,
+    int? paymentDestinationId,
+    String? paymentReference,
+    DateTime? paidAt,
+    String? filename,
+    String? contentType,
+    String? contentBase64,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/student/penalties/$penaltyId/payment'),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        'method': method,
+        if (paymentDestinationId != null) 'payment_destination_id': paymentDestinationId,
+        if (paymentReference != null) 'payment_reference': paymentReference.trim(),
+        if (paidAt != null) 'paid_at': paidAt.toIso8601String(),
+        if (filename != null) 'filename': filename,
+        if (contentType != null) 'content_type': contentType,
+        if (contentBase64 != null) 'content_base64': contentBase64,
+      }),
+    );
+    return Map<String, dynamic>.from(_parse(response, 'SubmitStudentPenaltyPayment') as Map);
+  }
+
+  Future<http_raw.Response> downloadWardenPenaltyReceipt(int penaltyId) async {
+    final response = await http.get(
+      Uri.parse('$_base/api/warden/penalties/$penaltyId/receipt'),
+      headers: await _authHeaders(),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Unable to download the penalty receipt.');
+    }
+    return response;
   }
 
   // ------------------------------------------------------------------
@@ -2139,6 +2610,14 @@ class Api {
     return _parse(r, 'GetWardenStudents') as List<dynamic>;
   }
 
+  Future<List<dynamic>> getWardenUnallocatedStudents() async {
+    final r = await http.get(
+      Uri.parse('$_base/api/warden/unallocated-students'),
+      headers: await _authHeaders(),
+    );
+    return _parse(r, 'GetWardenUnallocatedStudents') as List<dynamic>;
+  }
+
   Future<Map<String, dynamic>> getWardenStudentDetails(int studentId) async {
     final r = await http.get(
       Uri.parse('$_base/api/warden/students/$studentId'),
@@ -2210,11 +2689,27 @@ class Api {
     return _parse(r, 'GetWardenConversations') as List<dynamic>;
   }
 
-  Future<Map<String, dynamic>> openWardenConversation(int studentId) async {
+  Future<List<dynamic>> getWardenChatContacts() async {
+    final r = await http.get(
+      Uri.parse('$_base/api/warden/chat-contacts'),
+      headers: await _authHeaders(),
+    );
+    return _parse(r, 'GetWardenChatContacts') as List<dynamic>;
+  }
+
+  Future<Map<String, dynamic>> openWardenConversation({
+    required int studentId,
+    required String recipientType,
+    int? parentUserId,
+  }) async {
     final r = await http.post(
       Uri.parse('$_base/api/warden/conversations'),
       headers: await _authHeaders(),
-      body: jsonEncode({'student_id': studentId}),
+      body: jsonEncode({
+        'student_id': studentId,
+        'recipient_type': recipientType,
+        if (parentUserId != null) 'parent_user_id': parentUserId,
+      }),
     );
 
     return Map<String, dynamic>.from(
@@ -2237,6 +2732,8 @@ class Api {
   Future<Map<String, dynamic>> sendWardenMessage({
     required int conversationId,
     required String message,
+    String? audioData,
+    String? audioMime,
   }) async {
     final r = await http.post(
       Uri.parse(
@@ -2244,7 +2741,11 @@ class Api {
         '$conversationId/messages',
       ),
       headers: await _authHeaders(),
-      body: jsonEncode({'message': message.trim()}),
+      body: jsonEncode({
+        'message': message.trim(),
+        if (audioData != null) 'audio_data': audioData,
+        if (audioMime != null) 'audio_mime': audioMime,
+      }),
     );
 
     return _parse(r, 'SendWardenMessage') as Map<String, dynamic>;
@@ -2263,9 +2764,16 @@ class Api {
     return _parse(r, 'GetCleaningSchedule') as List<dynamic>;
   }
 
+  Future<List<dynamic>> getWardenCleaningAreas() async {
+    final r = await http.get(Uri.parse('$_base/api/warden/cleaning-areas'), headers: await _authHeaders());
+    final data = Map<String, dynamic>.from(_parse(r, 'GetWardenCleaningAreas') as Map);
+    return List<dynamic>.from(data['areas'] as List? ?? const []);
+  }
+
   Future<Map<String, dynamic>> createCleaningSchedule({
     required String area,
-    required String scheduledDate,
+    required String floorLabel,
+    required String locationType,
     required String shift,
   }) async {
     final r = await http.post(
@@ -2273,7 +2781,8 @@ class Api {
       headers: await _authHeaders(),
       body: jsonEncode({
         'area': area.trim(),
-        'scheduled_date': scheduledDate,
+        'floor_label': floorLabel.trim(),
+        'location_type': locationType,
         'shift': shift,
       }),
     );
@@ -2295,5 +2804,15 @@ class Api {
     );
 
     return _parse(r, 'UpdateCleaningSchedule') as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getWardenMealTimetable() async {
+    final r = await http.get(Uri.parse('$_base/api/warden/meal-timetable'), headers: await _authHeaders());
+    return Map<String, dynamic>.from(_parse(r, 'GetWardenMealTimetable') as Map);
+  }
+
+  Future<Map<String, dynamic>> saveWardenMealMenu({required int dayOfWeek, required String mealKey, required String menuText}) async {
+    final r = await http.put(Uri.parse('$_base/api/warden/meal-timetable'), headers: await _authHeaders(), body: jsonEncode({'day_of_week': dayOfWeek, 'meal_key': mealKey, 'menu_text': menuText.trim()}));
+    return Map<String, dynamic>.from(_parse(r, 'SaveWardenMealMenu') as Map);
   }
 }

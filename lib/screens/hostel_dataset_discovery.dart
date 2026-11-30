@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import '../routes.dart';
+import '../utils/currency.dart';
 import '../services/location_service.dart';
 import '../widgets/responsive_shell.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,6 +18,9 @@ import 'ai_recommendation_screen.dart';
 import 'chatbot_screen.dart';
 import 'hostel_detail_screen.dart';
 import 'my_bookings_screen.dart';
+import '../services/nearby_facilities_service.dart';
+import 'student_features/student_search_screen.dart';
+import 'student_features/favourites_screen.dart';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -275,6 +279,13 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
   late final AnimationController _fabAnim;
   late final Animation<double> _bottomSheetSlide;
   late final Animation<double> _fabScale;
+
+  // UC7: "Search this area" + nearby facilities layer
+  LatLng? _mapCenter;
+  bool _showSearchArea = false;
+  bool _showFacilities = false;
+  bool _loadingFacilities = false;
+  List<NearbyFacility> _facilities = [];
 
   // Selected hostel for quick preview
   Hostel? _selectedHostel;
@@ -814,7 +825,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
             ),
             _sheetRow(
               left: 'Range',
-              right: 'PKR ${temp.start.toInt()} – ${temp.end.toInt()}',
+              right: '${formatPkr(temp.start)} – ${formatPkr(temp.end)}',
             ),
             SliderTheme(
               data: _sliderTheme(ctx),
@@ -1243,6 +1254,58 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
 
   // ─── Hostel Preview ───────────────────────────────────────────────────────
 
+  void _searchThisArea() {
+    final center = _mapCenter;
+    if (center == null) return;
+    setState(() {
+      _currentCenter = center;
+      _searchMarker = null;
+      _showSearchArea = false;
+    });
+    _applyFilters();
+    if (_showFacilities) _loadFacilities();
+  }
+
+  Future<void> _loadFacilities() async {
+    setState(() => _loadingFacilities = true);
+    try {
+      final items = await NearbyFacilitiesService.fetch(_mapCenter ?? _currentCenter);
+      if (!mounted) return;
+      setState(() {
+        _facilities = items;
+        _loadingFacilities = false;
+        _statusText = items.isEmpty ? 'No facilities found nearby.' : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFacilities = false;
+        _statusText = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  void _toggleFacilities() {
+    setState(() => _showFacilities = !_showFacilities);
+    if (_showFacilities && _facilities.isEmpty) _loadFacilities();
+  }
+
+  void _showFacility(NearbyFacility f) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${f.name} • ${f.category} • ${_distanceKm(_currentCenter, f.point).toStringAsFixed(1)} km'),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Directions',
+          onPressed: () => launchUrl(
+            Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${f.point.latitude},${f.point.longitude}'),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _selectHostel(Hostel h) {
     setState(() => _selectedHostel = h);
     _previewAnim.forward(from: 0);
@@ -1265,6 +1328,23 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
         child: _MyLocationMarker(),
       ),
       if (_searchMarker != null) _searchMarker!,
+      if (_showFacilities)
+        ..._facilities.map((f) => Marker(
+              point: f.point,
+              width: 30,
+              height: 30,
+              child: GestureDetector(
+                onTap: () => _showFacility(f),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: f.color, width: 2),
+                  ),
+                  child: Icon(f.icon, size: 16, color: f.color),
+                ),
+              ),
+            )),
       ..._filteredHostels.map((h) {
         final isSelected = _selectedHostel?.id == h.id;
         return Marker(
@@ -1298,6 +1378,12 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                   onTap: (_, __) {
                     _hideSuggestions();
                     if (_selectedHostel != null) _dismissPreview();
+                  },
+                  onPositionChanged: (camera, hasGesture) {
+                    if (!hasGesture) return;
+                    final moved = _distanceKm(_currentCenter, camera.center) > 0.5;
+                    _mapCenter = camera.center;
+                    if (moved != _showSearchArea) setState(() => _showSearchArea = moved);
                   },
                 ),
                 children: [
@@ -1342,6 +1428,27 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                   ],
                 ),
               ),
+
+              // ── UC7: Search this area ─────────────────────────────────────
+              if (_showSearchArea && !_showSuggestions)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 78,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: ElevatedButton.icon(
+                      onPressed: _searchThisArea,
+                      icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                      label: const Text('Search this area'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF0A6B6E),
+                        elevation: 4,
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+                ),
 
               // ── Location disabled banner ───────────────────────────────────
               if (!_locationEnabled)
@@ -1417,6 +1524,28 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                       _MapFab(
                         icon: Icons.chat_bubble_outline_rounded,
                         onTap: _openChatbotPage,
+                      ),
+                      const SizedBox(height: 8),
+                      _MapFab(
+                        icon: _loadingFacilities ? Icons.hourglass_top_rounded : Icons.local_hospital_outlined,
+                        onTap: _toggleFacilities,
+                        highlight: _showFacilities,
+                      ),
+                      const SizedBox(height: 8),
+                      _MapFab(
+                        icon: Icons.view_list_rounded,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const StudentSearchScreen()),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _MapFab(
+                        icon: Icons.favorite_border_rounded,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const FavouritesScreen()),
+                        ),
                       ),
                     ],
                   ),
@@ -2028,7 +2157,7 @@ class _HostelPreviewCard extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                'PKR $price/mo',
+                                '${formatPkr(price)}/mo',
                                 style: GoogleFonts.dmSans(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -2129,6 +2258,24 @@ class _HostelPreviewCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                // UC7: Get directions
+                GestureDetector(
+                  onTap: () => launchUrl(
+                    Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${hostel.lat},${hostel.lng}'),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: Container(
+                    height: 42,
+                    width: 42,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F3EE),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _border, width: 0.5),
+                    ),
+                    child: const Icon(Icons.directions_rounded, size: 20, color: Color(0xFF0A6B6E)),
                   ),
                 ),
                 const SizedBox(width: 10),

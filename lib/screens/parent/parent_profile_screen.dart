@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../api.dart';
+import '../../utils/session.dart';
 
 class ParentProfileScreen extends StatefulWidget {
   const ParentProfileScreen({super.key});
@@ -13,9 +16,13 @@ class ParentProfileScreen extends StatefulWidget {
 class _ParentProfileScreenState
     extends State<ParentProfileScreen> {
   late VideoPlayerController _videoController;
-  String parentName = 'Mr. Raza Ahmed';
-  String parentEmail = 'raza.parent@gmail.com';
-  String parentPhone = '0321-1234567';
+  String parentName = 'Parent';
+  String parentEmail = '';
+  String parentPhone = '';
+  String parentRelation = '';
+  String parentCnic = '';
+  Map<String, dynamic> _child = const {};
+  List<Map<String, dynamic>> _children = const [];
 
   static const Color background = Color(0xFF063E40);
   static const Color darkTeal = Color(0xFF074F51);
@@ -24,15 +31,11 @@ class _ParentProfileScreenState
   static const Color green = Color(0xFF35EE96);
   static const Color red = Color(0xFFFF6B6B);
 
-  bool attendanceNotifications = true;
-  bool feeReminders = true;
-  bool announcements = true;
-  bool emergencyAlerts = true;
-  bool locationUpdates = true;
 
   @override
   void initState() {
     super.initState();
+    _loadProfile();
 
     _videoController = VideoPlayerController.asset(
       'assets/images/background.mp4',
@@ -47,6 +50,39 @@ class _ParentProfileScreenState
 
         setState(() {});
       });
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final user = await Api().getParentProfile();
+      try {
+        final linked = await Api().getJson('/api/parent/linked-children');
+        _children = Api().listOf(linked, 'children');
+      } catch (_) {}
+      final children = await Api().getParentChildren();
+      Map<String, dynamic> linkedChild = const {};
+      if (children.isNotEmpty && children.first is Map) {
+        final child = Map<String, dynamic>.from(children.first as Map);
+        final id = int.tryParse(child['id']?.toString() ?? '');
+        if (id != null) {
+          final overview = await Api().getParentChildOverview(id);
+          final profile = overview['student'];
+          final bookings = overview['bookings'] as List? ?? const [];
+          final bookingRows = bookings.whereType<Map>().toList();
+          final booking = bookingRows.firstWhere((row) => row['status']?.toString() == 'confirmed', orElse: () => bookingRows.isEmpty ? const {} : bookingRows.first);
+          linkedChild = {...child, if (profile is Map) ...Map<String, dynamic>.from(profile), ...Map<String, dynamic>.from(booking)};
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        parentName = user['name']?.toString().trim().isNotEmpty == true ? user['name'].toString() : 'Parent';
+        parentEmail = user['personal_email']?.toString().trim() ?? '';
+        parentPhone = user['phone']?.toString().trim() ?? '';
+        parentRelation = user['relation']?.toString().trim() ?? '';
+        parentCnic = user['cnic']?.toString().replaceAll(RegExp(r'\D'), '') ?? '';
+        _child = linkedChild;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -105,14 +141,7 @@ class _ParentProfileScreenState
             TextButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
-
-                Navigator.of(
-                  context,
-                  rootNavigator: true,
-                ).pushNamedAndRemoveUntil(
-                  '/role',
-                  (route) => false,
-                );
+                signOut();
               },
               child: Text(
                 'Logout',
@@ -132,6 +161,11 @@ class _ParentProfileScreenState
     final nameController = TextEditingController(text: parentName);
     final emailController = TextEditingController(text: parentEmail);
     final phoneController = TextEditingController(text: parentPhone);
+    final cnicController = TextEditingController(text: parentCnic);
+    final relations = const ['father', 'mother', 'sibling', 'guardian'];
+    String selectedRelation = relations.contains(parentRelation.toLowerCase())
+        ? parentRelation.toLowerCase()
+        : '';
 
     showDialog(
       context: context,
@@ -148,10 +182,11 @@ class _ParentProfileScreenState
             fontWeight: FontWeight.w800,
           ),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Text(
               'Full Name',
               style: GoogleFonts.dmSans(
@@ -170,7 +205,7 @@ class _ParentProfileScreenState
             ),
             const SizedBox(height: 16),
             Text(
-              'Email Address',
+              'Personal Email (optional)',
               style: GoogleFonts.dmSans(
                 color: Colors.white70,
                 fontSize: 11,
@@ -182,7 +217,7 @@ class _ParentProfileScreenState
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                hintText: 'Enter your email address',
+                hintText: 'Enter your personal email',
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
@@ -199,12 +234,66 @@ class _ParentProfileScreenState
             TextField(
               controller: phoneController,
               keyboardType: TextInputType.phone,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
               decoration: const InputDecoration(
-                hintText: 'Enter your phone number',
+                hintText: '03XXXXXXXXX',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
             ),
+            const SizedBox(height: 16),
+            Text(
+              'Relation with Child',
+              style: GoogleFonts.dmSans(
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 7),
+            StatefulBuilder(
+              builder: (context, setDialogState) => DropdownButtonFormField<String>(
+                value: selectedRelation.isEmpty ? null : selectedRelation,
+                dropdownColor: const Color(0xFF063E40),
+                style: GoogleFonts.dmSans(color: const Color(0xFF063E40)),
+                decoration: const InputDecoration(
+                  hintText: 'Select relation',
+                  prefixIcon: Icon(Icons.family_restroom_rounded),
+                ),
+                items: relations
+                    .map((relation) => DropdownMenuItem(
+                          value: relation,
+                          child: Text(
+                            '${relation[0].toUpperCase()}${relation.substring(1)}',
+                            style: GoogleFonts.dmSans(color: Colors.white),
+                          ),
+                        ))
+                    .toList(),
+                onChanged: (value) => setDialogState(
+                  () => selectedRelation = value ?? '',
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'CNIC',
+              style: GoogleFonts.dmSans(
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 7),
+            TextField(
+              controller: cnicController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(13)],
+              decoration: const InputDecoration(
+                hintText: '13-digit CNIC number',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
+            ),
           ],
+          ),
         ),
         actions: [
           TextButton(
@@ -215,18 +304,48 @@ class _ParentProfileScreenState
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              if (nameController.text.trim().isEmpty ||
-                  emailController.text.trim().isEmpty ||
-                  phoneController.text.trim().isEmpty) {
+            onPressed: () async {
+              final name = nameController.text.trim();
+              final email = emailController.text.trim();
+              final phone = phoneController.text.trim();
+              final cnic = cnicController.text.trim();
+              final emailOk = email.isEmpty || RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+              if (name.length < 2 ||
+                  !RegExp(r'^03\d{9}$').hasMatch(phone) ||
+                  selectedRelation.isEmpty ||
+                  !RegExp(r'^\d{13}$').hasMatch(cnic) ||
+                  !emailOk) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Enter a name, valid 03XXXXXXXXX phone, relation and 13-digit CNIC. Personal email is optional.'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
                 return;
               }
-              setState(() {
-                parentName = nameController.text.trim();
-                parentEmail = emailController.text.trim();
-                parentPhone = phoneController.text.trim();
-              });
-              Navigator.pop(dialogContext);
+              try {
+                final profile = await Api().updateParentProfile(
+                  name: name,
+                  personalEmail: email,
+                  phone: phone,
+                  relation: selectedRelation,
+                  cnic: cnic,
+                );
+                if (!mounted) return;
+                setState(() {
+                  parentName = profile['name']?.toString() ?? parentName;
+                  parentEmail = profile['personal_email']?.toString() ?? parentEmail;
+                  parentPhone = profile['phone']?.toString() ?? parentPhone;
+                  parentRelation = profile['relation']?.toString() ?? parentRelation;
+                  parentCnic = profile['cnic']?.toString() ?? parentCnic;
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              } catch (error) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(error.toString()), behavior: SnackBarBehavior.floating),
+                );
+              }
             },
             child: const Text('Save'),
           ),
@@ -288,24 +407,17 @@ class _ParentProfileScreenState
                             const SizedBox(height: 22),
 
                             _sectionTitle(
-                              'Linked Child',
-                              'Student connected with this Parent account',
+                              _children.length > 1 ? 'Linked Children (${_children.length})' : 'Linked Child',
+                              'Students connected with this account, in any hostel',
                             ),
 
                             const SizedBox(height: 12),
 
-                            _buildLinkedChildCard(),
-
-                            const SizedBox(height: 22),
-
-                            _sectionTitle(
-                              'Notifications',
-                              'Choose which alerts you want to receive',
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            _buildNotificationCard(),
+                            if (_children.isEmpty) _buildLinkedChildCard(),
+                            for (final c in _children) ...[
+                              _buildLinkedChildCard(c),
+                              const SizedBox(height: 10),
+                            ],
 
                             const SizedBox(height: 18),
 
@@ -356,6 +468,7 @@ class _ParentProfileScreenState
         8,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           IconButton(
             onPressed: () => Navigator.pop(context),
@@ -527,28 +640,30 @@ class _ParentProfileScreenState
         children: [
           _ProfileInfoRow(
             icon: Icons.person_outline_rounded,
-            label: 'Full Name',
+            label: 'Parent Name',
             value: parentName,
           ),
           _ProfileInfoRow(
+            icon: Icons.family_restroom_rounded,
+            label: 'Relation with Child',
+            value: parentRelation.isEmpty
+                ? 'Not added'
+                : '${parentRelation[0].toUpperCase()}${parentRelation.substring(1)}',
+          ),
+          _ProfileInfoRow(
             icon: Icons.email_outlined,
-            label: 'Email',
-            value: parentEmail,
+            label: 'Personal Email (optional)',
+            value: parentEmail.isEmpty ? 'Not added' : parentEmail,
           ),
           _ProfileInfoRow(
             icon: Icons.phone_outlined,
-            label: 'Phone',
-            value: parentPhone,
+            label: 'Phone Number',
+            value: parentPhone.isEmpty ? 'Not added' : parentPhone,
           ),
           _ProfileInfoRow(
             icon: Icons.badge_outlined,
-            label: 'Account Type',
-            value: 'Parent',
-          ),
-          _ProfileInfoRow(
-            icon: Icons.admin_panel_settings_outlined,
-            label: 'Credentials',
-            value: 'Generated by Hostel Owner',
+            label: 'CNIC',
+            value: parentCnic.isEmpty ? 'Not added' : parentCnic,
             isLast: true,
           ),
         ],
@@ -556,7 +671,8 @@ class _ParentProfileScreenState
     );
   }
 
-  Widget _buildLinkedChildCard() {
+  Widget _buildLinkedChildCard([Map<String, dynamic>? linked]) {
+    final child = linked ?? _child;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -594,7 +710,7 @@ class _ParentProfileScreenState
                   CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Ali Raza',
+                  child['name']?.toString() ?? 'No linked student',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
@@ -604,24 +720,17 @@ class _ParentProfileScreenState
                   ),
                 ),
 
-                const SizedBox(height: 3),
+                const SizedBox(height: 7),
 
                 Text(
-                  'FAST National University',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    color: mint,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-
-                const SizedBox(height: 3),
-
-                Text(
-                  'Room A-204 • Bed 2',
-                  maxLines: 1,
+                  [
+                    if ((child['relation'] ?? '').toString().isNotEmpty) 'You are their ${child['relation']}',
+                    if (child['hostel_name'] != null) '${child['hostel_name']}',
+                    child['room_number'] == null
+                        ? 'Room not assigned'
+                        : '${child['floor_label'] ?? 'Floor'} • Room ${child['room_number']} • Bed ${child['bed_number'] ?? '—'}',
+                  ].join('\n'),
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white38,
@@ -638,156 +747,6 @@ class _ParentProfileScreenState
             Icons.link_rounded,
             color: green,
             size: 20,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotificationCard() {
-    return _glassCard(
-      child: Column(
-        children: [
-          _notificationSwitch(
-            icon: Icons.login_rounded,
-            title: 'IN / OUT Notifications',
-            subtitle: 'Receive hostel entry and exit alerts',
-            value: attendanceNotifications,
-            onChanged: (value) {
-              setState(() {
-                attendanceNotifications = value;
-              });
-            },
-          ),
-
-          _divider(),
-
-          _notificationSwitch(
-            icon: Icons.payments_outlined,
-            title: 'Fee Reminders',
-            subtitle: 'Receive reminders before fees are due',
-            value: feeReminders,
-            onChanged: (value) {
-              setState(() {
-                feeReminders = value;
-              });
-            },
-          ),
-
-          _divider(),
-
-          _notificationSwitch(
-            icon: Icons.campaign_outlined,
-            title: 'Announcements',
-            subtitle: 'Receive new hostel announcements',
-            value: announcements,
-            onChanged: (value) {
-              setState(() {
-                announcements = value;
-              });
-            },
-          ),
-
-          _divider(),
-
-          _notificationSwitch(
-            icon: Icons.emergency_outlined,
-            title: 'Emergency Alerts',
-            subtitle: 'Receive urgent alerts from your child',
-            value: emergencyAlerts,
-            onChanged: (value) {
-              setState(() {
-                emergencyAlerts = value;
-              });
-            },
-          ),
-
-          _divider(),
-
-          _notificationSwitch(
-            icon: Icons.location_on_outlined,
-            title: 'Location Updates',
-            subtitle: 'Receive child location status updates',
-            value: locationUpdates,
-            onChanged: (value) {
-              setState(() {
-                locationUpdates = value;
-              });
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _notificationSwitch({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: 10,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: mint.withOpacity(.07),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              icon,
-              color: mint,
-              size: 20,
-            ),
-          ),
-
-          const SizedBox(width: 11),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-
-                const SizedBox(height: 2),
-
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white38,
-                    fontSize: 9.8,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: mint,
-            activeTrackColor: teal.withOpacity(.55),
-            inactiveThumbColor: Colors.white38,
-            inactiveTrackColor: Colors.white12,
           ),
         ],
       ),
@@ -1018,12 +977,11 @@ class _ProfileInfoRow extends StatelessWidget {
 
           const SizedBox(width: 11),
 
-          Expanded(
-            flex: 4,
+          SizedBox(
+            width: 132,
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              softWrap: true,
               style: GoogleFonts.dmSans(
                 color: Colors.white54,
                 fontSize: 11.3,
@@ -1034,11 +992,9 @@ class _ProfileInfoRow extends StatelessWidget {
           const SizedBox(width: 8),
 
           Expanded(
-            flex: 6,
             child: Text(
               value,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              softWrap: true,
               textAlign: TextAlign.end,
               style: GoogleFonts.dmSans(
                 color: Colors.white,

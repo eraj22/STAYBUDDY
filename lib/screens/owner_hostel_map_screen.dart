@@ -1,3 +1,4 @@
+import '../models/owner_registration_draft.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -20,6 +21,15 @@ class OwnerHostelMapScreen extends StatefulWidget {
   final String city;
   final String area;
   final String address;
+  final double? initialLatitude;
+  final double? initialLongitude;
+  final List<Map<String, double>>? initialBoundary;
+  final Future<void> Function(
+    double latitude,
+    double longitude,
+    List<Map<String, double>> boundary,
+  )?
+  onSave;
 
   const OwnerHostelMapScreen({
     super.key,
@@ -30,6 +40,10 @@ class OwnerHostelMapScreen extends StatefulWidget {
     required this.city,
     this.area = '',
     required this.address,
+    this.initialLatitude,
+    this.initialLongitude,
+    this.initialBoundary,
+    this.onSave,
   });
 
   @override
@@ -37,8 +51,72 @@ class OwnerHostelMapScreen extends StatefulWidget {
 }
 
 class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, OwnerDraftState<OwnerHostelMapScreen> {
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerHostelMapScreen';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'area': widget.area,
+    'address': widget.address,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_searchCtrl': _searchCtrl.text,
+    '_pinSet': _pinSet,
+    'pin': [_pinnedLocation.latitude, _pinnedLocation.longitude],
+    'boundary': _attendanceBoundary
+        .map((p) => [p.latitude, p.longitude])
+        .toList(),
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('_searchCtrl')) {
+      _searchCtrl.text = d['_searchCtrl'] as String;
+    }
+    if (d.containsKey('_pinSet')) {
+      _pinSet = d['_pinSet'] as bool;
+    }
+    if (d.containsKey('pin')) {
+      _pinnedLocation = LatLng(
+        (d['pin'][0] as num).toDouble(),
+        (d['pin'][1] as num).toDouble(),
+      );
+      _mapCtrl.move(_pinnedLocation, 16);
+    }
+    if (d.containsKey('boundary')) {
+      _attendanceBoundary
+        ..clear()
+        ..addAll(
+          (d['boundary'] as List).map(
+            (p) => LatLng((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+          ),
+        );
+      if (_attendanceBoundary.length >= 3 && _attendanceBoundary.length <= 30) {
+        OwnerAttendanceBoundaryDraft.replace(
+          _attendanceBoundary
+              .map(
+                (point) => {
+                  'latitude': point.latitude,
+                  'longitude': point.longitude,
+                },
+              )
+              .toList(),
+        );
+      }
+    }
+  }
+
   final MapController _mapCtrl = MapController();
+  bool _saving = false;
+  @override
+  bool get draftEnabled => widget.onSave == null;
 
   final TextEditingController _searchCtrl = TextEditingController();
 
@@ -103,14 +181,25 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
   void initState() {
     super.initState();
 
-    OwnerAttendanceBoundaryDraft.clear();
-
     final cityKey = widget.city.trim().toLowerCase();
     final areaKey = widget.area.trim().toLowerCase();
     _pinnedLocation =
         _areaCenters['$cityKey|$areaKey'] ??
         _cityCenters[cityKey] ??
         _pinnedLocation;
+    if (widget.initialLatitude != null && widget.initialLongitude != null) {
+      _pinnedLocation = LatLng(
+        widget.initialLatitude!,
+        widget.initialLongitude!,
+      );
+      _pinSet = true;
+    }
+    if (widget.initialBoundary != null)
+      _attendanceBoundary.addAll(
+        widget.initialBoundary!.map(
+          (p) => LatLng(p['latitude']!, p['longitude']!),
+        ),
+      );
 
     _panelAnim = AnimationController(
       vsync: this,
@@ -131,7 +220,12 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
     // is unavailable in OpenStreetMap.
     _searchCtrl.text = _addressQuery;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _search(_addressQuery);
+      if (widget.onSave == null &&
+          !OwnerRegistrationDraft.read(
+            widget.ownerEmail,
+          ).containsKey(draftStep)) {
+        _search(_addressQuery);
+      }
     });
   }
 
@@ -194,8 +288,9 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
       // Always try the full house/street address first.  Previously G-13 was
       // searched before "G-13/4 Street 130 House 26", so a sector-centre
       // result could hide the more precise address from the owner.
-      final sectorMatch = RegExp(r'\b[A-Za-z]-?\d{1,2}(?:\s*/\s*\d{1,2})?\b')
-          .firstMatch(q);
+      final sectorMatch = RegExp(
+        r'\b[A-Za-z]-?\d{1,2}(?:\s*/\s*\d{1,2})?\b',
+      ).firstMatch(q);
       final searchQueries = <String>[
         searchQuery,
         if (sectorMatch != null) '${sectorMatch.group(0)}, $city, Pakistan',
@@ -343,10 +438,11 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
   // NEXT
   // ===========================================================================
 
-  void _next() {
-    if (_attendanceBoundary.length < 3) {
+  Future<void> _next() async {
+    if (_saving) return;
+    if (_attendanceBoundary.length < 3 || _attendanceBoundary.length > 30) {
       _showMobileMessage(
-        'Mark at least 3 points around the hostel building, gate, and entrance.',
+        'Mark between 3 and 30 points around the hostel building, gate, and entrance.',
         error: true,
       );
       return;
@@ -358,6 +454,25 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
       return;
     }
 
+    if (widget.onSave != null) {
+      setState(() => _saving = true);
+      try {
+        await widget.onSave!(
+          _pinnedLocation.latitude,
+          _pinnedLocation.longitude,
+          _attendanceBoundary
+              .map((p) => {'latitude': p.latitude, 'longitude': p.longitude})
+              .toList(),
+        );
+        if (mounted) Navigator.pop(context, true);
+      } catch (error) {
+        if (mounted) {
+          setState(() => _saving = false);
+          _showMobileMessage('Could not save location: $error', error: true);
+        }
+      }
+      return;
+    }
     OwnerAttendanceBoundaryDraft.replace(
       _attendanceBoundary
           .map(
@@ -369,6 +484,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
           .toList(growable: false),
     );
 
+    saveDraftNow();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -379,6 +495,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
           hostelType: widget.hostelType,
           city: widget.city,
           address: widget.address,
+          area: widget.area,
           latitude: _pinnedLocation.latitude,
           longitude: _pinnedLocation.longitude,
         ),
@@ -1004,7 +1121,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
           const SizedBox(width: 6),
 
           Text(
-            'Step 4',
+            widget.onSave == null ? 'Step 4' : 'Edit location',
             style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 9.5,
@@ -1278,7 +1395,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
               width: double.infinity,
               height: 49,
               child: ElevatedButton(
-                onPressed: _next,
+                onPressed: _saving ? null : _next,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _pinSet
                       ? AppTheme.teal
@@ -1293,7 +1410,11 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Next: Room Details',
+                      widget.onSave == null
+                          ? 'Next: Room Details'
+                          : _saving
+                          ? 'Saving…'
+                          : 'Save location',
                       style: GoogleFonts.dmSans(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,

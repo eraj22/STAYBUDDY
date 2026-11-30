@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../api.dart';
 
 class ParentAttendanceScreen extends StatefulWidget {
   const ParentAttendanceScreen({super.key});
@@ -12,6 +13,8 @@ class ParentAttendanceScreen extends StatefulWidget {
 
 class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   late VideoPlayerController _videoController;
+  Map<String, dynamic> _child = const {};
+  List<Map<String, dynamic>> _events = const [];
 
   static const Color background = Color(0xFF063E40);
   static const Color darkTeal = Color(0xFF074F51);
@@ -24,6 +27,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   @override
   void initState() {
     super.initState();
+    _loadAttendance();
 
     _videoController = VideoPlayerController.asset(
       'assets/images/background.mp4',
@@ -39,6 +43,36 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
         setState(() {});
       });
   }
+
+  Future<void> _loadAttendance() async {
+    try {
+      final children = await Api().getParentChildren();
+      if (children.isEmpty || children.first is! Map) return;
+      final child = Map<String, dynamic>.from(children.first as Map);
+      final studentId = int.tryParse(child['id']?.toString() ?? '');
+      if (studentId == null) return;
+      final events = await Api().getParentChildAttendance(
+        studentId,
+        from: DateTime.now().subtract(const Duration(days: 365)),
+        to: DateTime.now(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _child = child;
+        _events = events.whereType<Map>().map((event) => Map<String, dynamic>.from(event)).toList();
+      });
+    } catch (_) {}
+  }
+
+  DateTime? _eventTime(Map<String, dynamic> event) => DateTime.tryParse((event['effective_occurred_at'] ?? event['occurred_at'])?.toString() ?? '')?.toLocal();
+  String _direction(Map<String, dynamic> event) => (event['effective_direction'] ?? event['direction'] ?? '').toString().toLowerCase();
+  bool _isToday(Map<String, dynamic> event) { final time = _eventTime(event); final now = DateTime.now(); return time != null && time.year == now.year && time.month == now.month && time.day == now.day; }
+  String _time(Map<String, dynamic>? event) { final time = event == null ? null : _eventTime(event); if (time == null) return '—'; final hour = time.hour % 12 == 0 ? 12 : time.hour % 12; return '$hour:${time.minute.toString().padLeft(2, '0')} ${time.hour >= 12 ? 'PM' : 'AM'}'; }
+  String _dayLabel(DateTime date) { const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return '${date.day} ${months[date.month - 1]} ${date.year}'; }
+  List<Map<String, dynamic>> get _todayEvents => _events.where(_isToday).toList();
+  Map<String, dynamic>? get _latestEvent => _events.isEmpty ? null : _events.first;
+  String get _childName => _child['name']?.toString() ?? 'Linked student';
+  String get _university => _child['university']?.toString().trim().isNotEmpty == true ? _child['university'].toString() : 'University not provided';
 
   @override
   void dispose() {
@@ -247,7 +281,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ali Raza',
+                      _childName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
@@ -260,7 +294,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                     const SizedBox(height: 4),
 
                     Text(
-                      'FAST National University',
+                      _university,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
@@ -305,7 +339,11 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Currently inside hostel',
+                        _latestEvent == null
+                            ? 'No attendance scan recorded'
+                            : _direction(_latestEvent!) == 'in'
+                                ? 'Currently inside hostel'
+                                : 'Currently outside hostel',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
@@ -316,7 +354,9 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Last entry: Today at 7:45 AM',
+                        _latestEvent == null
+                            ? 'No gate activity has been recorded yet.'
+                            : 'Last scan: ${_time(_latestEvent)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
@@ -329,7 +369,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                 ),
 
                 Text(
-                  'IN',
+                  _latestEvent == null ? '—' : _direction(_latestEvent!).toUpperCase(),
                   style: GoogleFonts.dmSans(
                     color: green,
                     fontSize: 13,
@@ -372,88 +412,74 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   }
 
   Widget _buildTodayActivity() {
+    if (_todayEvents.isEmpty) {
+      return _glassCard(
+        child: Text(
+          'No attendance scan has been recorded today.',
+          style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12),
+        ),
+      );
+    }
     return _glassCard(
       child: Column(
-        children: [
-          _activityItem(
-            icon: Icons.login_rounded,
-            iconColor: green,
-            title: 'Entered Hostel',
-            time: '7:45 AM',
-            subtitle: 'Main Gate',
-            status: 'IN',
-            statusColor: green,
-          ),
-
-          _divider(),
-
-          _activityItem(
-            icon: Icons.logout_rounded,
-            iconColor: red,
-            title: 'Left Hostel',
-            time: '7:10 AM',
-            subtitle: 'Main Gate',
-            status: 'OUT',
-            statusColor: red,
-          ),
-
-          _divider(),
-
-          _activityItem(
-            icon: Icons.login_rounded,
-            iconColor: green,
-            title: 'Entered Hostel',
-            time: '9:20 PM',
-            subtitle: 'Yesterday',
-            status: 'IN',
-            statusColor: green,
-          ),
-        ],
+        children: List.generate(_todayEvents.length, (index) {
+          final event = _todayEvents[index];
+          final inside = _direction(event) == 'in';
+          return Column(children: [
+            if (index > 0) _divider(),
+            _activityItem(
+              icon: inside ? Icons.login_rounded : Icons.logout_rounded,
+              iconColor: inside ? green : red,
+              title: inside ? 'Entered Hostel' : 'Left Hostel',
+              time: _time(event),
+              subtitle: event['entry_point']?.toString() ?? 'Hostel gate',
+              status: inside ? 'IN' : 'OUT',
+              statusColor: inside ? green : red,
+            ),
+          ]);
+        }),
       ),
     );
   }
 
   Widget _buildAttendanceHistory() {
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final event in _events) {
+      final time = _eventTime(event);
+      if (time == null || _isToday(event)) continue;
+      (grouped['${time.year}-${time.month}-${time.day}'] ??= []).add(event);
+    }
+    if (grouped.isEmpty) {
+      return _glassCard(
+        child: Text(
+          'No earlier attendance records are available.',
+          style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12),
+        ),
+      );
+    }
     return Column(
-      children: [
-        _attendanceDayCard(
-          date: '25 Aug 2026',
-          inTime: '7:40 AM',
-          outTime: '6:15 PM',
-          finalStatus: 'IN',
-          finalColor: green,
-        ),
-
-        const SizedBox(height: 10),
-
-        _attendanceDayCard(
-          date: '24 Aug 2026',
-          inTime: '8:10 AM',
-          outTime: '5:55 PM',
-          finalStatus: 'IN',
-          finalColor: green,
-        ),
-
-        const SizedBox(height: 10),
-
-        _attendanceDayCard(
-          date: '23 Aug 2026',
-          inTime: '8:00 AM',
-          outTime: '10:15 PM',
-          finalStatus: 'Late Entry',
-          finalColor: warning,
-        ),
-
-        const SizedBox(height: 10),
-
-        _attendanceDayCard(
-          date: '22 Aug 2026',
-          inTime: '7:50 AM',
-          outTime: '6:00 PM',
-          finalStatus: 'IN',
-          finalColor: green,
-        ),
-      ],
+      children: grouped.values.map((dayEvents) {
+        final latest = dayEvents.first;
+        final lastDirection = _direction(latest);
+        final inEvent = dayEvents.firstWhere(
+          (event) => _direction(event) == 'in',
+          orElse: () => const {},
+        );
+        final outEvent = dayEvents.firstWhere(
+          (event) => _direction(event) == 'out',
+          orElse: () => const {},
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _attendanceDayCard(
+            date: _dayLabel(_eventTime(latest)!),
+            inTime: _time(inEvent),
+            outTime: _time(outEvent),
+            finalStatus: lastDirection.isEmpty ? '—' : lastDirection.toUpperCase(),
+            finalColor: lastDirection == 'in' ? green : red,
+          ),
+        );
+      }).toList(),
     );
   }
 

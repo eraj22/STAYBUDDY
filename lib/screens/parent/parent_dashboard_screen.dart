@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:speech_to_text/speech_to_text.dart' as speech_to_text;
 
 import '../../api.dart';
 import '../../theme.dart';
 import '../../widgets/parent/parent_portal.dart';
+import '../../widgets/responsive_shell.dart';
 import '../../widgets/video_background.dart';
+import '../../services/parent_push_notifications.dart';
 
 import 'parent_child_details_screen.dart';
 import 'parent_fees_screen.dart';
 import 'parent_attendance_screen.dart';
 import 'parent_location_screen.dart';
-import 'parent_transport_screen.dart';
-import 'parent_voice_command_screen.dart';
 import '../chatbot_screen.dart';
 import 'parent_admin_chat_screen.dart';
 import 'parent_child_chat_screen.dart';
@@ -19,6 +21,13 @@ import 'parent_announcements_screen.dart';
 import 'parent_emergency_screen.dart';
 import 'parent_notifications_screen.dart';
 import 'parent_profile_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../parent_features/parent_child_switcher.dart';
+import '../parent_features/parent_hostel_docs_screen.dart';
+import '../parent_features/parent_alerts_screen.dart';
+import '../parent_features/parent_meetings_screen.dart';
+import '../parent_features/parent_safe_zones_screen.dart';
+import '../parent_features/transport_screen.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
   const ParentDashboardScreen({super.key});
@@ -36,27 +45,29 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   static const Color teal = AppTheme.teal;
   static const Color mint = AppTheme.tealMint;
   static const Color green = Color(0xFF35EE96);
+  static const Color red = Color(0xFFFF6B6B);
 
   Map<String, dynamic> _child = const {};
   Map<String, dynamic> _booking = const {};
-  String _parentName = 'Parent';
+  Map<String, dynamic>? _todayAttendance;
+  // P-1: all linked children (selected first). P-6: real fee-due reminder.
+  List<Map<String, dynamic>> _children = const [];
+  Map<String, dynamic>? _feeReminder;
 
   @override
   void initState() {
     super.initState();
     _loadLinkedChild();
+    ParentPushNotifications.instance.initialize().catchError((_) {});
   }
 
   Future<void> _loadLinkedChild() async {
     try {
-      final parent = await AuthStore.getUser();
       final children = await Api().getParentChildren();
+      if (mounted) {
+        setState(() => _children = children.whereType<Map>().map((c) => Map<String, dynamic>.from(c)).toList());
+      }
       if (children.isEmpty) {
-        if (mounted) {
-          setState(() {
-            _parentName = parent?['name']?.toString() ?? 'Parent';
-          });
-        }
         return;
       }
 
@@ -64,11 +75,16 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       final studentId = int.tryParse(firstChild['id']?.toString() ?? '');
       Map<String, dynamic> child = firstChild;
       Map<String, dynamic> booking = const {};
+      Map<String, dynamic>? attendance;
       if (studentId != null) {
         final overview = await Api().getParentChildOverview(studentId);
         final student = overview['student'];
         if (student is Map) child = Map<String, dynamic>.from(student);
         final bookings = overview['bookings'];
+        final attendanceData = overview['today_attendance'];
+        attendance = attendanceData is Map
+            ? Map<String, dynamic>.from(attendanceData)
+            : null;
         if (bookings is List && bookings.isNotEmpty) {
           final preferred = bookings.cast<dynamic>().firstWhere(
             (item) => item is Map && item['status'] == 'confirmed',
@@ -80,15 +96,47 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
       if (mounted) {
         setState(() {
-          _parentName = parent?['name']?.toString() ?? 'Parent';
           _child = child;
           _booking = booking;
+          _todayAttendance = attendance;
         });
       }
+      if (studentId != null) _loadFeeReminder(studentId);
     } catch (_) {
       // The screen stays usable; it simply shows no linked child until the
       // backend is available again.
     }
+  }
+
+  Future<void> _loadFeeReminder(int studentId) async {
+    try {
+      final reminders = await Api().parentFeeReminders();
+      final mine = reminders.where((r) => r['student_user_id']?.toString() == '$studentId').toList();
+      Map<String, dynamic>? reminder = mine.isEmpty ? null : mine.first;
+      if (reminder != null) {
+        final prefs = await SharedPreferences.getInstance();
+        final snoozedUntil = DateTime.tryParse(prefs.getString('fee_reminder_snooze_${reminder['invoice_id']}') ?? '');
+        if (snoozedUntil != null && snoozedUntil.isAfter(DateTime.now())) reminder = null;
+      }
+      if (mounted) setState(() => _feeReminder = reminder);
+    } catch (_) {
+      if (mounted) setState(() => _feeReminder = null);
+    }
+  }
+
+  Future<void> _snoozeFeeReminder() async {
+    final id = _feeReminder?['invoice_id'];
+    if (id == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('fee_reminder_snooze_$id', DateTime.now().add(const Duration(days: 1)).toIso8601String());
+    if (!mounted) return;
+    setState(() => _feeReminder = null);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('We will remind you again tomorrow.')));
+  }
+
+  Future<void> _switchChild(int id) async {
+    await Api().selectParentChild(id);
+    await _loadLinkedChild();
   }
 
   String get _childName => _child['name']?.toString() ?? 'No linked student';
@@ -106,14 +154,136 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   String get _bedLabel => _booking['bed_number'] == null
       ? 'Bed not assigned'
       : 'Bed ${_booking['bed_number']}';
-  bool get _isInsideHostel =>
-      _booking['checked_in_at'] != null && _booking['checked_out_at'] == null;
+  String get _attendanceDirection =>
+      _todayAttendance?['direction']?.toString().toLowerCase() ?? '';
+  bool get _hasAttendanceScan => _attendanceDirection == 'in' || _attendanceDirection == 'out';
+  bool get _isInsideHostel => _attendanceDirection == 'in';
 
   void _openScreen(Widget screen) {
     _parentNavigatorKey.currentState?.push(
       MaterialPageRoute(builder: (_) => screen),
     );
   }
+
+  Future<void> _openChatChooser() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Container(
+              margin: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF075D59), Color(0xFF063B3D)],
+                ),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: mint.withOpacity(.28)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(.30),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white38,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Start a chat',
+                    style: GoogleFonts.dmSans(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'Choose who you would like to contact.',
+                    style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12),
+                  ),
+                  const SizedBox(height: 17),
+                  _chatContactTile(
+                    sheetContext,
+                    icon: Icons.person_rounded,
+                    title: _childName,
+                    subtitle: 'Private chat with your child',
+                    onTap: () => _openScreen(const ParentChildChatScreen()),
+                  ),
+                  const SizedBox(height: 10),
+                  _chatContactTile(
+                    sheetContext,
+                    icon: Icons.support_agent_rounded,
+                    title: 'Hostel warden',
+                    subtitle: 'Contact the hostel team',
+                    onTap: () => _openScreen(const ParentAdminChatScreen()),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chatContactTile(
+    BuildContext sheetContext, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) => Material(
+        color: Colors.white.withOpacity(.055),
+        borderRadius: BorderRadius.circular(17),
+        child: InkWell(
+          onTap: () {
+            Navigator.pop(sheetContext);
+            onTap();
+          },
+          borderRadius: BorderRadius.circular(17),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            child: Row(children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: mint.withOpacity(.15),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: mint, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(subtitle, style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 11)),
+              ])),
+              const Icon(Icons.arrow_forward_ios_rounded, color: mint, size: 15),
+            ]),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -136,48 +306,62 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 builder: (context, constraints) {
                   return SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 110),
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 124),
                     child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: ResponsiveShell.isWebPreview(context)
+                              ? 1120
+                              : 600,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildTopBar(),
 
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 26),
+
+                            if (_children.length > 1) ...[
+                              ChildSwitcher(
+                                children: _children,
+                                selectedId: int.tryParse('${_children.first['id']}'),
+                                onChanged: _switchChild,
+                                dark: true,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
 
                             _buildChildCard(),
 
-                            const SizedBox(height: 24),
+                            if (_feeReminder != null) ...[
+                              const SizedBox(height: 16),
+                              _buildFeeReminder(),
+                            ],
+
+                            const SizedBox(height: 30),
 
                             _sectionTitle(
                               'Parent Services',
-                              'Everything you need to stay connected',
+                              'Stay connected to your child’s hostel life',
+                              actions: [
+                                _dashboardAction(
+                                  icon: Icons.mic_none_rounded,
+                                  tooltip: 'Say which service to open',
+                                  onTap: _startVoiceCommand,
+                                ),
+                                const SizedBox(width: 8),
+                                _dashboardAction(
+                                  icon: Icons.smart_toy_outlined,
+                                  tooltip: 'Ask about your child',
+                                  onTap: () =>
+                                      _openScreen(const ChatbotScreen()),
+                                ),
+                              ],
                             ),
 
                             const SizedBox(height: 14),
 
                             _buildServicesGrid(),
-
-                            const SizedBox(height: 24),
-
-                            _sectionTitle(
-                              'Important',
-                              'Recent updates for your child',
-                            ),
-
-                            const SizedBox(height: 14),
-
-                            _buildFeeReminder(),
-
-                            const SizedBox(height: 12),
-
-                            _buildAttendanceUpdate(),
-
-                            const SizedBox(height: 12),
-
-                            _buildAnnouncement(),
                           ],
                         ),
                       ),
@@ -198,54 +382,542 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   // =========================================================
 
   Widget _buildTopBar() {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'StayBuddy',
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.playfairDisplay(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
+    return SizedBox(
+      height: 48,
+      width: double.infinity,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: 48,
+              height: 48,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: mint.withOpacity(.75)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(.18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Transform.scale(
+                scale: .82,
+                child: Image.asset(
+                  'assets/images/logo.png',
+                  fit: BoxFit.contain,
+                  semanticLabel: 'StayBuddy logo',
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                _parentName,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dmSans(
-                  color: mint,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(width: 12),
-
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.black.withOpacity(.24),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(.16)),
-          ),
-          child: Text(
-            'Parent Dashboard',
-            style: GoogleFonts.dmSans(
-              color: Colors.white,
-              fontSize: 9.5,
-              fontWeight: FontWeight.w700,
             ),
           ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(.28),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white.withOpacity(.18)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.verified_user_rounded,
+                  size: 14,
+                  color: mint,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Parent Portal',
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _circleButton(
+              icon: Icons.person_outline_rounded,
+              onTap: () => _openScreen(const ParentProfileScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _startVoiceCommand() async {
+    final speech = speech_to_text.SpeechToText();
+    final tts = FlutterTts();
+    String transcript = '';
+    bool handled = false;
+
+    Widget? screenRequested(String value) {
+      final text = value.toLowerCase();
+      if (RegExp(r'(live location|open location|location open)').hasMatch(text)) return const ParentLocationScreen();
+      if (RegExp(r'(attendance|attendence).*(open|show)|open (the )?(attendance|attendence)').hasMatch(text)) return const ParentAttendanceScreen();
+      if (RegExp(r'(rent|fees).*(open|show)|open (the )?(rent|fees)').hasMatch(text)) return const ParentFeesScreen();
+      if (RegExp(r'(child details).*(open|show)|open (the )?child details').hasMatch(text)) return const ParentChildDetailsScreen();
+      if (RegExp(r'(announcements|hostel notices).*(open|show)|open (the )?(announcements|hostel notices)').hasMatch(text)) return const ParentAnnouncementsScreen();
+      if (RegExp(r'(emergency alerts).*(open|show)|open (the )?emergency alerts').hasMatch(text)) return const ParentEmergencyScreen();
+      if (RegExp(r'(chat with (the )?warden).*(open|show)|open (the )?chat with (the )?warden').hasMatch(text)) return const ParentAdminChatScreen();
+      if (RegExp(r'(chat with (my )?child).*(open|show)|open (the )?chat with (my )?child').hasMatch(text)) return const ParentChildChatScreen();
+      if (RegExp(r'(notifications).*(open|show)|open (the )?notifications').hasMatch(text)) return const ParentNotificationsScreen();
+      if (RegExp(r'(profile).*(open|show)|open (the )?profile').hasMatch(text)) return const ParentProfileScreen();
+      return null;
+    }
+
+    final available = await speech.initialize();
+    if (!mounted) return;
+    if (!available) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Allow microphone access to use voice commands.')));
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Listening… say “Open attendance” or “Open live location.”')));
+    await speech.listen(
+      localeId: 'en_US',
+      listenFor: const Duration(seconds: 8),
+      pauseFor: const Duration(seconds: 2),
+      onResult: (result) async {
+        transcript = result.recognizedWords;
+        if (!result.finalResult || handled || transcript.trim().isEmpty) return;
+        handled = true;
+        await speech.stop();
+        final destination = screenRequested(transcript);
+        if (!mounted) return;
+        if (destination != null) {
+          _openScreen(destination);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('I didn’t recognise that screen. Try “Open attendance” or “Open rent.”')));
+          await tts.setLanguage('en-US');
+          await tts.speak('I didn’t recognise that screen. Please say open attendance, open rent, or open live location.');
+        }
+      },
+    );
+  }
+
+  Future<void> _startVoiceCommandPanel() async {
+    final speech = speech_to_text.SpeechToText();
+    final tts = FlutterTts();
+    String transcript = '';
+    String answer = '';
+    String speechNotice = '';
+    bool listening = false;
+    bool loadingAnswer = false;
+    bool commandSubmitted = false;
+    bool speaking = false;
+    bool autoListenStarted = false;
+    StateSetter? updateSheet;
+
+    Widget? screenRequested(String value) {
+      final text = value.toLowerCase();
+      if (RegExp(r'(live location|location (open|open karo)|open location)').hasMatch(text)) {
+        return const ParentLocationScreen();
+      }
+      if (RegExp(r'(attendance.*(open|open karo)|open attendance)').hasMatch(text)) {
+        return const ParentAttendanceScreen();
+      }
+      if (RegExp(r'((rent|fees).*(open|open karo)|open (rent|fees))').hasMatch(text)) {
+        return const ParentFeesScreen();
+      }
+      if (RegExp(r'(child details.*(open|open karo)|open child details)').hasMatch(text)) {
+        return const ParentChildDetailsScreen();
+      }
+      if (RegExp(r'(announcements.*(open|open karo)|open announcements)').hasMatch(text)) {
+        return const ParentAnnouncementsScreen();
+      }
+      if (RegExp(r'(emergency alerts.*(open|open karo)|open emergency alerts)').hasMatch(text)) {
+        return const ParentEmergencyScreen();
+      }
+      if (RegExp(r'(chat with warden.*(open|open karo)|open chat with warden)').hasMatch(text)) {
+        return const ParentAdminChatScreen();
+      }
+      if (RegExp(r'(chat with child.*(open|open karo)|open chat with child)').hasMatch(text)) {
+        return const ParentChildChatScreen();
+      }
+      return null;
+    }
+
+    Future<void> speakAnswer() async {
+      if (answer.isEmpty) return;
+      try {
+        await tts.stop();
+        await tts.awaitSpeakCompletion(true);
+        await tts.setLanguage('en-US');
+        await tts.setSpeechRate(.46);
+        if (updateSheet != null) updateSheet!(() => speaking = true);
+        final result = await tts.speak(answer);
+        if (result == 0 && updateSheet != null) {
+          updateSheet!(() {
+            speaking = false;
+            speechNotice = 'Speech is unavailable on this device.';
+          });
+        }
+      } catch (_) {
+        if (updateSheet != null) {
+          updateSheet!(() {
+            speaking = false;
+            speechNotice = 'Could not play audio. Check your device sound settings.';
+          });
+        }
+      }
+    }
+
+    Future<void> submitTranscript() async {
+      final spokenText = transcript.trim();
+      if (spokenText.isEmpty || updateSheet == null || commandSubmitted) return;
+      commandSubmitted = true;
+      final requestedScreen = screenRequested(spokenText);
+      if (requestedScreen != null) {
+        updateSheet!(() {
+          listening = false;
+          loadingAnswer = false;
+        });
+        await speech.stop();
+        if (context.mounted) {
+          Navigator.of(context).pop();
+          _openScreen(requestedScreen);
+        }
+        return;
+      }
+      updateSheet!(() {
+        listening = false;
+        loadingAnswer = true;
+        answer = '';
+        speechNotice = '';
+      });
+      try {
+        final result = await Api().runParentVoiceCommand(
+          transcript: spokenText,
+          language: 'en',
+        );
+        if (updateSheet != null) {
+          updateSheet!(() {
+            final clarifications = result['clarification_questions'];
+            answer = result['response_text']?.toString() ??
+                (clarifications is List && clarifications.isNotEmpty
+                    ? clarifications.first.toString()
+                    : 'I could not find an answer for that question.');
+            loadingAnswer = false;
+          });
+          if (answer.isNotEmpty) await speakAnswer();
+        }
+      } catch (error) {
+        if (updateSheet != null) {
+          updateSheet!(() {
+            answer = 'I could not answer that right now. Please try again.';
+            loadingAnswer = false;
+          });
+        }
+      }
+    }
+
+    final available = await speech.initialize(
+      onStatus: (status) {
+        if (status != 'done' && status != 'notListening') return;
+        if (updateSheet == null) return;
+        updateSheet!(() => listening = false);
+        if (transcript.trim().isNotEmpty) submitTranscript();
+      },
+      onError: (error) {
+        if (updateSheet == null) return;
+        updateSheet!(() {
+          listening = false;
+          loadingAnswer = false;
+          answer = 'Your speech could not be recognised. Check microphone permission and try again.';
+        });
+      },
+    );
+    if (!mounted) return;
+    if (!available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Microphone or speech recognition is unavailable. Please allow microphone access and try again.',
+            style: GoogleFonts.dmSans(),
+          ),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: darkTeal,
         ),
-      ],
+      );
+      return;
+    }
+
+    Future<void> beginListening() async {
+      if (updateSheet == null) return;
+      updateSheet!(() {
+        listening = true;
+        transcript = '';
+        answer = '';
+        speechNotice = '';
+        commandSubmitted = false;
+      });
+      try {
+        await speech.listen(
+          localeId: 'en_US',
+          listenFor: const Duration(seconds: 20),
+          pauseFor: const Duration(seconds: 3),
+          onResult: (result) {
+            if (updateSheet == null) return;
+            updateSheet!(() {
+              transcript = result.recognizedWords;
+              listening = !result.finalResult;
+            });
+            if (result.finalResult) submitTranscript();
+          },
+          onSoundLevelChange: (_) {},
+        );
+      } catch (_) {
+        if (updateSheet == null) return;
+        updateSheet!(() {
+          listening = false;
+          answer = 'Speech recognition is unavailable in this browser. Please check microphone permission and try again.';
+        });
+      }
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          updateSheet = setSheetState;
+          if (!autoListenStarted) {
+            autoListenStarted = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (sheetContext.mounted) beginListening();
+            });
+          }
+          return SafeArea(
+            child: Container(
+              margin: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              decoration: BoxDecoration(
+                color: const Color(0xFF063E40),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: mint.withOpacity(.22)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 52,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: teal.withOpacity(.20),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          listening ? Icons.graphic_eq_rounded : Icons.mic_none_rounded,
+                          color: mint,
+                        ),
+                      ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 96),
+                        child: Center(
+                          child: Text(
+                            'Ask about your child',
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            style: GoogleFonts.dmSans(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Center(
+                    child: InkWell(
+                      onTap: listening
+                          ? () async {
+                              await speech.stop();
+                              if (transcript.trim().isNotEmpty) submitTranscript();
+                            }
+                          : beginListening,
+                      borderRadius: BorderRadius.circular(42),
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: listening ? red : teal,
+                          border: Border.all(color: mint.withOpacity(.65), width: 2),
+                        ),
+                        child: Icon(
+                          listening ? Icons.stop_rounded : Icons.mic_rounded,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: Text(
+                      listening
+                          ? 'Listening… tap to stop'
+                          : (speaking ? 'Speaking answer…' : 'Ready to listen'),
+                      style: GoogleFonts.dmSans(
+                        color: mint,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (transcript.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'You said',
+                        style: GoogleFonts.dmSans(
+                          color: Colors.white60,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Align(
+                      alignment: RegExp(r'[\u0600-\u06FF]').hasMatch(transcript)
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Text(
+                        transcript,
+                        textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(transcript)
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
+                        textAlign: RegExp(r'[\u0600-\u06FF]').hasMatch(transcript)
+                            ? TextAlign.right
+                            : TextAlign.left,
+                        style: GoogleFonts.dmSans(
+                          color: Colors.white,
+                          fontSize: 13,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (loadingAnswer) ...[
+                    const SizedBox(height: 18),
+                    const Center(child: CircularProgressIndicator(color: mint)),
+                  ],
+                  if (answer.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(.24),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            answer,
+                            textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(answer)
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            textAlign: RegExp(r'[\u0600-\u06FF]').hasMatch(answer)
+                                ? TextAlign.right
+                                : TextAlign.left,
+                            style: GoogleFonts.dmSans(
+                              color: Colors.white,
+                              fontSize: 12,
+                              height: 1.45,
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: IconButton(
+                              tooltip: 'Listen to answer',
+                              onPressed: speakAnswer,
+                              icon: const Icon(
+                                Icons.volume_up_rounded,
+                                color: mint,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (speechNotice.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(speechNotice, textAlign: TextAlign.center,
+                      style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 11)),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    await speech.stop();
+    await tts.stop();
+  }
+
+  Widget _dashboardAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            width: 37,
+            height: 37,
+            decoration: BoxDecoration(
+              color: teal.withOpacity(.26),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: mint.withOpacity(.30)),
+            ),
+            child: Icon(icon, color: mint, size: 20),
+          ),
+        ),
+      ),
     );
   }
 
@@ -270,138 +942,25 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   }
 
   // =========================================================
-  // PARENT MENU
-  // =========================================================
-
-  void _showParentMenu() {
-    final portalContext =
-        _parentNavigatorKey.currentState?.overlay?.context ?? context;
-    showModalBottomSheet(
-      context: portalContext,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) {
-        return SafeArea(
-          child: Container(
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
-            decoration: BoxDecoration(
-              color: const Color(0xFF003333),
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: mint.withOpacity(.12)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                Text(
-                  'Parent Menu',
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                _menuItem(
-                  icon: Icons.person_outline_rounded,
-                  title: 'Profile & Settings',
-                  onTap: () {
-                    Navigator.pop(portalContext);
-
-                    _openScreen(const ParentProfileScreen());
-                  },
-                ),
-
-                _menuItem(
-                  icon: Icons.notifications_none_rounded,
-                  title: 'Notifications',
-                  onTap: () {
-                    Navigator.pop(portalContext);
-
-                    _openScreen(const ParentNotificationsScreen());
-                  },
-                ),
-
-                _menuItem(
-                  icon: Icons.support_agent_rounded,
-                  title: 'Contact Admin',
-                  onTap: () {
-                    Navigator.pop(portalContext);
-
-                    _openScreen(const ParentAdminChatScreen());
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _menuItem({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: teal.withOpacity(.12),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: mint, size: 20),
-              ),
-
-              const SizedBox(width: 12),
-
-              Expanded(
-                child: Text(
-                  title,
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-
-              const Icon(Icons.chevron_right_rounded, color: Colors.white30),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // =========================================================
   // CHILD CARD
   // =========================================================
 
   Widget _buildChildCard() {
+    final attendanceLabel = !_hasAttendanceScan
+        ? 'No attendance scan today'
+        : _isInsideHostel
+        ? 'Currently inside hostel'
+        : 'Currently outside hostel';
+    final attendanceBadge = !_hasAttendanceScan
+        ? 'NO SCAN'
+        : _isInsideHostel
+        ? 'IN'
+        : 'OUT';
+    final attendanceColor = !_hasAttendanceScan
+        ? Colors.white70
+        : _isInsideHostel
+        ? green
+        : Colors.orangeAccent;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -516,8 +1075,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 Container(
                   width: 9,
                   height: 9,
-                  decoration: const BoxDecoration(
-                    color: green,
+                  decoration: BoxDecoration(
+                    color: attendanceColor,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -526,9 +1085,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
                 Expanded(
                   child: Text(
-                    _isInsideHostel
-                        ? 'Currently inside hostel'
-                        : 'Not currently checked in',
+                    attendanceLabel,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
@@ -539,9 +1096,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
 
                 Text(
-                  _isInsideHostel ? 'IN' : 'OUT',
+                  attendanceBadge,
                   style: GoogleFonts.dmSans(
-                    color: green,
+                    color: attendanceColor,
                     fontWeight: FontWeight.w800,
                     fontSize: 12,
                   ),
@@ -583,23 +1140,33 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   // SECTION TITLE
   // =========================================================
 
-  Widget _sectionTitle(String title, String subtitle) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _sectionTitle(String title, String subtitle, {List<Widget> actions = const []}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          title,
-          style: GoogleFonts.dmSans(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.dmSans(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.dmSans(color: Colors.white38, fontSize: 11),
+                ),
+              ],
+            ],
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          subtitle,
-          style: GoogleFonts.dmSans(color: Colors.white38, fontSize: 11),
-        ),
+        if (actions.isNotEmpty) ...actions,
       ],
     );
   }
@@ -612,6 +1179,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     final services = [
       _ParentService(
         title: 'Child Details',
+        subtitle: 'Profile and accommodation',
         icon: Icons.badge_outlined,
         onTap: () {
           _openScreen(const ParentChildDetailsScreen());
@@ -619,7 +1187,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       ),
 
       _ParentService(
-        title: 'Fees',
+        title: 'Rent',
+        subtitle: 'Bills and payment history',
         icon: Icons.account_balance_wallet_outlined,
         onTap: () {
           _openScreen(const ParentFeesScreen());
@@ -628,6 +1197,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
       _ParentService(
         title: 'Attendance',
+        subtitle: 'Entry and exit records',
         icon: Icons.fact_check_outlined,
         onTap: () {
           _openScreen(const ParentAttendanceScreen());
@@ -636,6 +1206,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
       _ParentService(
         title: 'Live Location',
+        subtitle: 'See the shared location',
         icon: Icons.location_on_outlined,
         onTap: () {
           _openScreen(const ParentLocationScreen());
@@ -643,47 +1214,15 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       ),
 
       _ParentService(
-        title: 'Transport',
-        icon: Icons.directions_bus_outlined,
-        onTap: () {
-          _openScreen(const ParentTransportScreen());
-        },
+        title: 'Chat',
+        subtitle: 'Message your child or warden',
+        icon: Icons.forum_rounded,
+        onTap: _openChatChooser,
       ),
 
       _ParentService(
-        title: 'Voice Command',
-        icon: Icons.mic_none_rounded,
-        onTap: () {
-          _openScreen(const ParentVoiceCommandScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'AI Assistant',
-        icon: Icons.smart_toy_outlined,
-        onTap: () {
-          _openScreen(const ChatbotScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Chat Admin',
-        icon: Icons.support_agent_rounded,
-        onTap: () {
-          _openScreen(const ParentAdminChatScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Chat Child',
-        icon: Icons.chat_bubble_outline_rounded,
-        onTap: () {
-          _openScreen(const ParentChildChatScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Announcements',
+        title: 'Hostel Notices',
+        subtitle: 'Updates from the hostel',
         icon: Icons.campaign_outlined,
         onTap: () {
           _openScreen(const ParentAnnouncementsScreen());
@@ -691,7 +1230,53 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       ),
 
       _ParentService(
-        title: 'Emergency',
+        title: 'Hostel & Receipts',
+        subtitle: 'Amenities, statements, receipts',
+        icon: Icons.apartment_rounded,
+        onTap: () {
+          _openScreen(const ParentHostelDocsScreen());
+        },
+      ),
+
+      _ParentService(
+        title: 'Alerts & Patterns',
+        subtitle: 'Curfew alerts and preferences',
+        icon: Icons.notifications_active_outlined,
+        onTap: () {
+          _openScreen(const ParentAlertsScreen());
+        },
+      ),
+
+      _ParentService(
+        title: 'Warden & Meetings',
+        subtitle: 'Call or schedule a meeting',
+        icon: Icons.support_agent_rounded,
+        onTap: () {
+          _openScreen(const ParentMeetingsScreen());
+        },
+      ),
+
+      _ParentService(
+        title: 'Safe Zones',
+        subtitle: 'Geofences and location history',
+        icon: Icons.shield_outlined,
+        onTap: () {
+          _openScreen(const ParentSafeZonesScreen());
+        },
+      ),
+
+      _ParentService(
+        title: 'Transport',
+        subtitle: 'Shuttle, stops and trips',
+        icon: Icons.directions_bus_outlined,
+        onTap: () {
+          _openScreen(const TransportScreen());
+        },
+      ),
+
+      _ParentService(
+        title: 'Emergency Alerts',
+        subtitle: 'Contact the warden quickly',
         icon: Icons.emergency_outlined,
         danger: true,
         onTap: () {
@@ -702,6 +1287,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final isWeb = ResponsiveShell.isWebPreview(context);
         final bool narrow = constraints.maxWidth < 370;
 
         return GridView.builder(
@@ -709,10 +1295,12 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: services.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: narrow ? 1.55 : 1.72,
+            crossAxisCount: isWeb ? 4 : (narrow ? 1 : 2),
+            crossAxisSpacing: 15,
+            mainAxisSpacing: 15,
+            // Give every card enough vertical room for two-line labels on
+            // compact phone widths. This prevents a RenderFlex overflow.
+            childAspectRatio: isWeb ? 1.85 : (narrow ? 3.25 : 1.55),
           ),
           itemBuilder: (_, index) {
             return _serviceCard(services[index]);
@@ -760,37 +1348,53 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
               ),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
-                  color: service.danger
-                      ? Colors.redAccent.withOpacity(.12)
-                      : mint.withOpacity(.10),
-                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(
+                    colors: service.danger
+                        ? [Colors.redAccent.withOpacity(.20), Colors.redAccent.withOpacity(.08)]
+                        : [mint.withOpacity(.22), mint.withOpacity(.08)],
+                  ),
+                  borderRadius: BorderRadius.circular(15),
                 ),
                 child: Icon(service.icon, color: iconColor, size: 23),
               ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                service.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.dmSans(
-                  color: service.danger
-                      ? const Color(0xFFFF9A9A)
-                      : Colors.white,
-                  fontSize: 11.5,
-                  height: 1.25,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      service.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.dmSans(
+                        color: service.danger ? const Color(0xFFFF9A9A) : Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      service.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.dmSans(
+                        color: Colors.white70,
+                        fontSize: 10,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 6),
+              Icon(Icons.arrow_forward_ios_rounded, color: iconColor.withOpacity(.8), size: 13),
             ],
           ),
         ),
@@ -803,15 +1407,48 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   // =========================================================
 
   Widget _buildFeeReminder() {
-    return _infoCard(
-      icon: Icons.receipt_long_rounded,
-      iconColor: mint,
-      title: 'Fee Due Reminder',
-      description: 'August hostel fee is due in 5 days.',
-      trailing: 'View',
-      onTap: () {
-        _openScreen(const ParentFeesScreen());
-      },
+    final r = _feeReminder!;
+    final days = int.tryParse('${r['days_until_due']}') ?? 0;
+    final amount = double.tryParse('${r['remaining_amount']}')?.round() ?? 0;
+    final when = days < 0 ? 'was due ${-days} day${days == -1 ? '' : 's'} ago' : days == 0 ? 'is due today' : 'is due in $days day${days == 1 ? '' : 's'}';
+    final overdue = days < 0;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: (overdue ? red : mint).withOpacity(.45)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.receipt_long_rounded, color: overdue ? red : mint),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(overdue ? 'Rent overdue' : 'Fee due reminder',
+                style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          '${r['title'] ?? 'Hostel fee'} for ${r['student_name'] ?? _childName}: PKR $amount $when (${r['hostel_name'] ?? ''}).',
+          style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12.5, height: 1.4),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          TextButton(
+            onPressed: _snoozeFeeReminder,
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            child: const Text('Remind me later'),
+          ),
+          const Spacer(),
+          FilledButton(
+            onPressed: () => _openScreen(const ParentFeesScreen()),
+            style: FilledButton.styleFrom(backgroundColor: overdue ? red : teal),
+            child: const Text('View rent'),
+          ),
+        ]),
+      ]),
     );
   }
 
@@ -963,7 +1600,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
               _navItem(
                 icon: Icons.notifications_none_rounded,
-                label: 'Alerts',
+                label: 'Notifications',
                 onTap: () {
                   _openScreen(const ParentNotificationsScreen());
                 },
@@ -1019,12 +1656,14 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
 
 class _ParentService {
   final String title;
+  final String subtitle;
   final IconData icon;
   final VoidCallback onTap;
   final bool danger;
 
   const _ParentService({
     required this.title,
+    required this.subtitle,
     required this.icon,
     required this.onTap,
     this.danger = false,

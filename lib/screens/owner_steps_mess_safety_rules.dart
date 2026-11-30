@@ -1,3 +1,5 @@
+import '../models/owner_section_edit.dart';
+import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -37,6 +39,8 @@ class _StepShell extends StatelessWidget {
   final Animation<double> slide;
 
   final Widget child;
+  final Widget? bottomBar;
+  final bool editing;
 
   const _StepShell({
     required this.step,
@@ -46,6 +50,8 @@ class _StepShell extends StatelessWidget {
     required this.fade,
     required this.slide,
     required this.child,
+    this.bottomBar,
+    this.editing = false,
   });
 
   @override
@@ -56,6 +62,7 @@ class _StepShell extends StatelessWidget {
       child: Scaffold(
         resizeToAvoidBottomInset: true,
         backgroundColor: Colors.transparent,
+        bottomNavigationBar: bottomBar,
         body: VideoBackground(
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.28,
@@ -77,7 +84,12 @@ class _StepShell extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _StepHeader(step: step, title: title, subtitle: subtitle),
+                    _StepHeader(
+                      step: step,
+                      title: title,
+                      subtitle: subtitle,
+                      editing: editing,
+                    ),
 
                     const SizedBox(height: 18),
 
@@ -101,11 +113,13 @@ class _StepHeader extends StatelessWidget {
   final int step;
   final String title;
   final String subtitle;
+  final bool editing;
 
   const _StepHeader({
     required this.step,
     required this.title,
     required this.subtitle,
+    this.editing = false,
   });
 
   @override
@@ -136,30 +150,37 @@ class _StepHeader extends StatelessWidget {
 
             const Spacer(),
 
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF02383B).withOpacity(0.60),
-                borderRadius: BorderRadius.circular(17),
-                border: Border.all(color: AppTheme.tealMint.withOpacity(0.24)),
-              ),
-              child: Text(
-                'Step $step of 9',
-                style: GoogleFonts.dmSans(
-                  color: Colors.white,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
+            if (!editing)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF02383B).withOpacity(0.60),
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(
+                    color: AppTheme.tealMint.withOpacity(0.24),
+                  ),
+                ),
+                child: Text(
+                  'Step $step of 9',
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
 
-        const SizedBox(height: 16),
-
-        _ProgressBar(step: step),
-
-        const SizedBox(height: 16),
+        if (!editing) ...[
+          const SizedBox(height: 16),
+          _ProgressBar(step: step),
+          const SizedBox(height: 16),
+        ] else
+          const SizedBox(height: 16),
 
         Text(
           title,
@@ -670,13 +691,15 @@ Widget _nextBtn(
   BuildContext context,
   String label,
   IconData icon,
-  Widget next,
-) {
+  Widget next, {
+  bool Function()? canContinue,
+}) {
   return SizedBox(
     width: double.infinity,
     height: 50,
     child: ElevatedButton(
       onPressed: () {
+        if (canContinue != null && !canContinue()) return;
         FocusScope.of(context).unfocus();
 
         Navigator.push(context, MaterialPageRoute(builder: (_) => next));
@@ -803,12 +826,14 @@ Widget _addedItem({
 // =============================================================================
 
 class OwnerStepMess extends StatefulWidget {
+  final OwnerSectionEdit? edit;
   final String ownerEmail;
   final String ownerName;
   final String hostelName;
   final String hostelType;
   final String city;
   final String address;
+  final String area;
 
   final double latitude;
   final double longitude;
@@ -820,12 +845,14 @@ class OwnerStepMess extends StatefulWidget {
 
   const OwnerStepMess({
     super.key,
+    this.edit,
     required this.ownerEmail,
     required this.ownerName,
     required this.hostelName,
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
     required this.totalFloors,
@@ -840,7 +867,110 @@ class OwnerStepMess extends StatefulWidget {
 }
 
 class _OwnerStepMessState extends State<OwnerStepMess>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        OwnerDraftState<OwnerStepMess>,
+        OwnerSectionEditState<OwnerStepMess> {
+  void _restoreEditSection(Map<String, dynamic> data) {
+    final p = Map<String, dynamic>.from(data['mess_info'] as Map? ?? {});
+    _messIncluded = p['mess_included'] == true;
+    _extraCharges = p['extra_mess_charges'] == true;
+    _chargesCtrl.text = p['mess_charges']?.toString() ?? '';
+    _mealsPerDay = int.tryParse(p['meals_per_day']?.toString() ?? '') ?? 3;
+    _mealType = p['meal_type']?.toString() ?? 'Both';
+    _menu
+      ..clear()
+      ..addAll(List<String>.from(p['menu_items'] as List? ?? []));
+    _timings
+      ..clear()
+      ..addAll(List<String>.from(p['meal_timings'] as List? ?? []));
+  }
+
+  Future<void> _saveChanges() async {
+    await saveSection({
+      'mess_info': {
+        'mess_included': _messIncluded,
+        'extra_mess_charges': _extraCharges,
+        'mess_charges': _chargesCtrl.text.trim(),
+        'meals_per_day': _mealsPerDay,
+        'meal_type': _mealType,
+        'menu_items': List<String>.from(_menu),
+        'meal_timings': List<String>.from(_timings),
+      },
+    });
+  }
+
+  @override
+  OwnerSectionEdit? get sectionEdit => widget.edit;
+
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerStepMess';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+    'totalFloors': widget.totalFloors,
+    'totalRooms': widget.totalRooms,
+    'totalCapacity': widget.totalCapacity,
+    'roomTypes': widget.roomTypes,
+    'facilities': widget.facilities,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_chargesCtrl': _chargesCtrl.text,
+    '_menuCtrl': _menuCtrl.text,
+    '_timingCtrl': _timingCtrl.text,
+    '_messIncluded': _messIncluded,
+    '_extraCharges': _extraCharges,
+    '_mealsPerDay': _mealsPerDay,
+    '_mealType': _mealType,
+    '_menu': _menu,
+    '_timings': _timings,
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('_chargesCtrl')) {
+      _chargesCtrl.text = d['_chargesCtrl'] as String;
+    }
+    if (d.containsKey('_menuCtrl')) {
+      _menuCtrl.text = d['_menuCtrl'] as String;
+    }
+    if (d.containsKey('_timingCtrl')) {
+      _timingCtrl.text = d['_timingCtrl'] as String;
+    }
+    if (d.containsKey('_messIncluded')) {
+      _messIncluded = d['_messIncluded'] as bool;
+    }
+    if (d.containsKey('_extraCharges')) {
+      _extraCharges = d['_extraCharges'] as bool;
+    }
+    if (d.containsKey('_mealsPerDay')) {
+      _mealsPerDay = d['_mealsPerDay'] as int;
+    }
+    if (d.containsKey('_mealType')) {
+      _mealType = d['_mealType'] as String;
+    }
+    if (d.containsKey('_menu')) {
+      _menu
+        ..clear()
+        ..addAll(List<String>.from(d['_menu']));
+    }
+    if (d.containsKey('_timings')) {
+      _timings
+        ..clear()
+        ..addAll(List<String>.from(d['_timings']));
+    }
+  }
+
   bool _messIncluded = true;
   bool _extraCharges = false;
 
@@ -879,6 +1009,7 @@ class _OwnerStepMessState extends State<OwnerStepMess>
     ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
 
     _anim.forward();
+    if (widget.edit != null) _restoreEditSection(widget.edit!.initialData);
   }
 
   @override
@@ -929,6 +1060,10 @@ class _OwnerStepMessState extends State<OwnerStepMess>
   @override
   Widget build(BuildContext context) {
     return _StepShell(
+      editing: widget.edit != null,
+      bottomBar: widget.edit == null
+          ? null
+          : OwnerSaveChangesBar(onSave: _saveChanges, saving: savingSection),
       step: 6,
       title: 'Mess & Food\nDetails',
       subtitle: 'Set up food arrangements for your residents.',
@@ -1196,33 +1331,35 @@ class _OwnerStepMessState extends State<OwnerStepMess>
 
           const SizedBox(height: 20),
 
-          _nextBtn(
-            context,
-            'Next: Safety & Security',
-            Icons.security_rounded,
-            OwnerStepSafety(
-              ownerEmail: widget.ownerEmail,
-              ownerName: widget.ownerName,
-              hostelName: widget.hostelName,
-              hostelType: widget.hostelType,
-              city: widget.city,
-              address: widget.address,
-              latitude: widget.latitude,
-              longitude: widget.longitude,
-              totalFloors: widget.totalFloors,
-              totalRooms: widget.totalRooms,
-              totalCapacity: widget.totalCapacity,
-              roomTypes: widget.roomTypes,
-              facilities: widget.facilities,
-              messIncluded: _messIncluded,
-              extraMessCharges: _extraCharges,
-              messCharges: _extraCharges ? _chargesCtrl.text.trim() : '',
-              mealsPerDay: _mealsPerDay,
-              mealType: _mealType,
-              mealTimings: List<String>.from(_timings),
-              menuItems: List<String>.from(_menu),
+          if (widget.edit == null)
+            _nextBtn(
+              context,
+              'Next: Safety & Security',
+              Icons.security_rounded,
+              OwnerStepSafety(
+                ownerEmail: widget.ownerEmail,
+                ownerName: widget.ownerName,
+                hostelName: widget.hostelName,
+                hostelType: widget.hostelType,
+                city: widget.city,
+                address: widget.address,
+                area: widget.area,
+                latitude: widget.latitude,
+                longitude: widget.longitude,
+                totalFloors: widget.totalFloors,
+                totalRooms: widget.totalRooms,
+                totalCapacity: widget.totalCapacity,
+                roomTypes: widget.roomTypes,
+                facilities: widget.facilities,
+                messIncluded: _messIncluded,
+                extraMessCharges: _extraCharges,
+                messCharges: _extraCharges ? _chargesCtrl.text.trim() : '',
+                mealsPerDay: _mealsPerDay,
+                mealType: _mealType,
+                mealTimings: List<String>.from(_timings),
+                menuItems: List<String>.from(_menu),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1303,12 +1440,14 @@ Widget _responsiveAddRow({
 // =============================================================================
 
 class OwnerStepSafety extends StatefulWidget {
+  final OwnerSectionEdit? edit;
   final String ownerEmail;
   final String ownerName;
   final String hostelName;
   final String hostelType;
   final String city;
   final String address;
+  final String area;
 
   final double latitude;
   final double longitude;
@@ -1327,12 +1466,14 @@ class OwnerStepSafety extends StatefulWidget {
 
   const OwnerStepSafety({
     super.key,
+    this.edit,
     required this.ownerEmail,
     required this.ownerName,
     required this.hostelName,
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
     required this.totalFloors,
@@ -1354,7 +1495,185 @@ class OwnerStepSafety extends StatefulWidget {
 }
 
 class _OwnerStepSafetyState extends State<OwnerStepSafety>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        OwnerDraftState<OwnerStepSafety>,
+        OwnerSectionEditState<OwnerStepSafety> {
+  @override
+  OwnerSectionEdit? get sectionEdit => widget.edit;
+
+  void _restoreEditSection(Map<String, dynamic> data) {
+    final p = Map<String, dynamic>.from(data['mess_info'] as Map? ?? {});
+    _attendance = p['attendance_system'] == true;
+    _entryCard = p['entry_card_system'] == true;
+    _cctv = p['cctv_installed'] == true;
+    _warden = p['warden_onsite'] == true;
+    _hasCurfew = p['has_curfew'] == true;
+    final methods = p['attendance_methods'];
+    _selectedAttendanceType = methods is List
+        ? methods.map((e) => e.toString()).join(', ')
+        : p['attendance_type']?.toString() ?? '';
+    for (final key in _cctvAreas.keys.toList()) {
+      _cctvAreas[key] = false;
+    }
+    for (final area in p['cctv_areas'] as List? ?? const []) {
+      _cctvAreas[area.toString()] = true;
+    }
+    for (final key in _guardShifts.keys.toList()) {
+      _guardShifts[key] = false;
+    }
+    for (final shift in p['guard_shifts'] as List? ?? const []) {
+      _guardShifts[shift.toString()] = true;
+    }
+    final time = (p['curfew_time']?.toString() ?? '').split(':');
+    if (time.length == 2) {
+      final hour = int.tryParse(time[0]);
+      final minute = int.tryParse(time[1]);
+      if (hour != null &&
+          minute != null &&
+          hour >= 0 &&
+          hour < 24 &&
+          minute >= 0 &&
+          minute < 60)
+        _curfew = TimeOfDay(hour: hour, minute: minute);
+    }
+  }
+
+  Future<void> _saveChanges() async {
+    if (_attendance && _attendanceMethods.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Select at least one attendance method or choose No.'),
+        ),
+      );
+      return;
+    }
+    await saveSection({
+      'mess_info': {
+        'attendance_system': _attendance,
+        'attendance_type': _attendance ? _attendanceType : 'None',
+        'attendance_methods': _attendance
+            ? _attendanceMethods.toList()
+            : <String>[],
+        'entry_card_system': _entryCard,
+        'cctv_installed': _cctv,
+        'cctv_areas': _cctv
+            ? _cctvAreas.entries
+                  .where((e) => e.value)
+                  .map((e) => e.key)
+                  .toList()
+            : <String>[],
+        'warden_onsite': _warden,
+        'guard_shifts': _guardShifts.entries
+            .where((e) => e.value)
+            .map((e) => e.key)
+            .toList(),
+        'has_curfew': _hasCurfew,
+        'curfew_time': _hasCurfew
+            ? '${_curfew.hour.toString().padLeft(2, '0')}:${_curfew.minute.toString().padLeft(2, '0')}'
+            : '',
+      },
+    });
+  }
+
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerStepSafety';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+    'totalFloors': widget.totalFloors,
+    'totalRooms': widget.totalRooms,
+    'totalCapacity': widget.totalCapacity,
+    'roomTypes': widget.roomTypes,
+    'facilities': widget.facilities,
+    'messIncluded': widget.messIncluded,
+    'extraMessCharges': widget.extraMessCharges,
+    'messCharges': widget.messCharges,
+    'mealsPerDay': widget.mealsPerDay,
+    'mealType': widget.mealType,
+    'mealTimings': widget.mealTimings,
+    'menuItems': widget.menuItems,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_cctvAreaController': _cctvAreaController.text,
+    '_attendance': _attendance,
+    'attendanceType': _attendanceType,
+    '_entryCard': _entryCard,
+    '_cctv': _cctv,
+    '_warden': _warden,
+    '_hasCurfew': _hasCurfew,
+    '_cctvAreas': _cctvAreas,
+    '_guardShifts': _guardShifts,
+    'curfew': [_curfew.hour, _curfew.minute],
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('_cctvAreaController')) {
+      _cctvAreaController.text = d['_cctvAreaController'] as String;
+    }
+    if (d['attendanceType'] is String) {
+      _selectedAttendanceType = d['attendanceType'];
+    } else {
+      final legacy = OwnerRegistrationDraft.read(
+        widget.ownerEmail,
+      )['OwnerStepRules']?['fields']?['_attendanceTypes'];
+      if (legacy is Map) {
+        for (final entry in legacy.entries) {
+          if (entry.value == true)
+            _selectedAttendanceType = entry.key.toString();
+        }
+      }
+    }
+    if (d.containsKey('_attendance')) {
+      _attendance = d['_attendance'] as bool;
+    }
+    if (d.containsKey('_entryCard')) {
+      _entryCard = d['_entryCard'] as bool;
+    }
+    if (d.containsKey('_cctv')) {
+      _cctv = d['_cctv'] as bool;
+    }
+    if (d.containsKey('_warden')) {
+      _warden = d['_warden'] as bool;
+    }
+    if (d.containsKey('_hasCurfew')) {
+      _hasCurfew = d['_hasCurfew'] as bool;
+    }
+    if (d.containsKey('_cctvAreas')) {
+      _cctvAreas.addAll(Map<String, bool>.from(d['_cctvAreas']));
+    }
+    if (d.containsKey('_guardShifts')) {
+      _guardShifts.addAll(Map<String, bool>.from(d['_guardShifts']));
+    }
+    if (d.containsKey('curfew')) {
+      _curfew = TimeOfDay(hour: d['curfew'][0], minute: d['curfew'][1]);
+    }
+  }
+
+  String? _selectedAttendanceType;
+  String get _attendanceType =>
+      _selectedAttendanceType ?? 'QR-Based (StayBuddy)';
+  Set<String> get _attendanceMethods => _attendanceType
+      .split(', ')
+      .where((method) => _attendanceOptions.containsKey(method))
+      .toSet();
+  static const _attendanceOptions = <String, IconData>{
+    'QR-Based (StayBuddy)': Icons.qr_code_scanner_rounded,
+    'Register-Based': Icons.menu_book_rounded,
+    'Digital': Icons.smartphone_rounded,
+    'Biometric': Icons.fingerprint_rounded,
+  };
   bool _attendance = true;
   bool _entryCard = false;
   bool _cctv = true;
@@ -1370,6 +1689,35 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
     'Common Areas': true,
     'Parking': false,
   };
+  final _cctvAreaController = TextEditingController();
+  String? _cctvAreaError;
+
+  void _addCctvArea() {
+    final area = _cctvAreaController.text.trim();
+    if (area.isEmpty || area.length > 80) {
+      setState(
+        () => _cctvAreaError = 'Enter a location name (up to 80 characters).',
+      );
+      return;
+    }
+    final existing = _cctvAreas.keys.where(
+      (key) => key.toLowerCase() == area.toLowerCase(),
+    );
+    setState(() {
+      final name = existing.isEmpty ? area : existing.first;
+      _cctvAreas[name] = true;
+      _cctvAreaError = null;
+    });
+    _cctvAreaController.clear();
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '$area added to CCTV coverage. You can add another area.',
+        ),
+      ),
+    );
+  }
 
   final Map<String, bool> _guardShifts = {
     'Day': false,
@@ -1398,12 +1746,13 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
     ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
 
     _anim.forward();
+    if (widget.edit != null) _restoreEditSection(widget.edit!.initialData);
   }
 
   @override
   void dispose() {
     _anim.dispose();
-
+    _cctvAreaController.dispose();
     super.dispose();
   }
 
@@ -1460,6 +1809,10 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
   @override
   Widget build(BuildContext context) {
     return _StepShell(
+      editing: widget.edit != null,
+      bottomBar: widget.edit == null
+          ? null
+          : OwnerSaveChangesBar(onSave: _saveChanges, saving: savingSection),
       step: 7,
       title: 'Safety &\nSecurity',
       subtitle: 'Show residents and parents how your hostel stays secure.',
@@ -1482,6 +1835,31 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
               _attendance = value;
             });
           }),
+          if (_attendance) ...[
+            _label('Attendance methods', icon: Icons.how_to_reg_rounded),
+            const Text(
+              'Select all methods used at your hostel.',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            ..._attendanceOptions.entries.map(
+              (entry) => _check(
+                entry.key,
+                _attendanceMethods.contains(entry.key),
+                (enabled) => setState(() {
+                  final methods = _attendanceMethods;
+                  if (enabled) {
+                    methods.add(entry.key);
+                  } else {
+                    methods.remove(entry.key);
+                  }
+                  _selectedAttendanceType = methods.join(', ');
+                }),
+                icon: entry.value,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
 
           _yesNo('Entry card / access system?', _entryCard, (value) {
             setState(() {
@@ -1507,6 +1885,40 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
                 });
               }, icon: _cctvAreaIcon(entry.key));
             }),
+            TextField(
+              controller: _cctvAreaController,
+              style: const TextStyle(color: Color(0xFF183636)),
+              cursorColor: AppTheme.teal,
+              maxLength: 80,
+              decoration: InputDecoration(
+                labelText: 'Other CCTV location',
+                hintText: 'e.g. Staircase, reception, rooftop',
+                floatingLabelBehavior: FloatingLabelBehavior.never,
+                filled: true,
+                fillColor: Colors.white,
+                labelStyle: const TextStyle(color: Color(0xFF425E5E)),
+                hintStyle: const TextStyle(color: Color(0xFF526B6B)),
+                counterStyle: const TextStyle(color: Colors.white70),
+                errorStyle: const TextStyle(color: Color(0xFFFFB5B5)),
+                errorText: _cctvAreaError,
+                suffixIcon: IconButton(
+                  tooltip: 'Add CCTV location',
+                  onPressed: _addCctvArea,
+                  icon: const Icon(Icons.add_circle, color: AppTheme.teal),
+                ),
+              ),
+              onSubmitted: (_) => _addCctvArea(),
+            ),
+            ElevatedButton.icon(
+              onPressed: _addCctvArea,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.teal,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 48),
+              ),
+              icon: const Icon(Icons.add_location_alt_outlined),
+              label: const Text('Add CCTV location'),
+            ),
           ],
 
           _divider(),
@@ -1622,49 +2034,66 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
 
           const SizedBox(height: 20),
 
-          _nextBtn(
-            context,
-            'Next: Rules & Policies',
-            Icons.rule_rounded,
-            OwnerStepRules(
-              ownerEmail: widget.ownerEmail,
-              ownerName: widget.ownerName,
-              hostelName: widget.hostelName,
-              hostelType: widget.hostelType,
-              city: widget.city,
-              address: widget.address,
-              latitude: widget.latitude,
-              longitude: widget.longitude,
-              totalFloors: widget.totalFloors,
-              totalRooms: widget.totalRooms,
-              totalCapacity: widget.totalCapacity,
-              roomTypes: widget.roomTypes,
-              facilities: widget.facilities,
-              messIncluded: widget.messIncluded,
-              extraMessCharges: widget.extraMessCharges,
-              messCharges: widget.messCharges,
-              mealsPerDay: widget.mealsPerDay,
-              mealType: widget.mealType,
-              mealTimings: widget.mealTimings,
-              menuItems: widget.menuItems,
-              attendanceSystem: _attendance,
-              entryCardSystem: _entryCard,
-              cctvInstalled: _cctv,
-              cctvAreas: _cctvAreas.entries
-                  .where((e) => e.value)
-                  .map((e) => e.key)
-                  .toList(),
-              wardenOnsite: _warden,
-              guardShifts: _guardShifts.entries
-                  .where((e) => e.value)
-                  .map((e) => e.key)
-                  .toList(),
-              hasCurfew: _hasCurfew,
-              curfewTime: _hasCurfew
-                  ? '${_curfew.hour.toString().padLeft(2, '0')}:${_curfew.minute.toString().padLeft(2, '0')}'
-                  : '',
+          if (widget.edit == null)
+            _nextBtn(
+              context,
+              'Next: Rules & Policies',
+              Icons.rule_rounded,
+              OwnerStepRules(
+                ownerEmail: widget.ownerEmail,
+                ownerName: widget.ownerName,
+                hostelName: widget.hostelName,
+                hostelType: widget.hostelType,
+                city: widget.city,
+                address: widget.address,
+                area: widget.area,
+                latitude: widget.latitude,
+                longitude: widget.longitude,
+                totalFloors: widget.totalFloors,
+                totalRooms: widget.totalRooms,
+                totalCapacity: widget.totalCapacity,
+                roomTypes: widget.roomTypes,
+                facilities: widget.facilities,
+                messIncluded: widget.messIncluded,
+                extraMessCharges: widget.extraMessCharges,
+                messCharges: widget.messCharges,
+                mealsPerDay: widget.mealsPerDay,
+                mealType: widget.mealType,
+                mealTimings: widget.mealTimings,
+                menuItems: widget.menuItems,
+                attendanceSystem: _attendance,
+                attendanceType: _attendance ? _attendanceType : 'None',
+                entryCardSystem: _entryCard,
+                cctvInstalled: _cctv,
+                cctvAreas: (_cctv ? _cctvAreas : <String, bool>{}).entries
+                    .where((e) => e.value)
+                    .map((e) => e.key)
+                    .toList(),
+                wardenOnsite: _warden,
+                guardShifts: _guardShifts.entries
+                    .where((e) => e.value)
+                    .map((e) => e.key)
+                    .toList(),
+                hasCurfew: _hasCurfew,
+                curfewTime: _hasCurfew
+                    ? '${_curfew.hour.toString().padLeft(2, '0')}:${_curfew.minute.toString().padLeft(2, '0')}'
+                    : '',
+              ),
+              canContinue: () {
+                if (_attendance && _attendanceMethods.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Select at least one attendance method, or choose No for attendance.',
+                      ),
+                    ),
+                  );
+                  return false;
+                }
+                saveDraftNow();
+                return true;
+              },
             ),
-          ),
         ],
       ),
     );
@@ -1698,12 +2127,14 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
 // =============================================================================
 
 class OwnerStepRules extends StatefulWidget {
+  final OwnerSectionEdit? edit;
   final String ownerEmail;
   final String ownerName;
   final String hostelName;
   final String hostelType;
   final String city;
   final String address;
+  final String area;
 
   final double latitude;
   final double longitude;
@@ -1720,6 +2151,7 @@ class OwnerStepRules extends StatefulWidget {
   final List<String> mealTimings;
   final List<String> menuItems;
   final bool attendanceSystem;
+  final String attendanceType;
   final bool entryCardSystem;
   final bool cctvInstalled;
   final List<String> cctvAreas;
@@ -1730,12 +2162,14 @@ class OwnerStepRules extends StatefulWidget {
 
   const OwnerStepRules({
     super.key,
+    this.edit,
     required this.ownerEmail,
     required this.ownerName,
     required this.hostelName,
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
     required this.totalFloors,
@@ -1751,6 +2185,7 @@ class OwnerStepRules extends StatefulWidget {
     required this.mealTimings,
     required this.menuItems,
     required this.attendanceSystem,
+    this.attendanceType = 'QR-Based (StayBuddy)',
     required this.entryCardSystem,
     required this.cctvInstalled,
     required this.cctvAreas,
@@ -1765,12 +2200,133 @@ class OwnerStepRules extends StatefulWidget {
 }
 
 class _OwnerStepRulesState extends State<OwnerStepRules>
-    with SingleTickerProviderStateMixin {
-  final Map<String, bool> _attendanceTypes = {
-    'Register-Based': true,
-    'Digital': false,
-    'Biometric': false,
+    with
+        SingleTickerProviderStateMixin,
+        OwnerDraftState<OwnerStepRules>,
+        OwnerSectionEditState<OwnerStepRules> {
+  @override
+  OwnerSectionEdit? get sectionEdit => widget.edit;
+
+  void _restoreEditSection(Map<String, dynamic> data) {
+    final p = Map<String, dynamic>.from(data['mess_info'] as Map? ?? {});
+    _lateEntry = p['late_entry_allowed'] == true;
+    _parentNotif = p['parent_absence_notification'] == true;
+    _finePolicy = p['fine_policy'] == true;
+    _fineCtrl.text = p['fine_details']?.toString() ?? '';
+    final policy = p['guest_policy']?.toString() ?? 'Not Allowed';
+    for (final key in _guestPolicy.keys.toList()) {
+      _guestPolicy[key] = key == policy;
+    }
+    for (final key in _paymentMethods.keys.toList()) {
+      _paymentMethods[key] = false;
+    }
+    for (final method in p['payment_methods'] as List? ?? const []) {
+      _paymentMethods[method.toString()] = true;
+    }
+    _rules
+      ..clear()
+      ..addAll((data['rules'] as List? ?? const []).map((e) => e.toString()));
+  }
+
+  Future<void> _saveChanges() async {
+    await saveSection({
+      'rules': List<String>.from(_rules),
+      'mess_info': {
+        'late_entry_allowed': _lateEntry,
+        'parent_absence_notification': _parentNotif,
+        'guest_policy': _guestPolicy.entries
+            .firstWhere(
+              (e) => e.value,
+              orElse: () => const MapEntry('Not Allowed', true),
+            )
+            .key,
+        'payment_methods': _paymentMethods.entries
+            .where((e) => e.value)
+            .map((e) => e.key)
+            .toList(),
+        'fine_policy': _finePolicy,
+        'fine_details': _finePolicy ? _fineCtrl.text.trim() : '',
+      },
+    });
+  }
+
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerStepRules';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+    'totalFloors': widget.totalFloors,
+    'totalRooms': widget.totalRooms,
+    'totalCapacity': widget.totalCapacity,
+    'roomTypes': widget.roomTypes,
+    'facilities': widget.facilities,
+    'messIncluded': widget.messIncluded,
+    'extraMessCharges': widget.extraMessCharges,
+    'messCharges': widget.messCharges,
+    'mealsPerDay': widget.mealsPerDay,
+    'mealType': widget.mealType,
+    'mealTimings': widget.mealTimings,
+    'menuItems': widget.menuItems,
+    'attendanceSystem': widget.attendanceSystem,
+    'attendanceType': widget.attendanceType,
+    'entryCardSystem': widget.entryCardSystem,
+    'cctvInstalled': widget.cctvInstalled,
+    'cctvAreas': widget.cctvAreas,
+    'wardenOnsite': widget.wardenOnsite,
+    'guardShifts': widget.guardShifts,
+    'hasCurfew': widget.hasCurfew,
+    'curfewTime': widget.curfewTime,
   };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_fineCtrl': _fineCtrl.text,
+    '_ruleCtrl': _ruleCtrl.text,
+    '_lateEntry': _lateEntry,
+    '_parentNotif': _parentNotif,
+    '_finePolicy': _finePolicy,
+    '_rules': _rules,
+    '_guestPolicy': _guestPolicy,
+    '_paymentMethods': _paymentMethods,
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('_fineCtrl')) {
+      _fineCtrl.text = d['_fineCtrl'] as String;
+    }
+    if (d.containsKey('_ruleCtrl')) {
+      _ruleCtrl.text = d['_ruleCtrl'] as String;
+    }
+    if (d.containsKey('_lateEntry')) {
+      _lateEntry = d['_lateEntry'] as bool;
+    }
+    if (d.containsKey('_parentNotif')) {
+      _parentNotif = d['_parentNotif'] as bool;
+    }
+    if (d.containsKey('_finePolicy')) {
+      _finePolicy = d['_finePolicy'] as bool;
+    }
+    if (d.containsKey('_rules')) {
+      _rules
+        ..clear()
+        ..addAll(List<String>.from(d['_rules']));
+    }
+    if (d.containsKey('_guestPolicy')) {
+      _guestPolicy.addAll(Map<String, bool>.from(d['_guestPolicy']));
+    }
+    if (d.containsKey('_paymentMethods')) {
+      _paymentMethods.addAll(Map<String, bool>.from(d['_paymentMethods']));
+    }
+  }
 
   bool _lateEntry = false;
   bool _parentNotif = true;
@@ -1787,6 +2343,60 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
     'JazzCash': false,
     'EasyPaisa': false,
   };
+
+  Future<void> _addPaymentMethod() async {
+    var name = '';
+    String? error;
+    final result = await showDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) {
+          void add() {
+            final value = name.trim();
+            if (value.isEmpty || value.length > 60) {
+              update(
+                () => error = 'Enter a method name (up to 60 characters).',
+              );
+              return;
+            }
+            Navigator.pop(dialogContext, value);
+          }
+
+          return AlertDialog(
+            title: const Text('Other payment method'),
+            content: TextField(
+              autofocus: true,
+              maxLength: 60,
+              style: const TextStyle(color: Color(0xFF183636)),
+              decoration: InputDecoration(
+                labelText: 'Payment method name',
+                hintText: 'e.g. Raast, SadaPay, NayaPay',
+                labelStyle: const TextStyle(color: Color(0xFF425E5E)),
+                hintStyle: const TextStyle(color: Color(0xFF526B6B)),
+                errorText: error,
+              ),
+              onChanged: (value) => name = value,
+              onSubmitted: (_) => add(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              TextButton(onPressed: add, child: const Text('Add method')),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted || result == null) return;
+    final existing = _paymentMethods.keys.where(
+      (key) => key.toLowerCase() == result.toLowerCase(),
+    );
+    final key = existing.isEmpty ? result : existing.first;
+    setState(() => _paymentMethods[key] = true);
+  }
 
   bool _finePolicy = false;
 
@@ -1817,6 +2427,7 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
     ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
 
     _anim.forward();
+    if (widget.edit != null) _restoreEditSection(widget.edit!.initialData);
   }
 
   @override
@@ -1827,16 +2438,6 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
     _ruleCtrl.dispose();
 
     super.dispose();
-  }
-
-  void _selectAttendanceType(String key) {
-    setState(() {
-      for (final item in _attendanceTypes.keys) {
-        _attendanceTypes[item] = false;
-      }
-
-      _attendanceTypes[key] = true;
-    });
   }
 
   void _selectGuestPolicy(String key) {
@@ -1872,9 +2473,13 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
   @override
   Widget build(BuildContext context) {
     return _StepShell(
+      editing: widget.edit != null,
+      bottomBar: widget.edit == null
+          ? null
+          : OwnerSaveChangesBar(onSave: _saveChanges, saving: savingSection),
       step: 8,
       title: 'Rules &\nPolicies',
-      subtitle: 'Define hostel regulations, attendance and payment options.',
+      subtitle: 'Define hostel regulations and payment options.',
       anim: _anim,
       fade: _fade,
       slide: _slide,
@@ -1883,18 +2488,6 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
         title: 'Hostel Policies',
         subtitle: 'Set operational rules for residents',
         children: [
-          _label('Attendance Type', icon: Icons.how_to_reg_rounded),
-
-          ..._attendanceTypes.entries.map((entry) {
-            return _check(entry.key, entry.value, (_) {
-              _selectAttendanceType(entry.key);
-            }, icon: _attendanceIcon(entry.key));
-          }),
-
-          _divider(),
-
-          const SizedBox(height: 9),
-
           _yesNo('Late entry allowed?', _lateEntry, (value) {
             setState(() {
               _lateEntry = value;
@@ -1968,14 +2561,16 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
 
                       const SizedBox(width: 6),
 
-                      Text(
-                        entry.key,
-                        style: GoogleFonts.dmSans(
-                          color: selected
-                              ? Colors.white
-                              : Colors.white.withOpacity(0.64),
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
+                      Flexible(
+                        child: Text(
+                          entry.key,
+                          style: GoogleFonts.dmSans(
+                            color: selected
+                                ? Colors.white
+                                : Colors.white.withOpacity(0.64),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
@@ -1985,10 +2580,19 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
             }).toList(),
           ),
 
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _addPaymentMethod,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.tealMint,
+              side: const BorderSide(color: AppTheme.tealMint),
+              minimumSize: const Size(double.infinity, 46),
+            ),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add another payment method'),
+          ),
+          const SizedBox(height: 16),
           _divider(),
-
-          const SizedBox(height: 9),
-
           _yesNo('Fine policy for violations?', _finePolicy, (value) {
             setState(() {
               _finePolicy = value;
@@ -2040,70 +2644,61 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
 
           const SizedBox(height: 20),
 
-          _nextBtn(
-            context,
-            'Next: Photos & Videos',
-            Icons.photo_library_rounded,
-            OwnerStepImages(
-              ownerEmail: widget.ownerEmail,
-              ownerName: widget.ownerName,
-              hostelName: widget.hostelName,
-              hostelType: widget.hostelType,
-              city: widget.city,
-              address: widget.address,
-              latitude: widget.latitude,
-              longitude: widget.longitude,
-              totalFloors: widget.totalFloors,
-              totalRooms: widget.totalRooms,
-              totalCapacity: widget.totalCapacity,
-              roomTypes: widget.roomTypes,
-              facilities: widget.facilities,
-              messIncluded: widget.messIncluded,
-              extraMessCharges: widget.extraMessCharges,
-              messCharges: widget.messCharges,
-              mealsPerDay: widget.mealsPerDay,
-              mealType: widget.mealType,
-              mealTimings: widget.mealTimings,
-              menuItems: widget.menuItems,
-              attendanceSystem: widget.attendanceSystem,
-              entryCardSystem: widget.entryCardSystem,
-              cctvInstalled: widget.cctvInstalled,
-              cctvAreas: widget.cctvAreas,
-              wardenOnsite: widget.wardenOnsite,
-              guardShifts: widget.guardShifts,
-              hasCurfew: widget.hasCurfew,
-              curfewTime: widget.curfewTime,
-              attendanceType: _attendanceTypes.entries
-                  .firstWhere((e) => e.value)
-                  .key,
-              lateEntryAllowed: _lateEntry,
-              parentAbsenceNotification: _parentNotif,
-              guestPolicy: _guestPolicy.entries.firstWhere((e) => e.value).key,
-              paymentMethods: _paymentMethods.entries
-                  .where((e) => e.value)
-                  .map((e) => e.key)
-                  .toList(),
-              finePolicy: _finePolicy,
-              fineDetails: _finePolicy ? _fineCtrl.text.trim() : '',
-              additionalRules: List<String>.from(_rules),
+          if (widget.edit == null)
+            _nextBtn(
+              context,
+              'Next: Photos & Videos',
+              Icons.photo_library_rounded,
+              OwnerStepImages(
+                ownerEmail: widget.ownerEmail,
+                ownerName: widget.ownerName,
+                hostelName: widget.hostelName,
+                hostelType: widget.hostelType,
+                city: widget.city,
+                address: widget.address,
+                area: widget.area,
+                latitude: widget.latitude,
+                longitude: widget.longitude,
+                totalFloors: widget.totalFloors,
+                totalRooms: widget.totalRooms,
+                totalCapacity: widget.totalCapacity,
+                roomTypes: widget.roomTypes,
+                facilities: widget.facilities,
+                messIncluded: widget.messIncluded,
+                extraMessCharges: widget.extraMessCharges,
+                messCharges: widget.messCharges,
+                mealsPerDay: widget.mealsPerDay,
+                mealType: widget.mealType,
+                mealTimings: widget.mealTimings,
+                menuItems: widget.menuItems,
+                attendanceSystem: widget.attendanceSystem,
+                entryCardSystem: widget.entryCardSystem,
+                cctvInstalled: widget.cctvInstalled,
+                cctvAreas: widget.cctvAreas,
+                wardenOnsite: widget.wardenOnsite,
+                guardShifts: widget.guardShifts,
+                hasCurfew: widget.hasCurfew,
+                curfewTime: widget.curfewTime,
+                attendanceType: widget.attendanceSystem
+                    ? widget.attendanceType
+                    : 'None',
+                lateEntryAllowed: _lateEntry,
+                parentAbsenceNotification: _parentNotif,
+                guestPolicy: _guestPolicy.entries
+                    .firstWhere((e) => e.value)
+                    .key,
+                paymentMethods: _paymentMethods.entries
+                    .where((e) => e.value)
+                    .map((e) => e.key)
+                    .toList(),
+                finePolicy: _finePolicy,
+                fineDetails: _finePolicy ? _fineCtrl.text.trim() : '',
+                additionalRules: List<String>.from(_rules),
+              ),
             ),
-          ),
         ],
       ),
     );
-  }
-
-  IconData _attendanceIcon(String value) {
-    switch (value) {
-      case 'Digital':
-        return Icons.smartphone_rounded;
-
-      case 'Biometric':
-        return Icons.fingerprint_rounded;
-
-      default:
-        return Icons.menu_book_rounded;
-    }
   }
 
   IconData _guestIcon(String value) {

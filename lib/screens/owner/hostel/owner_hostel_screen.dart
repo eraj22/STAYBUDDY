@@ -6,6 +6,7 @@ import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/video_background.dart';
 import '../../../api.dart';
 import 'hostel_profile_editor_screen.dart';
+import '../../owner_floor_room_setup_screen.dart';
 
 class OwnerHostelScreen extends StatefulWidget {
   final String ownerName;
@@ -135,8 +136,10 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
       for (final item in hostels) {
         if (item is Map) {
           final data = Map<String, dynamic>.from(item);
-          if (data['name']?.toString().trim().toLowerCase() ==
-              widget.hostelName.trim().toLowerCase()) {
+          if (_hostelId != null
+              ? data['id'].toString() == _hostelId.toString()
+              : data['name']?.toString().trim().toLowerCase() ==
+                    widget.hostelName.trim().toLowerCase()) {
             hostel = data;
             break;
           }
@@ -179,8 +182,12 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
         // only a discovery/listing concern, not an "inactive hostel" state.
         final listingState =
             hostel['publication_status']?.toString().toLowerCase() ?? '';
-        _isActive = !['inactive', 'archived', 'deactivated']
-            .contains(listingState);
+        _isActive = ![
+          'suspended',
+          'inactive',
+          'archived',
+          'deactivated',
+        ].contains(listingState);
         _totalRooms =
             int.tryParse(
               (summary?['total_rooms'] ?? hostel['total_rooms'])?.toString() ??
@@ -387,13 +394,6 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
               _glassCircleButton(
                 icon: Icons.edit_rounded,
                 onTap: _openEditHostel,
-              ),
-
-              const SizedBox(width: 8),
-
-              _glassCircleButton(
-                icon: Icons.more_horiz_rounded,
-                onTap: _showMoreMenu,
               ),
             ],
           ),
@@ -1172,36 +1172,53 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   Widget _buildContactCard() {
     return _glassCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-      child: Column(
+      child: Stack(
         children: [
-          _infoRow(
-            icon: Icons.person_outline_rounded,
-            label: 'Owner',
-            value: widget.ownerName,
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 40),
+                child: _infoRow(
+                  icon: Icons.person_outline_rounded,
+                  label: 'Owner',
+                  value: widget.ownerName,
+                ),
+              ),
+
+              _darkDivider(),
+
+              _infoRow(
+                icon: Icons.alternate_email_rounded,
+                label: 'Owner Email',
+                value: widget.ownerEmail,
+              ),
+
+              _darkDivider(),
+
+              _infoRow(
+                icon: Icons.phone_outlined,
+                label: 'Hostel Phone',
+                value: _phone.isEmpty ? 'Add hostel phone' : _phone,
+              ),
+
+              _darkDivider(),
+
+              _infoRow(
+                icon: Icons.email_outlined,
+                label: 'Hostel Email',
+                value: _email.isEmpty ? 'Add hostel email' : _email,
+              ),
+            ],
           ),
-
-          _darkDivider(),
-
-          _infoRow(
-            icon: Icons.alternate_email_rounded,
-            label: 'Owner Email',
-            value: widget.ownerEmail,
-          ),
-
-          _darkDivider(),
-
-          _infoRow(
-            icon: Icons.phone_outlined,
-            label: 'Hostel Phone',
-            value: _phone,
-          ),
-
-          _darkDivider(),
-
-          _infoRow(
-            icon: Icons.email_outlined,
-            label: 'Hostel Email',
-            value: _email,
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IconButton(
+              onPressed: _openEditHostel,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              color: AppTheme.tealMint,
+              tooltip: 'Edit contact details',
+            ),
           ),
         ],
       ),
@@ -1307,10 +1324,44 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   }
 
   Future<void> _openEditor({String initialSection = 'details'}) async {
+    if (initialSection == 'rooms') {
+      final id = _hostelId;
+      if (id == null) return;
+      try {
+        final rooms = await Api().getHostelRooms(id);
+        if (!mounted) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OwnerFloorRoomSetupScreen(
+              ownerEmail: widget.ownerEmail,
+              ownerName: widget.ownerName,
+              hostelName: _hostelName,
+              hostelType: _hostelType,
+              city: _city,
+              address: _address,
+              latitude: 0,
+              longitude: 0,
+              initialRooms: rooms
+                  .whereType<Map>()
+                  .map((r) => Map<String, dynamic>.from(r))
+                  .toList(),
+              onSave: (rooms, floors) =>
+                  Api().saveOwnerRoomPlan(id, rooms, floors),
+            ),
+          ),
+        );
+        if (mounted) await _loadHostelData();
+      } catch (error) {
+        if (mounted) _showMessage('Could not load rooms: $error');
+      }
+      return;
+    }
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => HostelProfileEditorScreen(
+          hostelId: _hostelId,
           hostelName: _hostelName,
           initialSection: initialSection,
         ),
@@ -1318,8 +1369,11 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
     );
 
     if (result == null) {
+      if (mounted) await _loadHostelData();
       return;
     }
+
+    if (!mounted) return;
 
     setState(() {
       _hostelName = result['hostelName']?.toString() ?? _hostelName;
@@ -1338,7 +1392,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
     if (!mounted) return;
     await _loadHostelData();
     if (!mounted) return;
-    _showMessage('Hostel information database mein update ho gayi.');
+    _showMessage('Hostel information has been updated.');
   }
 
   // ===========================================================================
@@ -1473,11 +1527,16 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   void _showMoreMenu() {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: false,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         return SafeArea(
           top: false,
           child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
+            ),
             margin: const EdgeInsets.all(12),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1485,67 +1544,79 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
               borderRadius: BorderRadius.circular(26),
               border: Border.all(color: AppTheme.tealMint.withOpacity(0.18)),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(3),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
                     ),
                   ),
-                ),
 
-                _menuTile(
-                  icon: Icons.edit_outlined,
-                  title: 'Edit Hostel',
-                  subtitle: 'Update hostel information',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
+                  _menuTile(
+                    icon: Icons.edit_outlined,
+                    title: 'Edit Hostel',
+                    subtitle: 'Basic details, phone, email and settings',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
 
-                    _openEditHostel();
-                  },
-                ),
+                      _openEditHostel();
+                    },
+                  ),
 
-                _menuTile(
-                  icon: Icons.add_photo_alternate_outlined,
-                  title: 'Hostel Photos',
-                  subtitle: 'Manage hostel images and gallery',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openEditor(initialSection: 'photos');
-                  },
-                ),
+                  _menuTile(
+                    icon: Icons.add_photo_alternate_outlined,
+                    title: 'Hostel Photos',
+                    subtitle: 'Manage hostel images and gallery',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openEditor(initialSection: 'photos');
+                    },
+                  ),
 
-                _menuTile(
-                  icon: Icons.location_on_outlined,
-                  title: 'Location & Map',
-                  subtitle: 'Update hostel map location',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openEditor(initialSection: 'location');
-                  },
-                ),
+                  _menuTile(
+                    icon: Icons.location_on_outlined,
+                    title: 'Location & Map',
+                    subtitle: 'Update hostel map location',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openEditor(initialSection: 'location');
+                    },
+                  ),
 
-                _menuTile(
-                  icon: _isActive
-                      ? Icons.pause_circle_outline_rounded
-                      : Icons.play_circle_outline_rounded,
-                  title: _isActive ? 'Deactivate Hostel' : 'Activate Hostel',
-                  subtitle: _isActive
-                      ? 'Temporarily disable hostel listing'
-                      : 'Restore hostel listing',
-                  onTap: () {
-                    Navigator.pop(sheetContext);
+                  _menuTile(
+                    icon: Icons.bed_outlined,
+                    title: 'Floors, Rooms & Beds',
+                    subtitle:
+                        'Add floors and rooms; update rent and facilities',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openEditor(initialSection: 'rooms');
+                    },
+                  ),
+                  _menuTile(
+                    icon: _isActive
+                        ? Icons.pause_circle_outline_rounded
+                        : Icons.play_circle_outline_rounded,
+                    title: _isActive ? 'Deactivate Hostel' : 'Activate Hostel',
+                    subtitle: _isActive
+                        ? 'Temporarily disable hostel listing'
+                        : 'Restore hostel listing',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
 
-                    _confirmStatusChange();
-                  },
-                ),
-              ],
+                      _confirmStatusChange();
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -1632,6 +1703,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   void _confirmStatusChange() {
     showDialog(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: const Color(0xFF082C2F),

@@ -1,6 +1,9 @@
 {
   "model": "Logistic Regression + TF-IDF (word+char ngrams)",
-  "accuracy": 0.9955,
+  "held_out_accuracy": 0.7647,
+  "evaluation_method": "de-duplicated original complaints; untouched stratified 80/20 holdout; templates used only in training",
+  "dataset_kind": "synthetic_demo",
+  "accuracy_note": "Validation score is for this synthetic/demo dataset only and is not a production accuracy claim.",
   "categories": [
     "Billing/Payment Dispute",
     "Cleanliness",
@@ -29,12 +32,8 @@
       "Warn the noisy party and enforce quiet hours."
     ],
     "Other": [
-  "Review student request and respond within 48 hours.",
-  "Discuss with student to understand the full issue.",
-  "For room change requests — check availability and process within 3 days.",
-  "For curfew concerns — discuss with hostel management.",
-  "Escalate to owner if cannot resolve at warden level."
-  ],
+      "Review student request and respond within 48 hours."
+    ],
     "Roommate Issue": [
       "Mediate between roommates; offer room change if needed."
     ],
@@ -52,55 +51,53 @@
       "Overcharging"
     ],
     "Cleanliness": [
-      "Room Cleaning",
-      "Pest Control",
       "Common Area",
+      "Pest Control",
+      "Room Cleaning",
       "Bathroom"
     ],
     "Food Quality": [
       "Portion Size",
       "Hygiene",
-      "Spoilage/Poisoning",
-      "Taste"
+      "Taste",
+      "Spoilage/Poisoning"
     ],
     "Maintenance": [
       "Other Maintenance",
-      "AC",
-      "Plumbing",
+      "Electrical",
+      "Door/Window",
       "Furniture",
-      "Door/Window"
+      "Plumbing"
     ],
     "Noise/Disturbance": [
       "External Noise",
-      "Roommate Noise",
-      "Night Noise"
+      "Night Noise",
+      "Roommate Noise"
     ],
     "Other": [
-      "Suggestion",
       "General",
-      "Room Change",
-      "Curfew"
+      "Suggestion",
+      "Room Change"
     ],
     "Roommate Issue": [
-      "Personal Space",
       "Cleanliness",
-      "Guests",
+      "Personal Space",
       "Noise"
     ],
     "Safety/Security": [
+      "Unauthorized Entry",
       "Security Guard",
-      "Theft",
-      "CCTV Issue",
-      "Unauthorized Entry"
+      "Theft"
     ],
     "Staff Behavior": [
-      "Security",
       "Warden",
-      "Cleaner",
-      "Cook"
+      "Cook",
+      "Security",
+      "Cleaner"
     ]
   },
-  "n_train": 888,
-  "n_test": 222,
-  "augmented_total": 1110
+  "n_train": 174,
+  "n_test": 17,
+  "training_total_after_augmentation": 174,
+  "deduplicated_original_total": 81
 }

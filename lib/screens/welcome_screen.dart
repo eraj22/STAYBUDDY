@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../theme/responsive.dart';
 import '../widgets/video_scaffold.dart';
 import '../widgets/app_button.dart';
+import '../widgets/responsive_shell.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -59,8 +60,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         child: ScaleTransition(
           scale: _bgScale,
           child: SafeArea(
-            child: Column(
-              children: [
+            child: ResponsiveShell.isWebPreview(context)
+                ? _buildWebWelcome(context)
+                : Column(
+                    children: [
                 // Top illustration area — flexes to fill whatever space
                 // is left above the bottom card, on any screen height.
                 Expanded(
@@ -100,17 +103,169 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                 // never a hardcoded pixel value, so it never overflows
                 // on short devices (iPhone SE, small Android phones).
                 _buildBottomCard(context),
-              ],
-            ),
+                    ],
+                  ),
           ),
         ),
       ),
     );
   }
 
+  Widget _buildWebWelcome(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 820;
+              final copy = _buildWebWelcomeCopy(context);
+              final illustration = _buildWebWelcomeIllustration(context);
+
+              if (compact) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [illustration, const SizedBox(height: 28), copy],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(flex: 11, child: copy),
+                  const SizedBox(width: 48),
+                  Expanded(flex: 9, child: illustration),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWebWelcomeCopy(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(.12),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withOpacity(.2)),
+          ),
+          child: Text(
+            'STUDENT HOUSING',
+            style: GoogleFonts.dmSans(
+              color: Colors.white.withOpacity(.86),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        Text(
+          'Find your\nperfect stay',
+          style: GoogleFonts.playfairDisplay(
+            fontSize: 54,
+            height: 1.04,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Text(
+            'Discover verified hostels near your university with real-time availability and AI-powered recommendations.',
+            style: GoogleFonts.dmSans(
+              fontSize: 16,
+              height: 1.55,
+              color: Colors.white.withOpacity(.78),
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        const Wrap(
+          spacing: 9,
+          runSpacing: 9,
+          children: [
+            _FeaturePill(icon: Icons.verified_rounded, label: 'Verified'),
+            _FeaturePill(icon: Icons.location_on_rounded, label: 'Nearby'),
+            _FeaturePill(icon: Icons.star_rounded, label: 'AI Picks'),
+          ],
+        ),
+        const SizedBox(height: 28),
+        SizedBox(
+          width: 220,
+          child: AppPrimaryButton(
+            label: 'Get started',
+            trailingIcon: Icons.arrow_forward_rounded,
+            onPressed: () => Navigator.pushReplacementNamed(context, Routes.role),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWebWelcomeIllustration(BuildContext context) {
+    return Container(
+      height: 380,
+      decoration: BoxDecoration(
+        color: const Color(0xFF003C3F).withOpacity(.54),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white.withOpacity(.18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(.14),
+            blurRadius: 32,
+            offset: const Offset(0, 18),
+          ),
+        ],
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+            top: 28,
+            right: 34,
+            child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppTheme.tealMint.withOpacity(.12),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 24,
+            left: 22,
+            child: Container(
+              width: 95,
+              height: 95,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppTheme.tealMint.withOpacity(.09),
+              ),
+            ),
+          ),
+          Transform.scale(
+            scale: .86,
+            child: _buildCityIllustration(context),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCityIllustration(BuildContext context) {
     final short = context.isShortScreen;
-    return Padding(
+    final content = Padding(
       padding: EdgeInsets.symmetric(horizontal: context.wp(32)),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -195,6 +350,14 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         ],
       ),
     );
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: ResponsiveShell.isWebPreview(context) ? 900 : double.infinity,
+        ),
+        child: content,
+      ),
+    );
   }
 
   Widget _buildBuilding(
@@ -250,14 +413,23 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
   Widget _buildBottomCard(BuildContext context) {
     final short = context.isShortScreen;
-    return Container(
+    final webPreview = ResponsiveShell.isWebPreview(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: webPreview ? 640 : double.infinity,
+        ),
+        child: Container(
       width: double.infinity,
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.62,
+        maxHeight: MediaQuery.of(context).size.height * (webPreview ? 0.72 : 0.62),
       ),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppTheme.bg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        borderRadius: BorderRadius.all(Radius.circular(webPreview ? 28 : 30)),
+        border: webPreview
+            ? Border.all(color: AppTheme.tealMint.withOpacity(.18))
+            : null,
       ),
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -270,19 +442,20 @@ class _WelcomeScreenState extends State<WelcomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: EdgeInsets.only(
-                  bottom: short ? context.hp(14) : context.hp(22),
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.border,
-                  borderRadius: BorderRadius.circular(2),
+            if (!webPreview)
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: EdgeInsets.only(
+                    bottom: short ? context.hp(14) : context.hp(22),
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
 
             Text(
               'Find your\nperfect stay',
@@ -315,13 +488,20 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             ),
             SizedBox(height: short ? context.hp(16) : context.hp(28)),
 
-            AppPrimaryButton(
-              label: 'Get started',
-              trailingIcon: Icons.arrow_forward_rounded,
-              onPressed: () =>
-                  Navigator.pushReplacementNamed(context, Routes.role),
+            Center(
+              child: SizedBox(
+                width: webPreview ? 280 : double.infinity,
+                child: AppPrimaryButton(
+                  label: 'Get started',
+                  trailingIcon: Icons.arrow_forward_rounded,
+                  onPressed: () =>
+                      Navigator.pushReplacementNamed(context, Routes.role),
+                ),
+              ),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );

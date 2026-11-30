@@ -238,7 +238,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
             VALUES ($1,$2,($3::timestamptz AT TIME ZONE $4)::date,'absent_at_curfew',$5::jsonb) ON CONFLICT DO NOTHING RETURNING id`, [hostelId, student.user_id, setting.curfew_at, setting.timezone, JSON.stringify({ last_attendance_event_id: latest.rows[0].id, evaluated_at: asOf.toISOString() })]);
           if (exception.rowCount) {
             created += 1;
-            const parents = await client.query(`SELECT l.parent_user_id FROM parent_student_links l JOIN student_attendance_notification_permissions permission ON permission.parent_student_link_id=l.id AND permission.allowed=true LEFT JOIN parent_attendance_preferences p ON p.parent_user_id=l.parent_user_id AND p.student_user_id=l.student_user_id WHERE l.student_user_id=$1 AND l.status='active' AND COALESCE(p.notify_curfew,true)`, [student.user_id]);
+            const parents = await client.query(`SELECT l.parent_user_id FROM parent_student_links l WHERE l.student_user_id=$1 AND l.status='active'`, [student.user_id]);
             for (const parent of parents.rows) await createNotification(client, parent.parent_user_id, "attendance_exception", "Student absent at curfew", "Your linked student is recorded outside the hostel after curfew.", { attendance_exception_id: exception.rows[0].id, student_id: student.user_id, hostel_id: hostelId }, "attendance_updates");
           }
         }
@@ -338,7 +338,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
           'A corrected attendance record may require a refund for a paid fine.',
           { action_id: actionId, attendance_event_id: eventId }, 'attendance_updates');
       }
-      const parents = await client.query(`SELECT l.parent_user_id FROM parent_student_links l JOIN student_attendance_notification_permissions permission ON permission.parent_student_link_id=l.id AND permission.allowed=true LEFT JOIN parent_attendance_preferences p ON p.parent_user_id=l.parent_user_id AND p.student_user_id=l.student_user_id WHERE l.student_user_id=$1 AND l.status='active' AND COALESCE(p.notify_unusual,true)`, [event.rows[0].student_user_id]);
+      const parents = await client.query(`SELECT l.parent_user_id FROM parent_student_links l WHERE l.student_user_id=$1 AND l.status='active'`, [event.rows[0].student_user_id]);
       for (const parent of parents.rows) await createNotification(client, parent.parent_user_id, "attendance_correction", "Attendance record corrected", "A hostel attendance record for your linked student was corrected by authorized staff.", { attendance_event_id: eventId, student_id: event.rows[0].student_user_id, hostel_id: event.rows[0].hostel_id, direction, occurred_at }, "attendance_updates");
       await client.query("COMMIT");
       res.status(201).json({ correction: result.rows[0], curfew_recalculated: true });

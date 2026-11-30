@@ -1,3 +1,4 @@
+import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -5,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/owner_room_setup_draft.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
+import '../widgets/room_capacity_dialog.dart';
 import '../widgets/video_background.dart';
 import 'owner_step_facilities.dart';
 
@@ -15,8 +17,12 @@ class OwnerFloorRoomSetupScreen extends StatefulWidget {
   final String hostelType;
   final String city;
   final String address;
+  final String area;
   final double latitude;
   final double longitude;
+  final List<Map<String, dynamic>>? initialRooms;
+  final Future<void> Function(List<Map<String, dynamic>> rooms, int floors)?
+  onSave;
 
   const OwnerFloorRoomSetupScreen({
     super.key,
@@ -26,8 +32,11 @@ class OwnerFloorRoomSetupScreen extends StatefulWidget {
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
+    this.initialRooms,
+    this.onSave,
   });
 
   @override
@@ -35,9 +44,128 @@ class OwnerFloorRoomSetupScreen extends StatefulWidget {
       _OwnerFloorRoomSetupScreenState();
 }
 
-class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
+class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
+    with OwnerDraftState<OwnerFloorRoomSetupScreen> {
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerFloorRoomSetupScreen';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    'floors': _floors
+        .map(
+          (f) => {
+            'label': f.labelController.text,
+            'rooms': f.rooms
+                .map(
+                  (r) => {
+                    'number': r.numberController.text,
+                    'rent': r.rentController.text,
+                    'capacity': r.capacity,
+                    'beds': r.bedControllers.map((b) => b.text).toList(),
+                  },
+                )
+                .toList(),
+          },
+        )
+        .toList(),
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('floors')) {
+      for (final f in _floors) {
+        f.dispose();
+      }
+      _floors
+        ..clear()
+        ..addAll(
+          (d['floors'] as List).map(
+            (f) => _FloorDraft(
+              labelController: TextEditingController(text: f['label']),
+              rooms: (f['rooms'] as List)
+                  .map(
+                    (r) => _RoomDraft(
+                      numberController: TextEditingController(
+                        text: r['number'],
+                      ),
+                      rentController: TextEditingController(text: r['rent']),
+                      capacity: r['capacity'],
+                      bedControllers: (r['beds'] as List)
+                          .map((b) => TextEditingController(text: b))
+                          .toList(),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        );
+    }
+  }
+
   final List<_FloorDraft> _floors = [_FloorDraft.create(1)];
   String? _error;
+  bool _saving = false;
+  @override
+  bool get draftEnabled => widget.onSave == null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialRooms != null && widget.initialRooms!.isNotEmpty) {
+      for (final f in _floors) {
+        f.dispose();
+      }
+      _floors.clear();
+      final grouped = <String, _FloorDraft>{};
+      for (final data in widget.initialRooms!) {
+        final label = data['floor_label']?.toString() ?? 'Ground Floor';
+        final floor = grouped.putIfAbsent(
+          label,
+          () => _FloorDraft(
+            labelController: TextEditingController(text: label),
+            rooms: [],
+          ),
+        );
+        final count = int.parse(data['capacity'].toString());
+        final beds = (data['beds'] as List? ?? [])
+            .whereType<Map>()
+            .map((b) => b['bed_number'].toString())
+            .toList();
+        floor.rooms.add(
+          _RoomDraft(
+            id: int.tryParse(data['id'].toString()),
+            amenities: List<String>.from(data['amenities'] as List? ?? []),
+            numberController: TextEditingController(
+              text: data['room_number'].toString(),
+            ),
+            rentController: TextEditingController(
+              text: data['monthly_rent']?.toString() ?? '0',
+            ),
+            capacity: count,
+            bedControllers: List.generate(
+              count,
+              (i) => TextEditingController(
+                text: i < beds.length ? beds[i] : '${i + 1}',
+              ),
+            ),
+          ),
+        );
+      }
+      _floors.addAll(grouped.values);
+    }
+  }
 
   @override
   void dispose() {
@@ -53,6 +181,11 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
       if (change > 0 && _floors.length < 20) {
         _floors.add(_FloorDraft.create(_floors.length + 1));
       } else if (change < 0 && _floors.length > 1) {
+        if (_floors.last.rooms.any((r) => r.id != null)) {
+          _error =
+              'This floor has saved rooms. Move them to another floor before removing it.';
+          return;
+        }
         _floors.removeLast().dispose();
       }
     });
@@ -66,6 +199,13 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
   }
 
   void _removeRoom(_FloorDraft floor, _RoomDraft room) {
+    if (room.id != null) {
+      setState(
+        () => _error =
+            'Saved rooms are retained to protect resident and booking records.',
+      );
+      return;
+    }
     if (floor.rooms.length == 1) {
       setState(() => _error = 'Every floor needs at least one room.');
       return;
@@ -91,7 +231,8 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
     });
   }
 
-  void _next() {
+  Future<void> _next() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     final plannedRooms = <Map<String, dynamic>>[];
     final seenRoomNumbers = <String>{};
@@ -148,6 +289,8 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
           return;
         }
         plannedRooms.add({
+          if (room.id != null) 'id': room.id,
+          'amenities': room.amenities,
           'floor_label': floorLabel,
           'room_number': roomNumber,
           'capacity': room.capacity,
@@ -170,9 +313,24 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
           },
         )
         .toList();
+    if (widget.onSave != null) {
+      setState(() => _saving = true);
+      try {
+        await widget.onSave!(plannedRooms, _floors.length);
+        if (mounted) Navigator.pop(context, true);
+      } catch (error) {
+        if (mounted)
+          setState(() {
+            _saving = false;
+            _error = 'Could not save rooms: $error';
+          });
+      }
+      return;
+    }
     OwnerRoomSetupDraft.replace(plannedRooms);
     setState(() => _error = null);
 
+    saveDraftNow();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -183,6 +341,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
           hostelType: widget.hostelType,
           city: widget.city,
           address: widget.address,
+          area: widget.area,
           latitude: widget.latitude,
           longitude: widget.longitude,
           totalFloors: _floors.length,
@@ -230,27 +389,28 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
             () => Navigator.maybePop(context),
           ),
           const Spacer(),
-          _pill('Step 5 of 9'),
+          _pill(widget.onSave == null ? 'Step 5 of 9' : 'Edit rooms & beds'),
         ],
       ),
       const SizedBox(height: 16),
-      Row(
-        children: List.generate(
-          9,
-          (index) => Expanded(
-            child: Container(
-              height: index < 5 ? 4 : 3,
-              margin: EdgeInsets.only(right: index < 8 ? 5 : 0),
-              decoration: BoxDecoration(
-                color: index < 5
-                    ? AppTheme.tealMint
-                    : Colors.white.withOpacity(.22),
-                borderRadius: BorderRadius.circular(4),
+      if (widget.onSave == null)
+        Row(
+          children: List.generate(
+            9,
+            (index) => Expanded(
+              child: Container(
+                height: index < 5 ? 4 : 3,
+                margin: EdgeInsets.only(right: index < 8 ? 5 : 0),
+                decoration: BoxDecoration(
+                  color: index < 5
+                      ? AppTheme.tealMint
+                      : Colors.white.withOpacity(.22),
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
             ),
           ),
         ),
-      ),
       const SizedBox(height: 16),
       Text(
         'Floor, Room\n& Bed Details',
@@ -263,7 +423,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
       ),
       const SizedBox(height: 10),
       Text(
-        'Set rooms floor-by-floor. Each room can have 1 to 6 named beds.',
+        'Set rooms floor-by-floor. Select a seater or enter a custom number of beds.',
         style: GoogleFonts.dmSans(
           color: Colors.white.withOpacity(.72),
           fontSize: 12.5,
@@ -320,7 +480,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
           width: double.infinity,
           height: 52,
           child: ElevatedButton(
-            onPressed: _next,
+            onPressed: _saving ? null : _next,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.teal,
               foregroundColor: Colors.white,
@@ -332,11 +492,17 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  'Next: Facilities',
-                  style: GoogleFonts.dmSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
+                Flexible(
+                  child: Text(
+                    widget.onSave == null
+                        ? 'Next: Facilities'
+                        : _saving
+                        ? 'Saving…'
+                        : 'Save changes',
+                    style: GoogleFonts.dmSans(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 9),
@@ -522,6 +688,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
   );
 
   Widget _capacityPicker(_RoomDraft room) => DropdownButtonFormField<int>(
+    key: UniqueKey(),
     value: room.capacity,
     isExpanded: true,
     dropdownColor: Colors.white,
@@ -532,6 +699,11 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
     ),
     decoration: _lightDecoration('Seater', null),
     items: [
+      if (room.capacity > 6)
+        DropdownMenuItem(
+          value: room.capacity,
+          child: Text('${room.capacity} Seater'),
+        ),
       for (var capacity = 1; capacity <= 6; capacity++)
         DropdownMenuItem(
           value: capacity,
@@ -542,9 +714,21 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen> {
             softWrap: false,
           ),
         ),
+      const DropdownMenuItem(value: 0, child: Text('Custom…')),
     ],
-    onChanged: (value) {
-      if (value != null) _setCapacity(room, value);
+    onChanged: (value) async {
+      if (value == null) return;
+      if (value == 0) {
+        final custom = await askRoomCapacity(context, room.capacity);
+        if (!mounted) return;
+        if (custom == null) {
+          setState(() {});
+          return;
+        }
+        _setCapacity(room, custom);
+      } else {
+        _setCapacity(room, value);
+      }
     },
   );
 
@@ -703,11 +887,15 @@ class _FloorDraft {
 }
 
 class _RoomDraft {
+  final int? id;
+  List<String> amenities;
   final TextEditingController numberController;
   final TextEditingController rentController;
   int capacity;
   final List<TextEditingController> bedControllers;
   _RoomDraft({
+    this.id,
+    this.amenities = const [],
     required this.numberController,
     required this.rentController,
     required this.capacity,

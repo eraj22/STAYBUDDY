@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../api.dart';
 
 class ParentNotificationsScreen extends StatefulWidget {
   const ParentNotificationsScreen({super.key});
@@ -24,80 +27,28 @@ class _ParentNotificationsScreenState
   static const Color purple = Color(0xFFB7A8FF);
 
   String _selectedFilter = 'All';
+  Timer? _notificationsRefreshTimer;
+  bool _loadingNotifications = false;
 
   final List<String> _filters = const [
     'All',
     'Attendance',
     'Fees',
+    'Penalties',
     'Emergency',
     'General',
   ];
 
-  final List<_ParentNotification> _notifications = [
-    _ParentNotification(
-      title: 'Ali entered the hostel',
-      subtitle: 'Your child entered through the main gate.',
-      time: 'Today • 7:45 AM',
-      type: 'Attendance',
-      icon: Icons.login_rounded,
-      color: green,
-      unread: true,
-    ),
-    _ParentNotification(
-      title: 'Emergency alert received',
-      subtitle:
-          'Ali triggered the emergency button. Hostel administration was also notified.',
-      time: 'Today • 4:25 PM',
-      type: 'Emergency',
-      icon: Icons.emergency_outlined,
-      color: red,
-      unread: true,
-    ),
-    _ParentNotification(
-      title: 'Fee reminder',
-      subtitle:
-          'August hostel fee is due in 5 days.',
-      time: 'Today • 11:15 AM',
-      type: 'Fees',
-      icon: Icons.payments_outlined,
-      color: warning,
-      unread: true,
-    ),
-    _ParentNotification(
-      title: 'Location sharing active',
-      subtitle:
-          'Ali\'s location was updated recently.',
-      time: 'Today • 10:42 AM',
-      type: 'General',
-      icon: Icons.location_on_outlined,
-      color: mint,
-      unread: false,
-    ),
-    _ParentNotification(
-      title: 'New hostel announcement',
-      subtitle:
-          'Dinner timing has been updated to 7:30 PM - 9:30 PM.',
-      time: 'Yesterday • 6:30 PM',
-      type: 'General',
-      icon: Icons.campaign_outlined,
-      color: purple,
-      unread: false,
-    ),
-    _ParentNotification(
-      title: 'Ali left the hostel',
-      subtitle:
-          'Your child exited through the main gate.',
-      time: 'Yesterday • 5:55 PM',
-      type: 'Attendance',
-      icon: Icons.logout_rounded,
-      color: red,
-      unread: false,
-    ),
-  ];
+  List<_ParentNotification> _notifications = [];
 
   @override
   void initState() {
     super.initState();
+    _loadNotifications();
+    _notificationsRefreshTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _loadNotifications(),
+    );
 
     _videoController = VideoPlayerController.asset(
       'assets/images/background.mp4',
@@ -114,8 +65,93 @@ class _ParentNotificationsScreenState
       });
   }
 
+  Future<void> _loadNotifications() async {
+    if (_loadingNotifications) return;
+    _loadingNotifications = true;
+    try {
+      final rows = await Api().getNotifications();
+      // Hostel announcements have their own dedicated screen.  This inbox is
+      // for personal alerts only, so a broadcast is never shown twice.
+      final notifications = rows.whereType<Map>().where((row) {
+        final data = Map<String, dynamic>.from(row);
+        return data['announcement_id'] == null &&
+            data['type']?.toString().toLowerCase() != 'announcement';
+      }).map((row) {
+        final data = Map<String, dynamic>.from(row);
+        final type = _displayType(data['type']?.toString());
+        return _ParentNotification(
+          id: int.tryParse(data['id']?.toString() ?? '') ?? 0,
+          title: data['title']?.toString().trim().isNotEmpty == true
+              ? data['title'].toString()
+              : 'Hostel update',
+          subtitle: data['body']?.toString().trim().isNotEmpty == true
+              ? data['body'].toString()
+              : 'You have a new update from the hostel.',
+          time: _formatTime(data['created_at']?.toString()),
+          type: type,
+          icon: _iconFor(type, data['type']?.toString()),
+          color: _colorFor(type),
+          unread: data['read_at'] == null,
+        );
+      }).toList();
+      if (mounted) setState(() => _notifications = notifications);
+    } catch (_) {
+      if (mounted) setState(() => _notifications = []);
+    } finally {
+      _loadingNotifications = false;
+    }
+  }
+
+  String _displayType(String? rawType) {
+    final value = (rawType ?? '').toLowerCase();
+    if (value.contains('attendance')) return 'Attendance';
+    if (value.contains('fee') || value.contains('payment')) return 'Fees';
+    if (value.contains('penalty')) return 'Penalties';
+    if (value.contains('emergency')) return 'Emergency';
+    return 'General';
+  }
+
+  IconData _iconFor(String type, String? rawType) {
+    if (type == 'Attendance') {
+      return (rawType ?? '').toLowerCase().contains('out')
+          ? Icons.logout_rounded
+          : Icons.login_rounded;
+    }
+    if (type == 'Fees') return Icons.payments_outlined;
+    if (type == 'Penalties') return Icons.gavel_rounded;
+    if (type == 'Emergency') return Icons.emergency_outlined;
+    if ((rawType ?? '').toLowerCase().contains('location')) return Icons.location_on_outlined;
+    if ((rawType ?? '').toLowerCase().contains('announcement')) return Icons.campaign_outlined;
+    return Icons.notifications_outlined;
+  }
+
+  Color _colorFor(String type) {
+    if (type == 'Attendance') return green;
+    if (type == 'Fees') return warning;
+    if (type == 'Penalties') return Colors.orangeAccent;
+    if (type == 'Emergency') return red;
+    return mint;
+  }
+
+  String _formatTime(String? value) {
+    final date = DateTime.tryParse(value ?? '')?.toLocal();
+    if (date == null) return '';
+    final today = DateTime.now();
+    final day = DateTime(date.year, date.month, date.day);
+    final currentDay = DateTime(today.year, today.month, today.day);
+    final label = day == currentDay
+        ? 'Today'
+        : day == currentDay.subtract(const Duration(days: 1))
+            ? 'Yesterday'
+            : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$label • $hour:$minute ${date.hour >= 12 ? 'PM' : 'AM'}';
+  }
+
   @override
   void dispose() {
+    _notificationsRefreshTimer?.cancel();
     _videoController.dispose();
     super.dispose();
   }
@@ -132,7 +168,12 @@ class _ParentNotificationsScreenState
         .toList();
   }
 
-  void _markAllRead() {
+  Future<void> _markAllRead() async {
+    final unread = _notifications.where((item) => item.unread && item.id > 0).toList();
+    try {
+      await Future.wait(unread.map((item) => Api().markNotificationRead(item.id)));
+    } catch (_) {}
+    if (!mounted) return;
     setState(() {
       for (final item in _notifications) {
         item.unread = false;
@@ -350,7 +391,9 @@ class _ParentNotificationsScreenState
                   CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$unreadCount Unread Notifications',
+                  unreadCount == 0
+                      ? 'You are all caught up'
+                      : '$unreadCount unread notification${unreadCount == 1 ? '' : 's'}',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
                     fontSize: 16,
@@ -361,7 +404,9 @@ class _ParentNotificationsScreenState
                 const SizedBox(height: 4),
 
                 Text(
-                  'Attendance, fees, emergency and hostel updates appear here.',
+                  unreadCount == 0
+                      ? 'There are no new notifications right now.'
+                      : 'Attendance, fees, emergency and hostel updates appear here.',
                   style: GoogleFonts.dmSans(
                     color: Colors.white60,
                     fontSize: 10.8,
@@ -473,10 +518,12 @@ class _ParentNotificationsScreenState
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {
-          setState(() {
-            notification.unread = false;
-          });
+        onTap: () async {
+          if (!notification.unread) return;
+          try {
+            if (notification.id > 0) await Api().markNotificationRead(notification.id);
+            if (mounted) setState(() => notification.unread = false);
+          } catch (_) {}
         },
         borderRadius:
             BorderRadius.circular(21),
@@ -705,6 +752,7 @@ class _ParentNotificationsScreenState
 }
 
 class _ParentNotification {
+  final int id;
   final String title;
   final String subtitle;
   final String time;
@@ -714,6 +762,7 @@ class _ParentNotification {
   bool unread;
 
   _ParentNotification({
+    required this.id,
     required this.title,
     required this.subtitle,
     required this.time,

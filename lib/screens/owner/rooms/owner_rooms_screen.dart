@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../../api.dart';
 import '../../../theme.dart';
+import '../../../utils/currency.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/video_background.dart';
 
@@ -1620,7 +1621,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                     return [
                       room['roomNo'].toString(),
                       '${room['totalBeds']} Seater',
-                      'PKR ${room['rent']}',
+                      formatPkr(room['rent']),
                       labels,
                       '$available / ${room['totalBeds']} empty',
                       amenities.isEmpty ? 'None' : amenities,

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../theme.dart';
@@ -8,7 +7,6 @@ import '../../owner_login_screen.dart';
 import '../hostel/hostel_profile_editor_screen.dart';
 import '../../../widgets/owner_feature_frame.dart';
 import '../../../widgets/responsive_shell.dart';
-import '../../../services/app_language.dart';
 
 class OwnerSettingsScreen extends StatefulWidget {
   final String hostelName;
@@ -25,7 +23,6 @@ class OwnerSettingsScreen extends StatefulWidget {
 }
 
 class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
-  int? _hostelId;
   bool _pushNotifications = true;
   bool _emailNotifications = true;
   bool _smsNotifications = false;
@@ -49,25 +46,6 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
   final List<String> _currencies = ['PKR', 'USD'];
 
   final List<String> _themes = ['System', 'Light', 'Dark'];
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedLanguage = AppLanguage.isUrdu ? 'Urdu' : 'English';
-    _resolveHostel();
-  }
-
-  Future<void> _resolveHostel() async {
-    try {
-      final hostels = await Api().getOwnerHostels();
-      final match = hostels.whereType<Map>().cast<Map>().firstWhere(
-        (item) => item['name']?.toString().trim().toLowerCase() == widget.hostelName.trim().toLowerCase(),
-        orElse: () => hostels.whereType<Map>().cast<Map>().isNotEmpty ? hostels.whereType<Map>().cast<Map>().first : <dynamic, dynamic>{},
-      );
-      final id = int.tryParse('${match['id'] ?? match['hostel_id']}');
-      if (mounted && id != null) setState(() => _hostelId = id);
-    } catch (_) {}
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -326,7 +304,6 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
             setState(() {
               _selectedLanguage = value;
             });
-            AppLanguage.set(value == 'Urdu' ? 'ur' : 'en');
           },
         ),
         _divider(),
@@ -539,7 +516,9 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           subtitle: 'Configure breakfast, lunch and dinner timings',
           color: const Color(0xFF3D7B53),
           onTap: () {
-            _showPolicyEditor('Mess timings', 'mess_timings');
+            _showTemporary(
+              'Mess timing configuration will be connected later.',
+            );
           },
         ),
         _divider(),
@@ -549,7 +528,9 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           subtitle: 'Set hostel gate and curfew timings',
           color: const Color(0xFF3478B7),
           onTap: () {
-            _showPolicyEditor('Entry / exit timings', 'gate_policy');
+            _showTemporary(
+              'Entry and exit timing settings will be connected later.',
+            );
           },
         ),
         _divider(),
@@ -559,7 +540,9 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           subtitle: 'Configure who can publish hostel announcements',
           color: const Color(0xFF7D55B4),
           onTap: () {
-            _showPolicyEditor('Announcement policy', 'announcement_policy');
+            _showTemporary(
+              'Announcement policy settings will be connected later.',
+            );
           },
         ),
       ],
@@ -597,7 +580,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           subtitle: 'Review important owner and staff actions',
           color: const Color(0xFF7D55B4),
           onTap: () {
-            _showAuditLog();
+            _showTemporary('Audit log screen will be connected later.');
           },
         ),
       ],
@@ -1050,15 +1033,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
     );
   }
 
-  Future<void> _showDevicesSheet() async {
-    List<dynamic> sessions;
-    try {
-      sessions = await Api().getOwnerSessions();
-    } catch (error) {
-      _showTemporary(error.toString());
-      return;
-    }
-    if (!mounted) return;
+  void _showDevicesSheet() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -1105,24 +1080,19 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                if (sessions.isEmpty)
-                  const Padding(padding: EdgeInsets.all(18), child: Text('No active sessions found.'))
-                else
-                  ...sessions.map((raw) {
-                    final session = Map<String, dynamic>.from(raw as Map);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _deviceTile(
-                        icon: Icons.devices_rounded,
-                        title: session['user_agent']?.toString().isNotEmpty == true ? session['user_agent'].toString() : 'StayBuddy device',
-                        subtitle: '${session['ip_address'] ?? 'Unknown network'} · Last active ${session['last_seen_at'] ?? session['created_at'] ?? ''}',
-                        current: session['current'] == true,
-                        onRevoke: () async {
-                          try { await Api().revokeOwnerSession(session['id'].toString()); if (context.mounted) Navigator.pop(context); _showTemporary('Device signed out.'); } catch (error) { _showTemporary(error.toString()); }
-                        },
-                      ),
-                    );
-                  }),
+                _deviceTile(
+                  icon: Icons.phone_android_rounded,
+                  title: 'Samsung Android',
+                  subtitle: 'Current device · Lahore',
+                  current: true,
+                ),
+                const SizedBox(height: 10),
+                _deviceTile(
+                  icon: Icons.laptop_windows_rounded,
+                  title: 'Windows Chrome',
+                  subtitle: 'Last active 2 days ago',
+                  current: false,
+                ),
               ],
             ),
           ),
@@ -1136,7 +1106,6 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
     required String title,
     required String subtitle,
     required bool current,
-    VoidCallback? onRevoke,
   }) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1198,7 +1167,9 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
             )
           else
             IconButton(
-              onPressed: onRevoke,
+              onPressed: () {
+                _showTemporary('Remote logout will be connected later.');
+              },
               icon: Icon(
                 Icons.logout_rounded,
                 size: 18,
@@ -1210,15 +1181,14 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
     );
   }
 
-  Future<void> _showRulesSheet() async {
-    if (_hostelId == null) await _resolveHostel();
-    if (_hostelId == null) { _showTemporary('Your hostel is still loading. Please try again.'); return; }
-    List<String> rules = [];
-    try {
-      final settings = await Api().getOwnerHostelRules(_hostelId!);
-      rules = List<dynamic>.from(settings['rules'] ?? const []).map((item) => item.toString()).toList();
-    } catch (error) { _showTemporary(error.toString()); return; }
-    final controller = TextEditingController(text: rules.join('\n'));
+  void _showRulesSheet() {
+    final rules = [
+      'Gate closes at 10:00 PM.',
+      'Visitors must register at reception.',
+      'Smoking is prohibited inside hostel premises.',
+      'Students must maintain cleanliness in shared areas.',
+      'Noise should be minimized after 11:00 PM.',
+    ];
 
     showModalBottomSheet(
       context: context,
@@ -1259,22 +1229,69 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'Write one rule on each line',
+                  '${rules.length} active rules',
                   style: GoogleFonts.dmSans(
                     fontSize: 10.5,
                     color: OwnerFeaturePalette.textMuted,
                   ),
                 ),
                 const SizedBox(height: 18),
-                TextField(controller: controller, minLines: 6, maxLines: 12, decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'One rule per line')),
+                ...List.generate(
+                  rules.length,
+                  (index) => Container(
+                    margin: const EdgeInsets.only(bottom: 9),
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: OwnerFeaturePalette.surface,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: OwnerFeaturePalette.border),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 25,
+                          height: 25,
+                          decoration: BoxDecoration(
+                            color: AppTheme.teal.withOpacity(0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Text(
+                              '${index + 1}',
+                              style: GoogleFonts.dmSans(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.teal,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            rules[index],
+                            style: GoogleFonts.dmSans(
+                              fontSize: 11,
+                              height: 1.45,
+                              color: OwnerFeaturePalette.text,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton.icon(
-                    onPressed: () async {
-                      final updated = controller.text.split('\n').map((item) => item.trim()).where((item) => item.isNotEmpty).toList();
-                      try { await Api().saveOwnerHostelRules(_hostelId!, rules: updated); if (context.mounted) Navigator.pop(context); _showTemporary('Hostel rules saved.'); } catch (error) { _showTemporary(error.toString()); }
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _showTemporary(
+                        'Hostel rule editor will be connected later.',
+                      );
                     },
                     icon: const Icon(Icons.edit_note_rounded, size: 19),
                     label: Text(
@@ -1297,55 +1314,6 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         );
       },
     );
-  }
-
-  Future<void> _showPolicyEditor(String title, String settingKey) async {
-    if (_hostelId == null) await _resolveHostel();
-    if (_hostelId == null) {
-      _showTemporary('Your hostel is still loading. Please try again.');
-      return;
-    }
-    try {
-      final settings = await Api().getOwnerHostelRules(_hostelId!);
-      final current = settings[settingKey] is Map
-          ? Map<String, dynamic>.from(settings[settingKey] as Map)
-          : <String, dynamic>{};
-      final controller = TextEditingController(text: current['notes']?.toString() ?? '');
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'Policy details',
-              hintText: 'For example: Gate opens at 7:00 AM and closes at 9:00 PM.',
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                final updated = Map<String, dynamic>.from(current)..['notes'] = controller.text.trim();
-                final rules = List<dynamic>.from(settings['rules'] ?? const []).map((item) => item.toString()).toList();
-                final mess = settingKey == 'mess_timings' ? updated : Map<String, dynamic>.from(settings['mess_timings'] as Map? ?? const {});
-                final gate = settingKey == 'gate_policy' ? updated : Map<String, dynamic>.from(settings['gate_policy'] as Map? ?? const {});
-                final announcements = settingKey == 'announcement_policy' ? updated : Map<String, dynamic>.from(settings['announcement_policy'] as Map? ?? const {});
-                await Api().saveOwnerHostelRules(_hostelId!, rules: rules, messTimings: mess, gatePolicy: gate, announcementPolicy: announcements);
-                if (context.mounted) Navigator.pop(context);
-                _showTemporary('$title saved.');
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      _showTemporary(error.toString());
-    }
   }
 
   void _showExportSheet() {
@@ -1371,7 +1339,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                   subtitle: 'Export student data',
                   onTap: () {
                     Navigator.pop(context);
-                    _export('students');
+                    _showTemporary('Student export will be connected later.');
                   },
                 ),
                 _bottomMenuTile(
@@ -1380,7 +1348,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                   subtitle: 'Export rooms and bed assignments',
                   onTap: () {
                     Navigator.pop(context);
-                    _export('rooms');
+                    _showTemporary('Room export will be connected later.');
                   },
                 ),
                 _bottomMenuTile(
@@ -1389,7 +1357,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                   subtitle: 'Export owner analytics',
                   onTap: () {
                     Navigator.pop(context);
-                    _export('analytics');
+                    _showTemporary('Analytics export will be connected later.');
                   },
                 ),
               ],
@@ -1561,67 +1529,6 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         );
       },
     );
-  }
-
-  Future<void> _export(String kind) async {
-    try {
-      final data = await Api().getOwnerExportCsv(kind);
-      await Clipboard.setData(ClipboardData(text: data));
-      if (mounted) Navigator.of(context).maybePop();
-      _showTemporary('${kind[0].toUpperCase()}${kind.substring(1)} CSV copied to the clipboard.');
-    } catch (error) {
-      _showTemporary(error.toString());
-    }
-  }
-
-  Future<void> _revokeOtherSessions() async {
-    try {
-      await Api().revokeOtherOwnerSessions();
-      _showTemporary('All other owner devices have been signed out.');
-    } catch (error) {
-      _showTemporary(error.toString());
-    }
-  }
-
-  Future<void> _showAuditLog() async {
-    try {
-      final events = await Api().getOwnerAuditEvents();
-      if (!mounted) return;
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => SafeArea(
-          top: false,
-          child: Container(
-            height: MediaQuery.of(context).size.height * .7,
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: OwnerFeaturePalette.surfaceStrong, borderRadius: BorderRadius.circular(26)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Audit Log', style: GoogleFonts.playfairDisplay(fontSize: 23, fontWeight: FontWeight.w700, color: OwnerFeaturePalette.text)),
-              const SizedBox(height: 6),
-              Text('The latest 200 protected owner actions.', style: GoogleFonts.dmSans(fontSize: 11, color: OwnerFeaturePalette.textMuted)),
-              const SizedBox(height: 14),
-              Expanded(child: events.isEmpty ? const Center(child: Text('No owner actions recorded yet.')) : ListView.separated(
-                itemCount: events.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, index) {
-                  final event = Map<String, dynamic>.from(events[index] as Map);
-                  final who = event['target_name']?.toString();
-                  return ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.history_rounded, color: AppTheme.teal),
-                    title: Text(event['event_type']?.toString().replaceAll('_', ' ') ?? 'Owner action', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
-                    subtitle: Text('${who?.isNotEmpty == true ? '$who · ' : ''}${event['created_at'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                  );
-                },
-              )),
-            ]),
-          ),
-        ),
-      );
-    } catch (error) { _showTemporary(error.toString()); }
   }
 
   void _showTemporary(String message) {

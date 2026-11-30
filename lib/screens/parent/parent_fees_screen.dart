@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../api.dart';
+import '../../utils/currency.dart';
 
 class ParentFeesScreen extends StatefulWidget {
   const ParentFeesScreen({super.key});
@@ -11,17 +13,20 @@ class ParentFeesScreen extends StatefulWidget {
 
 class _ParentFeesScreenState extends State<ParentFeesScreen> {
   late VideoPlayerController _videoController;
+  Map<String, dynamic> _child = const {};
+  List<Map<String, dynamic>> _invoices = const [];
 
   static const Color background = Color(0xFF063E40);
   static const Color darkTeal = Color(0xFF074F51);
   static const Color teal = Color(0xFF0A6B6E);
   static const Color mint = Color(0xFF5DCAA5);
   static const Color green = Color(0xFF35EE96);
-  static const Color warning = Color(0xFFFFD166);
+  static const Color warning = Color(0xFF61CAA8);
 
   @override
   void initState() {
     super.initState();
+    _loadFees();
 
     _videoController = VideoPlayerController.asset(
       'assets/images/background.mp4',
@@ -37,6 +42,45 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
         setState(() {});
       });
   }
+
+  Future<void> _loadFees() async {
+    try {
+      final children = await Api().getParentChildren();
+      if (children.isEmpty || children.first is! Map) return;
+      final child = Map<String, dynamic>.from(children.first as Map);
+      final studentId = int.tryParse(child['id']?.toString() ?? '');
+      if (studentId == null) return;
+      final invoices = await Api().getParentChildFeeInvoices(studentId);
+      if (!mounted) return;
+      setState(() {
+        _child = child;
+        _invoices = invoices.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+      });
+    } catch (_) {}
+  }
+
+  double _amount(dynamic value) => double.tryParse(value?.toString() ?? '') ?? 0;
+  String _money(dynamic value) => formatPkr(value);
+  String _month(dynamic value) { final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal(); const names = ['January','February','March','April','May','June','July','August','September','October','November','December']; return date == null ? 'Not issued' : '${names[date.month - 1]} ${date.year}'; }
+  String _date(dynamic value) { final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal(); return date == null ? 'Date unavailable' : '${date.day.toString().padLeft(2, '0')} ${_month(value).split(' ').first} ${date.year}'; }
+  String _fullDateTime(dynamic value) {
+    final raw = value?.toString() ?? '';
+    final date = DateTime.tryParse(raw)?.toLocal();
+    if (date == null) return 'Date and time unavailable';
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    final dateLabel = '${days[date.weekday - 1]}, ${date.day.toString().padLeft(2, '0')} ${months[date.month - 1]} ${date.year}';
+    // Cash payments store a calendar date only, so never invent a payment time.
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) return '$dateLabel • Time not recorded';
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final suffix = date.hour >= 12 ? 'PM' : 'AM';
+    return '$dateLabel • $hour:${date.minute.toString().padLeft(2, '0')} $suffix';
+  }
+  Map<String, dynamic>? get _currentInvoice => _invoices.isEmpty ? null : _invoices.first;
+  double get _totalInvoiced => _invoices.fold(0, (sum, invoice) => sum + _amount(invoice['amount']));
+  double get _totalPaid => _invoices.fold(0, (sum, invoice) => sum + _amount(invoice['paid_amount']));
+  double get _totalOutstanding => _invoices.fold(0, (sum, invoice) => sum + _amount(invoice['remaining_amount']));
+  bool _isLatePaid(Map<String, dynamic> invoice) => invoice['paid_late'] == true || invoice['paid_late']?.toString().toLowerCase() == 'true';
 
   @override
   void dispose() {
@@ -85,8 +129,8 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                             const SizedBox(height: 20),
 
                             _sectionTitle(
-                              'Current Fee',
-                              'Latest hostel fee details',
+                              'Latest Rent Invoice',
+                              'Most recently issued hostel rent',
                             ),
 
                             const SizedBox(height: 12),
@@ -96,8 +140,8 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                             const SizedBox(height: 20),
 
                             _sectionTitle(
-                              'Payment History',
-                              'Recent payments for your child',
+                              'Rent History',
+                              'All issued rent months and recorded payments',
                             ),
 
                             const SizedBox(height: 12),
@@ -159,8 +203,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
           const SizedBox(width: 4),
           Expanded(
             child: Text(
-              'Fees',
-              overflow: TextOverflow.ellipsis,
+              'Rent',
               style: GoogleFonts.dmSans(
                 color: Colors.white,
                 fontSize: 18,
@@ -218,7 +261,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Ali Raza',
+            _child['name']?.toString() ?? 'Linked student',
             style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 21,
@@ -229,7 +272,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
           const SizedBox(height: 3),
 
           Text(
-            'StayBuddy Boys Hostel',
+            _currentInvoice?['hostel_name']?.toString() ?? 'Hostel rent record',
             style: GoogleFonts.dmSans(
               color: Colors.white60,
               fontSize: 11.5,
@@ -243,19 +286,19 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
             runSpacing: 12,
             children: [
               _summaryBox(
-                title: 'Monthly Fee',
-                value: 'Rs. 18,000',
+                title: 'Total rent billed',
+                value: _money(_totalInvoiced),
                 icon: Icons.payments_outlined,
               ),
               _summaryBox(
-                title: 'Paid',
-                value: 'Rs. 18,000',
+                title: 'Total spent on rent',
+                value: _money(_totalPaid),
                 icon: Icons.check_circle_outline,
                 valueColor: green,
               ),
               _summaryBox(
-                title: 'Outstanding',
-                value: 'Rs. 0',
+                title: 'Still due',
+                value: _money(_totalOutstanding),
                 icon: Icons.pending_actions_outlined,
                 valueColor: green,
               ),
@@ -293,8 +336,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
           const SizedBox(height: 9),
           Text(
             title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            softWrap: true,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.45),
               fontSize: 10.5,
@@ -303,8 +345,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
           const SizedBox(height: 3),
           Text(
             value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            softWrap: true,
             style: GoogleFonts.dmSans(
               color: valueColor,
               fontSize: 15,
@@ -344,37 +385,43 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
   }
 
   Widget _buildCurrentFeeCard() {
+    final invoice = _currentInvoice;
+    if (invoice == null) return _glassCard(child: Text('No rent invoice has been issued for this student yet.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
+    final paid = _amount(invoice['paid_amount']);
+    final remaining = _amount(invoice['remaining_amount']);
+    final settled = remaining <= 0 && paid > 0;
+    final paidLate = settled && _isLatePaid(invoice);
     return _glassCard(
       child: Column(
         children: [
-          const _FeeDetailRow(
+          _FeeDetailRow(
             icon: Icons.calendar_month_outlined,
             label: 'Month',
-            value: 'August 2026',
+            value: _month(invoice['billing_month']),
           ),
 
-          const _FeeDetailRow(
+          _FeeDetailRow(
             icon: Icons.payments_outlined,
-            label: 'Hostel Fee',
-            value: 'Rs. 15,000',
+            label: 'Rent billed',
+            value: _money(invoice['amount']),
           ),
 
-          const _FeeDetailRow(
-            icon: Icons.restaurant_outlined,
-            label: 'Mess Charges',
-            value: 'Rs. 3,000',
+          _FeeDetailRow(
+            icon: Icons.check_circle_outline,
+            label: 'Amount paid',
+            value: _money(paid),
           ),
 
-          const _FeeDetailRow(
-            icon: Icons.calculate_outlined,
-            label: 'Total',
-            value: 'Rs. 18,000',
+          _FeeDetailRow(
+            icon: Icons.pending_actions_outlined,
+            label: 'Outstanding',
+            value: _money(remaining),
           ),
 
-          const _FeeDetailRow(
+          _FeeDetailRow(
             icon: Icons.event_available_outlined,
             label: 'Due Date',
-            value: '31 Aug 2026',
+            value: _fullDateTime(invoice['due_date']),
           ),
 
           const SizedBox(height: 14),
@@ -386,23 +433,25 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
               vertical: 12,
             ),
             decoration: BoxDecoration(
-              color: green.withOpacity(.10),
+              color: (settled && !paidLate ? green : warning).withOpacity(.10),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: green.withOpacity(.22),
+                color: (settled && !paidLate ? green : warning).withOpacity(.22),
               ),
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.verified_rounded,
-                  color: green,
+                Icon(
+                  settled ? (paidLate ? Icons.schedule_rounded : Icons.verified_rounded) : Icons.info_outline_rounded,
+                  color: settled && !paidLate ? green : warning,
                   size: 20,
                 ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    'Fee for August has been paid successfully.',
+                    settled
+                        ? (paidLate ? 'This rent was paid after the due date.' : 'This rent invoice was paid on time.')
+                        : 'Payment is ${invoice['status']?.toString() ?? 'pending'} — ${_money(remaining)} remains.',
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
                       fontSize: 11.5,
@@ -411,9 +460,9 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                   ),
                 ),
                 Text(
-                  'PAID',
+                  settled ? (paidLate ? 'PAID LATE' : 'PAID') : (invoice['status']?.toString().toUpperCase() ?? 'PENDING'),
                   style: GoogleFonts.dmSans(
-                    color: green,
+                    color: settled && !paidLate ? green : warning,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
@@ -427,48 +476,28 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
   }
 
   Widget _paymentHistoryCard() {
+    if (_invoices.isEmpty) return _glassCard(child: Text('No rent invoices have been issued yet.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
     return _glassCard(
-      child: Column(
-        children: [
+      child: Column(children: List.generate(_invoices.length, (index) {
+        final invoice = _invoices[index];
+        final paid = _amount(invoice['paid_amount']);
+        final remaining = _amount(invoice['remaining_amount']);
+        final isPaid = paid > 0 && remaining <= 0;
+        final paidLate = isPaid && _isLatePaid(invoice);
+        final status = isPaid ? (paidLate ? 'Paid late' : 'Paid') : invoice['status']?.toString() ?? 'Pending';
+        return Column(children: [
+          if (index > 0) _divider(),
           _paymentItem(
-            month: 'August 2026',
-            amount: 'Rs. 18,000',
-            date: 'Paid on 24 Aug 2026',
-            status: 'Paid',
-            statusColor: green,
+            month: _month(invoice['billing_month']),
+            amount: 'Rent billed: ${_money(invoice['amount'])}\nAmount paid: ${_money(paid)}\nRemaining: ${_money(remaining)}',
+            date: paid > 0 && invoice['last_paid_on'] != null
+                ? 'Last payment: ${_fullDateTime(invoice['last_paid_on'])}'
+                : 'Due: ${_fullDateTime(invoice['due_date'])}',
+            status: status,
+            statusColor: isPaid && !paidLate ? green : warning,
           ),
-
-          _divider(),
-
-          _paymentItem(
-            month: 'July 2026',
-            amount: 'Rs. 18,000',
-            date: 'Paid on 26 Jul 2026',
-            status: 'Paid',
-            statusColor: green,
-          ),
-
-          _divider(),
-
-          _paymentItem(
-            month: 'June 2026',
-            amount: 'Rs. 18,000',
-            date: 'Paid on 25 Jun 2026',
-            status: 'Paid',
-            statusColor: green,
-          ),
-
-          _divider(),
-
-          _paymentItem(
-            month: 'May 2026',
-            amount: 'Rs. 18,000',
-            date: 'Paid on 30 May 2026',
-            status: 'Late',
-            statusColor: warning,
-          ),
-        ],
-      ),
+        ]);
+      })),
     );
   }
 
@@ -484,6 +513,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
         vertical: 13,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 42,
@@ -508,8 +538,6 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
               children: [
                 Text(
                   month,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
                     fontSize: 12.5,
@@ -518,13 +546,18 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  date,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  amount,
                   style: GoogleFonts.dmSans(
-                    color: Colors.white38,
+                    color: Colors.white,
                     fontSize: 10.5,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
                   ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  date,
+                  style: GoogleFonts.dmSans(color: Colors.white38, fontSize: 10.5, height: 1.4),
                 ),
               ],
             ),
@@ -535,15 +568,6 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                amount,
-                style: GoogleFonts.dmSans(
-                  color: Colors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 3),
               Text(
                 status,
                 style: GoogleFonts.dmSans(
@@ -640,16 +664,16 @@ class _FeeDetailRow extends StatelessWidget {
 
           const SizedBox(width: 10),
 
-          Flexible(
+          Expanded(
             child: Text(
               value,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
+              softWrap: true,
               style: GoogleFonts.dmSans(
                 color: Colors.white,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
+                height: 1.35,
               ),
             ),
           ),

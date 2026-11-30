@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'my_bookings_screen.dart';
+import 'student_features/booking_documents_screen.dart';
 
 class BookingScreen extends StatefulWidget {
   final int hostelId;
@@ -87,6 +89,9 @@ class _BookingScreenState extends State<BookingScreen>
 
   bool _submitting = false;
   String? _bookingId;
+  // UC11: explicit consent before the request is submitted.
+  bool _acceptTerms = false;
+  bool _confirmAccurate = false;
   final Map<TextEditingController, String> _fieldErrors = {};
   String? _durationError;
 
@@ -545,7 +550,7 @@ class _BookingScreenState extends State<BookingScreen>
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'PKR ${r['price']}',
+                          formatPkr(r['price']),
                           style: GoogleFonts.dmSans(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -815,7 +820,7 @@ class _BookingScreenState extends State<BookingScreen>
                         ),
                       ),
                       Text(
-                        'PKR ${_room?['price']} × $_duration',
+                        '${formatPkr(_room?['price'])} × $_duration',
                         style: GoogleFonts.dmSans(
                           fontSize: 13,
                           color: AppTheme.textMuted,
@@ -838,7 +843,7 @@ class _BookingScreenState extends State<BookingScreen>
                         ),
                       ),
                       Text(
-                        'PKR ${_totalPrice.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}',
+                        formatPkr(_totalPrice),
                         style: GoogleFonts.dmSans(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -893,7 +898,7 @@ class _BookingScreenState extends State<BookingScreen>
                         ),
                       ),
                       Text(
-                        '$_duration month${_duration > 1 ? 's' : ''}  ·  PKR $_totalPrice total',
+                        '$_duration month${_duration > 1 ? 's' : ''}  ·  ${formatPkr(_totalPrice)} total',
                         style: GoogleFonts.dmSans(
                           fontSize: 11,
                           color: AppTheme.teal,
@@ -1076,7 +1081,7 @@ class _BookingScreenState extends State<BookingScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'PKR ${_totalPrice.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')}',
+                        formatPkr(_totalPrice),
                         style: GoogleFonts.dmSans(
                           fontSize: 26,
                           fontWeight: FontWeight.w700,
@@ -1130,7 +1135,7 @@ class _BookingScreenState extends State<BookingScreen>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'By confirming, you agree to the hostel\'s terms. The owner will review and approve your booking within 24 hours.',
+                    'The owner will review and approve your booking within 24 hours. No payment is taken in the app.',
                     style: GoogleFonts.dmSans(
                       fontSize: 12,
                       color: AppTheme.teal,
@@ -1140,6 +1145,25 @@ class _BookingScreenState extends State<BookingScreen>
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 10),
+          CheckboxListTile(
+            value: _acceptTerms,
+            onChanged: (v) => setState(() => _acceptTerms = v ?? false),
+            activeColor: AppTheme.teal,
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text('I agree to the hostel rules, cancellation policy and StayBuddy terms of use.', style: GoogleFonts.dmSans(fontSize: 12.5)),
+          ),
+          CheckboxListTile(
+            value: _confirmAccurate,
+            onChanged: (v) => setState(() => _confirmAccurate = v ?? false),
+            activeColor: AppTheme.teal,
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text('I confirm my details are accurate and I will upload the required documents (CNIC / student card).', style: GoogleFonts.dmSans(fontSize: 12.5)),
           ),
           const SizedBox(height: 20),
         ],
@@ -1256,13 +1280,40 @@ class _BookingScreenState extends State<BookingScreen>
                 Expanded(
                   child: _successChip(
                     Icons.payments_rounded,
-                    'PKR ${(_totalPrice / 1000).toStringAsFixed(0)}k',
+                    formatPkr(_totalPrice),
                     AppTheme.green,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 28),
+
+            if (int.tryParse(_bookingId ?? '') != null) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BookingDocumentsScreen(
+                        bookingId: int.parse(_bookingId!),
+                        hostelId: widget.hostelId,
+                        hostelName: widget.hostelName,
+                      ),
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.teal,
+                    side: const BorderSide(color: AppTheme.teal),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  icon: const Icon(Icons.upload_file_rounded, size: 18),
+                  label: Text('Upload required documents', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w600)),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
 
             SizedBox(
               width: double.infinity,
@@ -1350,7 +1401,7 @@ class _BookingScreenState extends State<BookingScreen>
         height: 52,
         child: ElevatedButton(
           onPressed: _step == 2
-              ? (_submitting ? null : _submitBooking)
+              ? (_submitting || !_acceptTerms || !_confirmAccurate ? null : _submitBooking)
               : _nextStep,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppTheme.teal,

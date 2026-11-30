@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../routes.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'student_hostel_hub_screen.dart';
@@ -266,7 +267,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
               const Spacer(),
               if (rent != null)
                 Text(
-                  'PKR $rent / month',
+                  '${formatPkr(rent)} / month',
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,

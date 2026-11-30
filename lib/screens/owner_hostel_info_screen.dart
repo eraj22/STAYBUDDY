@@ -1,3 +1,5 @@
+import 'owner_registration_resume.dart';
+import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -21,7 +23,55 @@ class OwnerHostelInfoScreen extends StatefulWidget {
 }
 
 class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        OwnerDraftState<OwnerHostelInfoScreen> {
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerHostelInfoScreen';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_nameCtrl': _nameCtrl.text,
+    '_cityCtrl': _cityCtrl.text,
+    '_addressCtrl': _addressCtrl.text,
+    '_selectedType': _selectedType,
+    '_selectedCity': _selectedCity,
+    '_selectedArea': _selectedArea,
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('_nameCtrl')) {
+      _nameCtrl.text = d['_nameCtrl'] as String;
+    }
+    if (d.containsKey('_cityCtrl')) {
+      _cityCtrl.text = d['_cityCtrl'] as String;
+    }
+    if (d.containsKey('_addressCtrl')) {
+      _addressCtrl.text = d['_addressCtrl'] as String;
+    }
+    if (d.containsKey('_selectedType')) {
+      _selectedType = d['_selectedType'] as String?;
+    }
+    if (d.containsKey('_selectedCity')) {
+      _selectedCity = d['_selectedCity'] as String?;
+    }
+    if (d.containsKey('_selectedArea')) {
+      _selectedArea = d['_selectedArea'] as String?;
+    }
+  }
+
+  @override
+  void resumeDraft() {
+    OwnerRegistrationDraft.begin(widget.ownerEmail);
+    resumeOwnerRegistration(context, widget.ownerEmail);
+  }
+
   final _nameCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
@@ -321,6 +371,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
       _error = null;
     });
 
+    saveDraftNow();
     Navigator.push(
       context,
       MaterialPageRoute(

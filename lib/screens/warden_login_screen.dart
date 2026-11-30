@@ -9,7 +9,11 @@ import 'role_screen.dart';
 import 'warden_dashboard_screen.dart';
 
 class WardenLoginScreen extends StatefulWidget {
-  const WardenLoginScreen({super.key});
+  const WardenLoginScreen({super.key, this.resume = false});
+
+  /// True when the app reopened with a saved session: the screen signs the
+  /// user straight back in instead of asking for the password again.
+  final bool resume;
 
   @override
   State<WardenLoginScreen> createState() =>
@@ -36,6 +40,18 @@ class _WardenLoginScreenState
   @override
   void initState() {
     super.initState();
+    if (widget.resume) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final saved = await AuthStore.getUser();
+        if (!mounted) return;
+        _emailCtrl.text = saved?['email']?.toString() ?? '';
+        _passCtrl.text = 'saved-session';
+        Api.resumeSavedSession = true;
+        await _login();
+        Api.resumeSavedSession = false;
+        if (mounted) _passCtrl.clear();
+      });
+    }
 
     _anim = AnimationController(
       vsync: this,

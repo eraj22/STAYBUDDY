@@ -373,7 +373,7 @@ class _AddWardenScreenState
                 ),
 
                 _credentialBox(
-                  label: 'Email / Login ID',
+                  label: 'StayBuddy login email',
                   value: email,
                   icon:
                       Icons.mail_outline,
@@ -731,7 +731,7 @@ class _AddWardenScreenState
                           controller:
                               _emailCtrl,
                           label:
-                              'Email / Login ID',
+                              'Personal email',
                           hint:
                               'warden@example.com',
                           icon:

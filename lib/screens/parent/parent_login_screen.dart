@@ -3,12 +3,17 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../theme.dart';
 import '../../api.dart';
+import '../../routes.dart';
 import '../../widgets/responsive_shell.dart';
 import '../../widgets/video_background.dart';
 import 'parent_dashboard_screen.dart';
 
 class ParentLoginScreen extends StatefulWidget {
-  const ParentLoginScreen({super.key});
+  const ParentLoginScreen({super.key, this.resume = false});
+
+  /// True when the app reopened with a saved session: the screen signs the
+  /// user straight back in instead of asking for the password again.
+  final bool resume;
 
   @override
   State<ParentLoginScreen> createState() => _ParentLoginScreenState();
@@ -34,6 +39,18 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.resume) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final saved = await AuthStore.getUser();
+        if (!mounted) return;
+        _loginController.text = saved?['email']?.toString() ?? '';
+        _passwordController.text = 'saved-session';
+        Api.resumeSavedSession = true;
+        await _login();
+        Api.resumeSavedSession = false;
+        if (mounted) _passwordController.clear();
+      });
+    }
 
     _animationController = AnimationController(
       vsync: this,
@@ -158,7 +175,12 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
 
   Widget _buildBackButton() {
     return InkWell(
-      onTap: () => Navigator.maybePop(context),
+      onTap: () {
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          Routes.role,
+          (route) => false,
+        );
+      },
       borderRadius: BorderRadius.circular(50),
       child: Container(
         width: 42,
@@ -435,9 +457,6 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
             ),
           ),
 
-          const SizedBox(height: 22),
-
-          _buildCredentialInformation(),
         ],
       ),
     );
@@ -496,63 +515,4 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
     );
   }
 
-  Widget _buildCredentialInformation() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _mint.withOpacity(.055),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _mint.withOpacity(.14)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: _teal.withOpacity(.12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(
-              Icons.admin_panel_settings_outlined,
-              color: _mint,
-              size: 20,
-            ),
-          ),
-
-          const SizedBox(width: 11),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Owner-generated credentials',
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-
-                const SizedBox(height: 4),
-
-                Text(
-                  'Your hostel owner provides your login ID and password. '
-                  'Contact hostel administration if you have not received them.',
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white54,
-                    fontSize: 10.5,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

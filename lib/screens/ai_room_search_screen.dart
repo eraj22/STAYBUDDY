@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import 'booking_screen.dart';
 
@@ -278,7 +279,7 @@ class _AiRoomSearchScreenState extends State<AiRoomSearchScreen>
           _chip(Icons.bedtime_rounded,          '${p['sleep_schedule'] ?? 'N/A'}'),
           _chip(Icons.cleaning_services_rounded,'Clean: ${p['cleanliness_level'] ?? 'N/A'}/5'),
           _chip(Icons.restaurant_rounded,       '${p['food_preference'] ?? 'N/A'}'),
-          _chip(Icons.attach_money_rounded,     'PKR ${p['budget_min'] ?? 0}–${p['budget_max'] ?? 0}'),
+          _chip(Icons.attach_money_rounded, '${formatPkr(p['budget_min'])}–${formatPkr(p['budget_max'])}'),
         ]),
       ]),
     );

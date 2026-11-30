@@ -6,8 +6,11 @@ import 'package:printing/printing.dart';
 
 import '../api.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
+import '../widgets/chat_composer.dart';
+import 'warden_features/warden_empty_beds_view.dart';
 
 // =============================================================================
 // THEME
@@ -184,7 +187,7 @@ class _TopBar extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
@@ -460,12 +463,15 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
   }
 
   Map<String, dynamic> _normalize(Map<String, dynamic> raw) {
+    final isAnonymous = raw['is_anonymous'] == true ||
+        raw['is_anonymous']?.toString().toLowerCase() == 'true';
     return {
       ...raw,
-      'student': raw['student_name'] ?? 'Student',
-      'room': raw['room_number'] ?? raw['room'] ?? '-',
-      'floor': raw['floor_label'] ?? raw['floor'] ?? raw['floor_number'],
-      'bed': raw['bed_number'] ?? raw['bed'],
+      'is_anonymous': isAnonymous,
+      'student': isAnonymous ? 'Anonymous resident' : (raw['student_name'] ?? 'Student'),
+      'room': isAnonymous ? null : (raw['room_number'] ?? raw['room'] ?? '-'),
+      'floor': isAnonymous ? null : (raw['floor_label'] ?? raw['floor'] ?? raw['floor_number']),
+      'bed': isAnonymous ? null : (raw['bed_number'] ?? raw['bed']),
       'title': raw['description'] ?? raw['title'] ?? 'Complaint',
       'category': raw['category'] ?? 'Other',
       'subcategory': raw['subcategory'] ?? 'General',
@@ -533,17 +539,6 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
           'Complaint reviewed and resolved by the assigned warden.',
       actionsTaken:
           'The warden reviewed the complaint and completed the required action.',
-    );
-  }
-
-  Future<void> _close(Map<String, dynamic> complaint) async {
-    await _changeStatus(
-      complaint,
-      status: 'closed',
-      successMessage: 'Complaint closed.',
-      safeResolutionSummary:
-          'Complaint reviewed and closed by the assigned warden.',
-      actionsTaken: 'The warden reviewed the complaint and closed the case.',
     );
   }
 
@@ -772,7 +767,9 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${complaint['student'] ?? 'Student'} · ${_allocationDetail(floor: complaint['floor'], room: complaint['room'], bed: complaint['bed'])}',
+                        complaint['is_anonymous'] == true
+                            ? 'Submitted anonymously · identity details withheld'
+                            : '${complaint['student'] ?? 'Student'} · ${_allocationDetail(floor: complaint['floor'], room: complaint['room'], bed: complaint['bed'])}',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.5),
                           fontSize: 8.5,
@@ -824,37 +821,20 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
             ),
             if (status == 'Pending') ...[
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _close(complaint),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: BorderSide(color: Colors.white.withOpacity(0.22)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                      child: const Text('Close'),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => _accept(complaint),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _teal,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => _accept(complaint),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _teal,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                      child: const Text('Accept'),
-                    ),
-                  ),
-                ],
+                  child: const Text('Accept'),
+                ),
               ),
             ] else if (status == 'In Progress') ...[
               const SizedBox(height: 12),
@@ -961,6 +941,9 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
   String _priority = 'High';
   String _suggestion =
       'Assign maintenance staff to inspect the issue and repair or replace the faulty electrical component.';
+  bool _requiresHumanReview = false;
+  double? _confidence;
+  String _analysisSource = '';
 
   @override
   void initState() {
@@ -1005,6 +988,15 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
       return;
     }
 
+    if (!_isEnglishComplaint(text)) {
+      _mobileToast(
+        context,
+        'Please describe the complaint in English only.',
+        error: true,
+      );
+      return;
+    }
+
     setState(() {
       _analyzing = true;
       _analysisReady = false;
@@ -1019,6 +1011,9 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
         _subcategory = result['subcategory']?.toString().trim() ?? 'General';
         _priority = priority.isEmpty ? 'Medium' : priority;
         _suggestion = result['suggestion']?.toString().trim() ?? 'No suggested action was returned by the trained model.';
+        _requiresHumanReview = result['requires_human_review'] == true;
+        _confidence = double.tryParse('${result['confidence'] ?? ''}');
+        _analysisSource = result['source']?.toString() ?? '';
         _analyzing = false;
         _analysisReady = true;
       });
@@ -1027,6 +1022,14 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
       setState(() => _analyzing = false);
       _mobileToast(context, error.toString().replaceFirst('Exception: ', ''), error: true);
     }
+  }
+
+  bool _isEnglishComplaint(String text) {
+    if (RegExp(r'[^\x00-\x7F]').hasMatch(text)) return false;
+    return !RegExp(
+      r'\b(meny|mujhe|mera|meri|mein|larki|larkiyan|larkiy|nahi|nhi|hai|hain|raha|rahi|karna|karty|karti|dekha|dekhi|khana|pani|bijli|safai|shor|dhamki|chori|kiraya)\b',
+      caseSensitive: false,
+    ).hasMatch(text);
   }
 
   Future<void> _addToComplaints() async {
@@ -1306,7 +1309,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
 
             _aiInput(
               controller: _complaintCtrl,
-              hint: 'Describe the complaint in detail...',
+              hint: 'Describe the complaint in English...',
               icon: Icons.report_problem_outlined,
               maxLines: 5,
             ),
@@ -1345,7 +1348,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
   }
 
   Widget _buildAnalysisResult() {
-    final priorityColor = _priority == 'High'
+    final priorityColor = _priority == 'Urgent' || _priority == 'High'
         ? _red
         : _priority == 'Medium'
         ? _orange
@@ -1402,6 +1405,22 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
           ),
 
           const SizedBox(height: 14),
+
+          if (_requiresHumanReview)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _red.withOpacity(.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _red.withOpacity(.45)),
+              ),
+              child: Text(
+                'Human review required${_confidence == null ? '' : ' · ${(100 * _confidence!).round()}% confidence'}${_analysisSource == 'csv_fallback' ? ' · Offline fallback used' : ''}',
+                style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+            ),
 
           Container(
             width: double.infinity,
@@ -1537,6 +1556,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
   String _selectedRoom = 'All';
   bool _loading = true;
   List<Map<String, dynamic>> _events = [];
+  List<Map<String, dynamic>> _hostelLocations = [];
 
   String get _dateKey =>
       '${_selectedDate.year.toString().padLeft(4, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
@@ -1555,8 +1575,9 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
 
   List<String> get _floorOptions {
     final floors =
-        _students
+        (_hostelLocations.isNotEmpty ? _hostelLocations : _students)
             .map((student) => student['floor']?.toString().trim() ?? '')
+            .map((floor) => floor.isEmpty ? '' : floor)
             .where((floor) => floor.isNotEmpty && floor != 'null')
             .toSet()
             .toList()
@@ -1566,13 +1587,17 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
 
   List<String> get _roomOptions {
     final rooms =
-        _students
+        (_hostelLocations.isNotEmpty ? _hostelLocations : _students)
             .where(
               (student) =>
                   _selectedFloor == 'All' ||
-                  student['floor']?.toString() == _selectedFloor,
+                  (student['floor'] ?? student['floor_label'])?.toString() ==
+                      _selectedFloor,
             )
-            .map((student) => student['room']?.toString().trim() ?? '')
+            .map(
+              (student) =>
+                  (student['room'] ?? student['room_number'])?.toString().trim() ?? '',
+            )
             .where((room) => room.isNotEmpty && room != 'null')
             .toSet()
             .toList()
@@ -1628,6 +1653,9 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
       final residents = List<dynamic>.from(
         dashboard['residents'] as List? ?? const [],
       );
+      final locations = List<dynamic>.from(
+        dashboard['locations'] as List? ?? const [],
+      );
       if (!mounted) return;
       setState(() {
         _students = residents.whereType<Map>().map((row) {
@@ -1649,6 +1677,13 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
                 .whereType<Map>()
                 .map((row) => Map<String, dynamic>.from(row))
                 .toList();
+        _hostelLocations = locations.whereType<Map>().map((row) {
+          final item = Map<String, dynamic>.from(row);
+          return {
+            'floor': item['floor_label'],
+            'room': item['room_number'],
+          };
+        }).toList();
         _selectedFloor = 'All';
         _selectedRoom = 'All';
         _loading = false;
@@ -1805,7 +1840,11 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             (option) => DropdownMenuItem(
               value: option,
               child: Text(
-                option == 'All' ? 'All' : option,
+                option == 'All'
+                    ? 'All'
+                    : hint == 'Room'
+                    ? 'Room $option'
+                    : _floorDisplayLabel(option),
                 style: GoogleFonts.dmSans(color: Colors.white, fontSize: 9),
               ),
             ),
@@ -1813,6 +1852,16 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
           .toList(),
       onChanged: onChanged,
     );
+  }
+
+  String _floorDisplayLabel(String floor) {
+    final normalized = floor.trim();
+    if (normalized.toLowerCase().startsWith('floor ') ||
+        normalized.toLowerCase().contains('ground') ||
+        normalized.toLowerCase().contains('basement')) {
+      return normalized;
+    }
+    return 'Floor $normalized';
   }
 
   Widget _studentFilters() {
@@ -2347,6 +2396,54 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
     }
   }
 
+  Future<void> _viewPenaltyReceipt(Map<String, dynamic> item) async {
+    final id = int.tryParse('${item['id'] ?? ''}');
+    if (id == null) return;
+    try {
+      final response = await Api().downloadWardenPenaltyReceipt(id);
+      if (!mounted) return;
+      final type = response.headers['content-type'] ?? item['receipt_content_type']?.toString() ?? '';
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          child: type.startsWith('image/')
+              ? InteractiveViewer(child: Image.memory(response.bodyBytes))
+              : SizedBox(width: 700, height: 700, child: PdfPreview(build: (_) async => response.bodyBytes)),
+        ),
+      );
+    } catch (error) {
+      if (mounted) _mobileToast(context, error.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _confirmPenaltyPayment(Map<String, dynamic> item) async {
+    var method = item['payment_method']?.toString() ?? (item['receipt_filename'] != null ? 'Online' : 'Cash');
+    var paidAt = DateTime.tryParse('${item['payment_paid_at'] ?? ''}')?.toLocal() ?? DateTime.now();
+    final choice = await showDialog<(String, DateTime)>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, setLocal) => AlertDialog(
+        title: const Text('Confirm penalty payment'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Verify the evidence, then record how and when the payment was actually received.'),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(value: method, decoration: const InputDecoration(labelText: 'Payment method'), items: const [DropdownMenuItem(value: 'Cash', child: Text('Cash')), DropdownMenuItem(value: 'Online', child: Text('Online transfer'))], onChanged: (value) { if (value != null) setLocal(() => method = value); }),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(onPressed: () async { final picked = await showDatePicker(context: context, initialDate: paidAt, firstDate: DateTime(2000), lastDate: DateTime.now()); if (picked != null) setLocal(() => paidAt = DateTime(picked.year, picked.month, picked.day, paidAt.hour, paidAt.minute)); }, icon: const Icon(Icons.calendar_month_rounded), label: Text('Paid on ${paidAt.day}/${paidAt.month}/${paidAt.year}')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(dialogContext, (method, paidAt)), child: const Text('Confirm payment'))],
+      )),
+    );
+    if (choice == null) return;
+    try {
+      await Api().markWardenPenaltyPaid(int.parse('${item['id']}'), paymentMethod: choice.$1, paidAt: choice.$2);
+      if (!mounted) return;
+      _mobileToast(context, 'Payment confirmed and details recorded.');
+      await _load();
+    } catch (error) {
+      if (mounted) _mobileToast(context, error.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
   Future<void> _openAddPenalty() async {
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
@@ -2440,6 +2537,16 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                               fontSize: 8.5,
                             ),
                           ),
+                          if (item['penalty_date'] != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Penalty date: ${item['penalty_date'].toString().split('T').first}',
+                              style: GoogleFonts.dmSans(
+                                color: Colors.white.withOpacity(0.42),
+                                fontSize: 8,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -2448,7 +2555,7 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'Rs. ${item['amount']}',
+                          formatPkr(item['amount']),
                           style: GoogleFonts.dmSans(
                             color: _mint,
                             fontWeight: FontWeight.w800,
@@ -2456,9 +2563,9 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          paid ? 'PAID' : 'UNPAID',
+                          paid ? 'PAID' : item['status'] == 'payment_submitted' ? 'REVIEW' : 'UNPAID',
                           style: GoogleFonts.dmSans(
-                            color: paid ? _green : _orange,
+                            color: paid ? _green : item['status'] == 'payment_submitted' ? _purple : _orange,
                             fontSize: 7.5,
                             fontWeight: FontWeight.w800,
                           ),
@@ -2468,6 +2575,15 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                   ],
                 ),
 
+                if (item['receipt_filename'] != null) ...[
+                  const SizedBox(height: 9),
+                  SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                    onPressed: () => _viewPenaltyReceipt(item),
+                    icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                    label: Text('${paid ? 'View' : 'Review'} receipt · ${item['payment_method'] ?? 'Online'}'),
+                    style: OutlinedButton.styleFrom(foregroundColor: _mint, side: BorderSide(color: _mint.withOpacity(.35)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                  )),
+                ],
                 if (!paid) ...[
                   const SizedBox(height: 10),
 
@@ -2476,12 +2592,7 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                     child: OutlinedButton.icon(
                       onPressed: () async {
                         try {
-                          await Api().markWardenPenaltyPaid(
-                            int.parse(item['id'].toString()),
-                          );
-                          if (!mounted) return;
-                          _mobileToast(context, 'Penalty marked as paid.');
-                          await _load();
+                          await _confirmPenaltyPayment(item);
                         } catch (error) {
                           if (mounted)
                             _mobileToast(
@@ -2492,7 +2603,7 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                         }
                       },
                       icon: const Icon(Icons.payments_outlined, size: 16),
-                      label: const Text('Mark as Paid'),
+                      label: Text(item['status'] == 'payment_submitted' ? 'Confirm payment received' : 'Record cash payment'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: _mint,
                         side: BorderSide(color: _mint.withOpacity(0.35)),
@@ -2534,7 +2645,9 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
   String? _studentsError;
   List<Map<String, dynamic>> _students = [];
   int? _selectedStudentId;
-  String? _selectedRoom;
+  DateTime _penaltyDate = DateTime.now();
+  bool _reasonTouched = false;
+  bool _amountTouched = false;
 
   @override
   void initState() {
@@ -2554,10 +2667,13 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
         _students = rows
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
-            .where(
-              (student) =>
-                  student['student_id'] != null && student['name'] != null,
-            )
+            .where((student) =>
+                student['student_id'] != null &&
+                student['name'] != null &&
+                '${student['booking_status'] ?? ''}' == 'confirmed' &&
+                '${student['floor_label'] ?? ''}'.trim().isNotEmpty &&
+                '${student['room_number'] ?? ''}'.trim().isNotEmpty &&
+                '${student['bed_number'] ?? ''}'.trim().isNotEmpty)
             .toList();
         _loadingStudents = false;
       });
@@ -2570,22 +2686,61 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
     }
   }
 
-  List<Map<String, dynamic>> get _studentsForSelectedRoom =>
-      _selectedRoom == null
-      ? _students
-      : _students
-            .where(
-              (student) => '${student['room_number'] ?? ''}' == _selectedRoom,
-            )
-            .toList();
+  Map<String, dynamic>? get _selectedStudent {
+    for (final student in _students) {
+      if (int.tryParse('${student['student_id']}') == _selectedStudentId) {
+        return student;
+      }
+    }
+    return null;
+  }
 
-  List<String> get _roomNumbers =>
-      _students
-          .map((student) => '${student['room_number'] ?? ''}'.trim())
-          .where((room) => room.isNotEmpty)
-          .toSet()
-          .toList()
-        ..sort();
+  String _formatDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  String? _reasonError(String value) {
+    final reason = value.trim();
+    if (reason.isEmpty) return 'Enter the penalty reason.';
+    if (reason.length < 3) return 'Reason must contain at least 3 characters.';
+    if (!RegExp(r"^[A-Za-z][A-Za-z ,.'()&/-]{2,239}$").hasMatch(reason)) {
+      return 'Use English letters and standard punctuation only.';
+    }
+    return null;
+  }
+
+  String? _amountError(String value) {
+    if (value.trim().isEmpty) return 'Enter the penalty amount.';
+    final amount = int.tryParse(value);
+    if (amount == null || amount < 1) return 'Enter a whole amount of at least PKR 1.';
+    if (amount > 1000000) return 'Amount cannot be more than PKR 1,000,000.';
+    return null;
+  }
+
+  Future<void> _pickPenaltyDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _penaltyDate,
+      firstDate: DateTime(2010),
+      lastDate: DateTime.now(),
+      builder: (dialogContext, child) {
+        final media = MediaQuery.of(dialogContext);
+        // The app is shown in a phone-sized frame on web.  Give Flutter's
+        // adaptive date picker that same width so it uses its compact layout.
+        return MediaQuery(
+          data: media.copyWith(
+            size: Size(430, media.size.height),
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: child!,
+            ),
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) setState(() => _penaltyDate = picked);
+  }
 
   @override
   void dispose() {
@@ -2601,16 +2756,19 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
     final amountText = _amountCtrl.text.trim();
     final amount = int.tryParse(amountText) ?? 0;
 
+    final reasonError = _reasonError(reason);
+    final amountError = _amountError(amountText);
+    setState(() {
+      _reasonTouched = true;
+      _amountTouched = true;
+    });
     if (_selectedStudentId == null ||
-        _roomCtrl.text.trim().isEmpty ||
-        reason.isEmpty ||
-        RegExp(r'\d').hasMatch(reason) ||
-        !RegExp(r'[A-Za-z]').hasMatch(reason) ||
-        !RegExp(r'^\d+$').hasMatch(amountText) ||
-        amount <= 0) {
+        _selectedStudent == null ||
+        reasonError != null ||
+        amountError != null) {
       _mobileToast(
         context,
-        'Enter a text-only reason and a valid numeric amount.',
+        'Correct the highlighted fields before assigning the penalty.',
         error: true,
       );
       return;
@@ -2619,8 +2777,9 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
     try {
       await Api().assignPenalty(
         studentId: _selectedStudentId!,
-        reason: _reasonCtrl.text.trim(),
+        reason: reason,
         amount: amount.toDouble(),
+        penaltyDate: _penaltyDate,
       );
       if (mounted) Navigator.pop(context, <String, dynamic>{'saved': true});
     } catch (error) {
@@ -2668,50 +2827,6 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
                   ],
                 )
               else ...[
-                DropdownButtonFormField<String>(
-                  value: _selectedRoom,
-                  isExpanded: true,
-                  dropdownColor: const Color(0xFF07393C),
-                  iconEnabledColor: _mint,
-                  style: GoogleFonts.dmSans(color: Colors.white),
-                  hint: Text(
-                    'Room number',
-                    style: GoogleFonts.dmSans(color: Colors.white70),
-                  ),
-                  decoration: _inputDecoration(
-                    'Room number',
-                    icon: Icons.meeting_room_outlined,
-                  ),
-                  items: _roomNumbers
-                      .map(
-                        (room) => DropdownMenuItem(
-                          value: room,
-                          child: Text(
-                            'Room $room',
-                            style: GoogleFonts.dmSans(color: Colors.white),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (room) {
-                    setState(() {
-                      _selectedRoom = room;
-                      _roomCtrl.text = room ?? '';
-                      final stillMatches = _studentsForSelectedRoom.any(
-                        (student) =>
-                            int.tryParse(student['student_id'].toString()) ==
-                            _selectedStudentId,
-                      );
-                      if (!stillMatches) {
-                        _selectedStudentId = null;
-                        _nameCtrl.clear();
-                      }
-                    });
-                  },
-                ),
-
-                const SizedBox(height: 10),
-
                 DropdownButtonFormField<int>(
                   value: _selectedStudentId,
                   isExpanded: true,
@@ -2719,20 +2834,22 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
                   iconEnabledColor: _mint,
                   style: GoogleFonts.dmSans(color: Colors.white),
                   hint: Text(
-                    'Student name',
+                    'Select registered student',
                     style: GoogleFonts.dmSans(color: Colors.white70),
                   ),
                   decoration: _inputDecoration(
-                    'Student name',
+                    'Registered student',
                     icon: Icons.person_outline,
                   ),
-                  items: _studentsForSelectedRoom
+                  items: _students
                       .map((student) {
                         final id = int.tryParse('${student['student_id']}');
+                        if (id == null) return null;
                         return DropdownMenuItem<int>(
                           value: id,
                           child: Text(
                             '${student['name']}',
+                            overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(color: Colors.white),
                           ),
                         );
@@ -2741,34 +2858,76 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
                       .toList(),
                   onChanged: (studentId) {
                     final student = _students.firstWhere(
-                      (item) =>
-                          int.tryParse(item['student_id'].toString()) ==
-                          studentId,
+                      (item) => int.tryParse('${item['student_id']}') == studentId,
                     );
                     setState(() {
                       _selectedStudentId = studentId;
                       _nameCtrl.text = '${student['name']}';
-                      _selectedRoom =
-                          '${student['room_number'] ?? ''}'.trim().isEmpty
-                          ? null
-                          : '${student['room_number']}';
-                      _roomCtrl.text = _selectedRoom ?? '';
+                      _roomCtrl.text = '${student['room_number']}';
                     });
                   },
                 ),
 
                 const SizedBox(height: 10),
+                if (_selectedStudent != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: _mint.withOpacity(.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _mint.withOpacity(.3)),
+                    ),
+                    child: Text(
+                      _allocationDetail(
+                        floor: _selectedStudent!['floor_label'],
+                        room: _selectedStudent!['room_number'],
+                        bed: _selectedStudent!['bed_number'],
+                      ),
+                      style: GoogleFonts.dmSans(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(height: 10),
               ],
+
+              InkWell(
+                onTap: _pickPenaltyDate,
+                borderRadius: BorderRadius.circular(14),
+                child: InputDecorator(
+                  decoration: _inputDecoration(
+                    'Penalty date',
+                    icon: Icons.calendar_month_outlined,
+                  ),
+                  child: Text(
+                    _formatDate(_penaltyDate),
+                    style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
 
               TextField(
                 controller: _reasonCtrl,
                 inputFormatters: [
-                  FilteringTextInputFormatter.deny(RegExp(r'\d')),
+                  FilteringTextInputFormatter.allow(
+                    RegExp(r"[A-Za-z ,.'()&/-]"),
+                  ),
+                  LengthLimitingTextInputFormatter(240),
                 ],
+                onChanged: (_) => setState(() => _reasonTouched = true),
                 style: const TextStyle(color: Colors.white),
                 decoration: _inputDecoration(
-                  'Penalty reason',
+                  'Penalty reason (3–240 characters)',
                   icon: Icons.gavel_outlined,
+                ).copyWith(
+                  errorText: _reasonTouched ? _reasonError(_reasonCtrl.text) : null,
+                  errorStyle: GoogleFonts.dmSans(color: _red, fontSize: 9),
                 ),
               ),
 
@@ -2777,11 +2936,18 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
               TextField(
                 controller: _amountCtrl,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(7),
+                ],
+                onChanged: (_) => setState(() => _amountTouched = true),
                 style: const TextStyle(color: Colors.white),
                 decoration: _inputDecoration(
-                  'Amount',
+                  'Amount (PKR 1 – PKR 1,000,000)',
                   icon: Icons.payments_outlined,
+                ).copyWith(
+                  errorText: _amountTouched ? _amountError(_amountCtrl.text) : null,
+                  errorStyle: GoogleFonts.dmSans(color: _red, fontSize: 9),
                 ),
               ),
 
@@ -2816,7 +2982,8 @@ class WardenRoomAllocationScreen extends StatefulWidget {
 
 class _WardenRoomAllocationScreenState
     extends State<WardenRoomAllocationScreen> {
-  String _action = 'Allocate Room/Bed';
+  // Legacy values remain only for backwards-compatible helpers; the Room &
+  // Beds UI no longer exposes direct room-change controls.
   String? _selectedAllocation;
   String? _targetFloor;
   String? _targetRoom;
@@ -2875,7 +3042,14 @@ class _WardenRoomAllocationScreenState
 
     final total = room['total'] as int;
 
-    if (students.length >= total) {
+    final occupiedBeds = Map<String, String>.from(
+      room['bedNumbers'] as Map,
+    ).values.map(int.tryParse).whereType<int>().toSet();
+    final availableBeds = List<int>.generate(total, (index) => index + 1)
+        .where((bed) => !occupiedBeds.contains(bed))
+        .toList();
+
+    if (availableBeds.isEmpty) {
       _mobileToast(context, 'This room is already full.', error: true);
       return;
     }
@@ -2885,10 +3059,10 @@ class _WardenRoomAllocationScreenState
       MaterialPageRoute(
         builder: (_) => _AllocateStudentScreen(
           hostelName: widget.hostelName,
+          roomId: int.parse(room['id'].toString()),
           roomNumber: room['room'].toString(),
           floorNumber: room['floor'].toString(),
-          totalBeds: total,
-          occupiedBeds: students.length,
+          availableBeds: availableBeds,
         ),
       ),
     );
@@ -2897,29 +3071,11 @@ class _WardenRoomAllocationScreenState
       return;
     }
 
-    setState(() {
-      students.add(result);
-      room['students'] = students;
-    });
-
+    await _loadRooms();
     _mobileToast(
       context,
       '$result allocated to Floor ${room['floor']} · Room ${room['room']}.',
     );
-  }
-
-  void _selectAllocatedStudent(String? value) {
-    if (value == null) return;
-    final parts = value.split('|');
-    final room = _rooms.firstWhere(
-      (item) => item['room'].toString() == parts.first,
-    );
-    setState(() {
-      _selectedAllocation = value;
-      _targetFloor = room['floor'].toString();
-      _targetRoom = room['room'].toString();
-      _targetBed = 1;
-    });
   }
 
   Future<void> _applyRoomChange({bool deallocate = false}) async {
@@ -3141,7 +3297,7 @@ class _WardenRoomAllocationScreenState
         final allocation = allocations[index];
         final name = allocation['name'].toString();
         return InkWell(
-          onTap: () => _selectAllocatedStudent('${allocation['room']}|$name'),
+          onTap: null,
           borderRadius: BorderRadius.circular(20),
           child: _GlassCard(
             child: Row(
@@ -3176,7 +3332,7 @@ class _WardenRoomAllocationScreenState
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Tap to change room/bed or deallocate',
+                        'Room changes are handled through student requests.',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.5),
                           fontSize: 8.5,
@@ -3201,39 +3357,9 @@ class _WardenRoomAllocationScreenState
       hostelName: widget.hostelName,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: DropdownButtonFormField<String>(
-              value: _action,
-              dropdownColor: const Color(0xFF07393C),
-              style: GoogleFonts.dmSans(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-              decoration: _inputDecoration(
-                'Choose action',
-                icon: Icons.tune_rounded,
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'Allocate Room/Bed',
-                  child: Text('Allocate Room/Bed'),
-                ),
-                DropdownMenuItem(
-                  value: 'Change Room/Bed',
-                  child: Text('Change Room/Bed'),
-                ),
-              ],
-              onChanged: (value) => setState(() => _action = value!),
-            ),
-          ),
-          if (_action == 'Change Room/Bed' && _selectedAllocation != null)
-            _buildInlineChangeForm(),
           Expanded(
             child: _loadingRooms
                 ? const Center(child: CircularProgressIndicator())
-                : _action == 'Change Room/Bed'
-                ? _buildAllocatedStudentsList()
                 : ListView.separated(
                     physics: const BouncingScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
@@ -3335,11 +3461,7 @@ class _WardenRoomAllocationScreenState
                                   children: students
                                       .map(
                                         (name) => InkWell(
-                                          onTap: _action == 'Change Room/Bed'
-                                              ? () => _selectAllocatedStudent(
-                                                  '${room['room']}|$name',
-                                                )
-                                              : null,
+                                          onTap: null,
                                           borderRadius: BorderRadius.circular(
                                             10,
                                           ),
@@ -3356,9 +3478,7 @@ class _WardenRoomAllocationScreenState
                                                   BorderRadius.circular(10),
                                             ),
                                             child: Text(
-                                              _action == 'Change Room/Bed'
-                                                  ? '$name  ›'
-                                                  : name,
+                                              name,
                                               style: GoogleFonts.dmSans(
                                                 color: _mint,
                                                 fontSize: 8,
@@ -3558,17 +3678,17 @@ class _ChangeAllocationScreenState extends State<_ChangeAllocationScreen> {
 
 class _AllocateStudentScreen extends StatefulWidget {
   final String hostelName;
+  final int roomId;
   final String roomNumber;
   final String floorNumber;
-  final int totalBeds;
-  final int occupiedBeds;
+  final List<int> availableBeds;
 
   const _AllocateStudentScreen({
     required this.hostelName,
+    required this.roomId,
     required this.roomNumber,
     required this.floorNumber,
-    required this.totalBeds,
-    required this.occupiedBeds,
+    required this.availableBeds,
   });
 
   @override
@@ -3582,13 +3702,14 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
   String? _studentsError;
   List<Map<String, dynamic>> _students = [];
   int? _selectedStudentId;
+  int? _selectedBookingId;
 
   late int _bed;
 
   @override
   void initState() {
     super.initState();
-    _bed = widget.occupiedBeds + 1;
+    _bed = widget.availableBeds.first;
     _loadStudents();
   }
 
@@ -3598,14 +3719,17 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
       _studentsError = null;
     });
     try {
-      final rows = await Api().getWardenStudents();
+      final rows = await Api().getWardenUnallocatedStudents();
       if (!mounted) return;
       setState(() {
         _students = rows
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
             .where(
-              (student) => student['id'] != null && student['name'] != null,
+              (student) =>
+                  student['student_id'] != null &&
+                  student['booking_id'] != null &&
+                  student['name'] != null,
             )
             .toList();
         _loadingStudents = false;
@@ -3625,13 +3749,29 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
     super.dispose();
   }
 
-  void _save() {
-    if (_selectedStudentId == null || _studentCtrl.text.trim().isEmpty) {
+  Future<void> _save() async {
+    if (_selectedStudentId == null ||
+        _selectedBookingId == null ||
+        _studentCtrl.text.trim().isEmpty) {
       _mobileToast(context, 'Select a student.', error: true);
       return;
     }
-
-    Navigator.pop(context, _studentCtrl.text.trim());
+    try {
+      await Api().changeBookingAllocation(
+        bookingId: _selectedBookingId!,
+        roomId: widget.roomId,
+        bedNumber: _bed.toString(),
+      );
+      if (mounted) Navigator.pop(context, _studentCtrl.text.trim());
+    } catch (error) {
+      if (mounted) {
+        _mobileToast(
+          context,
+          error.toString().replaceFirst('Exception: ', ''),
+          error: true,
+        );
+      }
+    }
   }
 
   @override
@@ -3694,7 +3834,7 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
                     icon: Icons.person_outline,
                   ),
                   items: _students.map((student) {
-                    final id = int.tryParse('${student['id']}');
+                    final id = int.tryParse('${student['student_id']}');
                     return DropdownMenuItem<int>(
                       value: id,
                       child: Text(
@@ -3705,10 +3845,13 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
                   }).toList(),
                   onChanged: (studentId) {
                     final student = _students.firstWhere(
-                      (item) => int.tryParse('${item['id']}') == studentId,
+                      (item) =>
+                          int.tryParse('${item['student_id']}') == studentId,
                     );
                     setState(() {
                       _selectedStudentId = studentId;
+                      _selectedBookingId =
+                          int.tryParse('${student['booking_id']}');
                       _studentCtrl.text = '${student['name']}';
                     });
                   },
@@ -3724,13 +3867,14 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
                   'Select bed',
                   icon: Icons.bed_outlined,
                 ),
-                items: List.generate(widget.totalBeds - widget.occupiedBeds, (
-                  index,
-                ) {
-                  final bed = widget.occupiedBeds + index + 1;
-
-                  return DropdownMenuItem(value: bed, child: Text('Bed $bed'));
-                }),
+                items: widget.availableBeds
+                    .map(
+                      (bed) => DropdownMenuItem(
+                        value: bed,
+                        child: Text('Bed $bed'),
+                      ),
+                    )
+                    .toList(),
                 onChanged: (value) {
                   if (value != null) {
                     setState(() {
@@ -3750,7 +3894,7 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'The warden can manually allocate a room and bed to a student who has not booked through the student app.',
+                  'Only confirmed students who do not yet have a room and bed are listed here.',
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.68),
                     fontSize: 9,
@@ -3975,6 +4119,7 @@ class WardenStudentEditScreen extends StatefulWidget {
 }
 
 class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
+  final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
 
   late final TextEditingController _roomCtrl;
@@ -3987,9 +4132,16 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
   late final TextEditingController _emailCtrl;
   late final TextEditingController _cnicCtrl;
   late final TextEditingController _addressCtrl;
+  late final TextEditingController _cityCtrl;
+  late final TextEditingController _instituteCtrl;
+  late final TextEditingController _departmentCtrl;
+  late final TextEditingController _admissionDateCtrl;
+  late final TextEditingController _joiningDateCtrl;
   late final TextEditingController _relationshipCtrl;
   late final TextEditingController _parentEmailCtrl;
   late final TextEditingController _parentAddressCtrl;
+  late final TextEditingController _parentCnicCtrl;
+  late final TextEditingController _parentCityCtrl;
   bool _saving = false;
 
   @override
@@ -4010,7 +4162,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
       text: widget.student['guardian_phone']?.toString() ?? '',
     );
     _emailCtrl = TextEditingController(
-      text: widget.student['email']?.toString() ?? '',
+      text: widget.student['personal_email']?.toString() ?? '',
     );
     _cnicCtrl = TextEditingController(
       text: widget.student['cnic']?.toString() ?? '',
@@ -4018,6 +4170,11 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
     _addressCtrl = TextEditingController(
       text: widget.student['address']?.toString() ?? '',
     );
+    _cityCtrl = TextEditingController(text: widget.student['student_city']?.toString() ?? '');
+    _instituteCtrl = TextEditingController(text: widget.student['institute']?.toString() ?? '');
+    _departmentCtrl = TextEditingController(text: widget.student['department']?.toString() ?? '');
+    _admissionDateCtrl = TextEditingController(text: widget.student['admission_date']?.toString().split('T').first ?? '');
+    _joiningDateCtrl = TextEditingController(text: widget.student['planned_joining_date']?.toString().split('T').first ?? '');
     _relationshipCtrl = TextEditingController(
       text: widget.student['guardian_relationship']?.toString() ?? '',
     );
@@ -4027,6 +4184,8 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
     _parentAddressCtrl = TextEditingController(
       text: widget.student['guardian_address']?.toString() ?? '',
     );
+    _parentCnicCtrl = TextEditingController(text: widget.student['guardian_cnic']?.toString() ?? '');
+    _parentCityCtrl = TextEditingController(text: widget.student['guardian_city']?.toString() ?? '');
   }
 
   @override
@@ -4039,18 +4198,43 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
     _emailCtrl.dispose();
     _cnicCtrl.dispose();
     _addressCtrl.dispose();
+    _cityCtrl.dispose();
+    _instituteCtrl.dispose();
+    _departmentCtrl.dispose();
+    _admissionDateCtrl.dispose();
+    _joiningDateCtrl.dispose();
     _relationshipCtrl.dispose();
     _parentEmailCtrl.dispose();
     _parentAddressCtrl.dispose();
+    _parentCnicCtrl.dispose();
+    _parentCityCtrl.dispose();
 
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_nameCtrl.text.trim().isEmpty || _emailCtrl.text.trim().isEmpty) {
+    // Use the same Form validation flow as the owner screens. This displays
+    // every field-level message and prevents submission until it is corrected.
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      _mobileToast(context, 'Please correct the highlighted fields.', error: true);
+      return;
+    }
+    final phoneOk = RegExp(r'^03\d{9}$');
+    final cnicOk = RegExp(r'^\d{13}$');
+    final emailOk = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+    final datesOk = (String value) => value.isEmpty || RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value);
+    if (_nameCtrl.text.trim().isEmpty ||
+        (_emailCtrl.text.trim().isNotEmpty && !emailOk.hasMatch(_emailCtrl.text.trim())) ||
+        !phoneOk.hasMatch(_phoneCtrl.text.trim()) ||
+        !cnicOk.hasMatch(_cnicCtrl.text.trim()) ||
+        _parentCtrl.text.trim().isEmpty || _relationshipCtrl.text.trim().isEmpty ||
+        !phoneOk.hasMatch(_parentPhoneCtrl.text.trim()) ||
+        (_parentEmailCtrl.text.trim().isNotEmpty && !emailOk.hasMatch(_parentEmailCtrl.text.trim())) ||
+        (_parentCnicCtrl.text.trim().isNotEmpty && !cnicOk.hasMatch(_parentCnicCtrl.text.trim())) ||
+        !datesOk(_admissionDateCtrl.text.trim()) || !datesOk(_joiningDateCtrl.text.trim())) {
       _mobileToast(
         context,
-        'Student full name and email are required.',
+        'Enter the required names, phone numbers and student CNIC. Optional emails must be valid; dates use YYYY-MM-DD.',
         error: true,
       );
       return;
@@ -4058,15 +4242,22 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
     setState(() => _saving = true);
     final payload = <String, dynamic>{
       'name': _nameCtrl.text.trim(),
-      'email': _emailCtrl.text.trim(),
+      'personal_email': _emailCtrl.text.trim(),
       'phone': _phoneCtrl.text.trim(),
       'cnic': _cnicCtrl.text.trim(),
       'address': _addressCtrl.text.trim(),
+      'student_city': _cityCtrl.text.trim(),
+      'institute': _instituteCtrl.text.trim(),
+      'department': _departmentCtrl.text.trim(),
+      'admission_date': _admissionDateCtrl.text.trim(),
+      'planned_joining_date': _joiningDateCtrl.text.trim(),
       'guardian_name': _parentCtrl.text.trim(),
       'guardian_relationship': _relationshipCtrl.text.trim(),
       'guardian_phone': _parentPhoneCtrl.text.trim(),
       'guardian_email': _parentEmailCtrl.text.trim(),
       'guardian_address': _parentAddressCtrl.text.trim(),
+      'guardian_cnic': _parentCnicCtrl.text.trim(),
+      'guardian_city': _parentCityCtrl.text.trim(),
     };
     try {
       if (widget.isNew) {
@@ -4108,20 +4299,28 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
         child: _GlassCard(
-          child: Column(
+          child: Form(
+            key: _formKey,
+            child: Column(
             children: [
               _editField(
                 controller: _nameCtrl,
                 label: 'Student full name',
                 icon: Icons.person_outline,
+                validator: _nameValidator,
+                inputFormatters: _nameFormatters,
               ),
 
               const SizedBox(height: 10),
 
               _editField(
                 controller: _emailCtrl,
-                label: 'Student email',
+                label: 'Student personal email (optional)',
                 icon: Icons.email_outlined,
+                required: false,
+                validator: _emailValidator,
+                keyboardType: TextInputType.emailAddress,
+                inputFormatters: [LengthLimitingTextInputFormatter(180)],
               ),
 
               const SizedBox(height: 10),
@@ -4130,6 +4329,9 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
                 controller: _phoneCtrl,
                 label: 'Student Phone',
                 icon: Icons.phone_outlined,
+                validator: _phoneValidator,
+                keyboardType: TextInputType.phone,
+                inputFormatters: _phoneFormatters,
               ),
 
               const SizedBox(height: 10),
@@ -4138,16 +4340,33 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
                 controller: _cnicCtrl,
                 label: 'Student CNIC',
                 icon: Icons.badge_outlined,
+                validator: _cnicValidator,
+                keyboardType: TextInputType.number,
+                inputFormatters: _cnicFormatters,
               ),
 
               const SizedBox(height: 10),
 
               _editField(
                 controller: _addressCtrl,
-                label: 'Student address',
+                label: 'Student address (optional)',
                 icon: Icons.home_outlined,
                 maxLines: 2,
+                required: false,
+                validator: _addressValidator,
+                inputFormatters: [LengthLimitingTextInputFormatter(400)],
               ),
+
+              const SizedBox(height: 10),
+              _editField(controller: _cityCtrl, label: 'Student city (optional)', icon: Icons.location_city_outlined, required: false, validator: _shortTextValidator, inputFormatters: _nameFormatters),
+              const SizedBox(height: 10),
+              _editField(controller: _instituteCtrl, label: 'Institute / university (optional)', icon: Icons.school_outlined, required: false, validator: _shortTextValidator, inputFormatters: [LengthLimitingTextInputFormatter(180)]),
+              const SizedBox(height: 10),
+              _editField(controller: _departmentCtrl, label: 'Department / program (optional)', icon: Icons.menu_book_outlined, required: false, validator: _shortTextValidator, inputFormatters: [LengthLimitingTextInputFormatter(180)]),
+              const SizedBox(height: 10),
+              _editField(controller: _admissionDateCtrl, label: 'Admission date (optional, YYYY-MM-DD)', icon: Icons.event_outlined, required: false, validator: _dateValidator, keyboardType: TextInputType.datetime, inputFormatters: _dateFormatters),
+              const SizedBox(height: 10),
+              _editField(controller: _joiningDateCtrl, label: 'Planned joining date (optional, YYYY-MM-DD)', icon: Icons.calendar_month_outlined, required: false, validator: _dateValidator, keyboardType: TextInputType.datetime, inputFormatters: _dateFormatters),
 
               const SizedBox(height: 16),
 
@@ -4169,6 +4388,8 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
                 controller: _parentCtrl,
                 label: 'Parent Name',
                 icon: Icons.family_restroom_rounded,
+                validator: _nameValidator,
+                inputFormatters: _nameFormatters,
               ),
 
               const SizedBox(height: 10),
@@ -4177,6 +4398,8 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
                 controller: _relationshipCtrl,
                 label: 'Relationship (e.g. Mother)',
                 icon: Icons.family_restroom_rounded,
+                validator: _shortTextValidator,
+                inputFormatters: _nameFormatters,
               ),
 
               const SizedBox(height: 10),
@@ -4185,24 +4408,39 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
                 controller: _parentPhoneCtrl,
                 label: 'Parent Phone',
                 icon: Icons.phone_outlined,
+                validator: _phoneValidator,
+                keyboardType: TextInputType.phone,
+                inputFormatters: _phoneFormatters,
               ),
 
               const SizedBox(height: 10),
 
               _editField(
                 controller: _parentEmailCtrl,
-                label: 'Guardian email',
+                label: 'Guardian personal email (optional)',
                 icon: Icons.email_outlined,
+                required: false,
+                validator: _emailValidator,
+                keyboardType: TextInputType.emailAddress,
+                inputFormatters: [LengthLimitingTextInputFormatter(180)],
               ),
 
               const SizedBox(height: 10),
 
               _editField(
                 controller: _parentAddressCtrl,
-                label: 'Guardian address',
+                label: 'Guardian address (optional)',
                 icon: Icons.home_outlined,
                 maxLines: 2,
+                required: false,
+                validator: _addressValidator,
+                inputFormatters: [LengthLimitingTextInputFormatter(400)],
               ),
+
+              const SizedBox(height: 10),
+              _editField(controller: _parentCityCtrl, label: 'Guardian city (optional)', icon: Icons.location_city_outlined, required: false, validator: _shortTextValidator, inputFormatters: _nameFormatters),
+              const SizedBox(height: 10),
+              _editField(controller: _parentCnicCtrl, label: 'Guardian CNIC (optional)', icon: Icons.badge_outlined, required: false, validator: _cnicValidator, keyboardType: TextInputType.number, inputFormatters: _cnicFormatters),
 
               const SizedBox(height: 16),
 
@@ -4214,6 +4452,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
                 onPressed: _saving ? null : _save,
               ),
             ],
+            ),
           ),
         ),
       ),
@@ -4225,13 +4464,60 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
     required String label,
     required IconData icon,
     int maxLines = 1,
+    bool required = true,
+    String? Function(String value)? validator,
+    List<TextInputFormatter>? inputFormatters,
+    TextInputType? keyboardType,
   }) {
-    return TextField(
+    return TextFormField(
       controller: controller,
       maxLines: maxLines,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: (value) {
+        final text = value?.trim() ?? '';
+        if (text.isEmpty) return required ? 'This field is required.' : null;
+        return validator?.call(text);
+      },
       style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11),
       decoration: _inputDecoration(label, icon: icon),
     );
+  }
+
+  static final List<TextInputFormatter> _nameFormatters = [
+    FilteringTextInputFormatter.allow(RegExp(r"[A-Za-z .'-]")),
+    LengthLimitingTextInputFormatter(160),
+  ];
+  static final List<TextInputFormatter> _phoneFormatters = [
+    FilteringTextInputFormatter.digitsOnly,
+    LengthLimitingTextInputFormatter(11),
+  ];
+  static final List<TextInputFormatter> _cnicFormatters = [
+    FilteringTextInputFormatter.digitsOnly,
+    LengthLimitingTextInputFormatter(13),
+  ];
+  static final List<TextInputFormatter> _dateFormatters = [
+    FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
+    LengthLimitingTextInputFormatter(10),
+  ];
+
+  String? _nameValidator(String value) => RegExp(r"^[A-Za-z][A-Za-z .'-]{1,159}$").hasMatch(value)
+      ? null : 'Use at least 2 letters; numbers and symbols are not allowed.';
+  String? _shortTextValidator(String value) => value.length >= 2
+      ? null : 'Enter at least 2 characters.';
+  String? _emailValidator(String value) => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)
+      ? null : 'Enter a valid email address.';
+  String? _phoneValidator(String value) => RegExp(r'^03\d{9}$').hasMatch(value)
+      ? null : 'Use 03XXXXXXXXX (11 digits).';
+  String? _cnicValidator(String value) => RegExp(r'^\d{13}$').hasMatch(value)
+      ? null : 'CNIC must contain exactly 13 digits.';
+  String? _addressValidator(String value) => value.length >= 5
+      ? null : 'Enter at least 5 characters.';
+  String? _dateValidator(String value) {
+    final validShape = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value);
+    return validShape && DateTime.tryParse(value) != null
+        ? null : 'Use a real date in YYYY-MM-DD format.';
   }
 }
 
@@ -4251,9 +4537,12 @@ class WardenFeesScreen extends StatefulWidget {
 class _WardenFeesScreenState extends State<WardenFeesScreen> {
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _records = [];
+  List<Map<String, dynamic>> _registeredRooms = [];
   bool _loading = true;
   String? _loadError;
   String _filter = 'All';
+  String? _selectedFloor;
+  String? _selectedRoom;
   DateTime _selectedMonth = DateTime.now();
 
   String get _billingMonth {
@@ -4276,6 +4565,19 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
       'December',
     ];
     return '${months[_selectedMonth.month - 1]} ${_selectedMonth.year}';
+  }
+
+  String _isoDate(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  String _billingMonthLabel(dynamic value) {
+    final date = DateTime.tryParse(value?.toString().split('T').first ?? '');
+    if (date == null) return 'Unknown month';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.year}';
   }
 
   Future<void> _pickMonth() async {
@@ -4339,10 +4641,21 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
     await _loadRecords();
   }
 
+  Future<void> _changeMonth(int offset) async {
+    setState(() {
+      _selectedMonth = DateTime(
+        _selectedMonth.year,
+        _selectedMonth.month + offset,
+      );
+    });
+    await _loadRecords();
+  }
+
   @override
   void initState() {
     super.initState();
     _loadRecords();
+    _loadRegisteredRooms();
   }
 
   @override
@@ -4382,9 +4695,54 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
     }
   }
 
+  Future<void> _loadRegisteredRooms() async {
+    try {
+      final rows = await Api().getWardenRooms();
+      if (!mounted) return;
+      setState(() {
+        _registeredRooms = rows
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+      });
+    } catch (_) {
+      // Rent records remain usable even if the optional location filter fails.
+    }
+  }
+
   double _amount(dynamic value) => double.tryParse('${value ?? 0}') ?? 0;
 
-  String _money(dynamic value) => 'Rs. ${_amount(value).toStringAsFixed(0)}';
+  String _money(dynamic value) => formatPkr(value);
+
+  String _floorLabel(String floor) {
+    return floor.toLowerCase().contains('floor') ? floor : 'Floor $floor';
+  }
+
+  List<Map<String, dynamic>> get _locationSource =>
+      _registeredRooms.isNotEmpty ? _registeredRooms : _records;
+
+  List<String> get _floors {
+    final values = _locationSource
+        .map((record) => '${record['floor_label'] ?? ''}'.trim())
+        .where((value) => value.isNotEmpty && value != 'null')
+        .toSet()
+        .toList();
+    values.sort();
+    return values;
+  }
+
+  List<String> get _rooms {
+    final values = _locationSource
+        .where((record) =>
+            _selectedFloor == null ||
+            '${record['floor_label'] ?? ''}'.trim() == _selectedFloor)
+        .map((record) => '${record['room_number'] ?? ''}'.trim())
+        .where((value) => value.isNotEmpty && value != 'null')
+        .toSet()
+        .toList();
+    values.sort();
+    return values;
+  }
 
   List<Map<String, dynamic>> get _visibleRecords {
     final search = _searchController.text.trim().toLowerCase();
@@ -4396,7 +4754,16 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
           (_filter == 'Paid' && paid) ||
           (_filter == 'Due' && !paid);
       final name = record['student_name']?.toString().toLowerCase() ?? '';
-      return matchesFilter && (search.isEmpty || name.contains(search));
+      final matchesFloor =
+          _selectedFloor == null ||
+          '${record['floor_label'] ?? ''}'.trim() == _selectedFloor;
+      final matchesRoom =
+          _selectedRoom == null ||
+          '${record['room_number'] ?? ''}'.trim() == _selectedRoom;
+      return matchesFilter &&
+          matchesFloor &&
+          matchesRoom &&
+          (search.isEmpty || name.contains(search));
     }).toList();
   }
 
@@ -4521,7 +4888,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
               foregroundColor: Colors.white,
             ),
             child: Text(
-              existingPaymentId == null ? 'Mark received' : 'Save changes',
+              existingPaymentId == null ? 'Mark received' : 'Save payment',
             ),
           ),
         ],
@@ -4606,11 +4973,35 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
   Future<void> _verifyReceipt(Map<String, dynamic> record) async {
     final receiptId = int.tryParse('${record['receipt_id']}');
     if (receiptId == null) return;
+    await _viewReceipt(record);
+    if (!mounted) return;
+    var paymentMethod = 'Online';
+    var paymentDate = DateTime.now();
     try {
+      final approval = await showDialog<(String, DateTime)?>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(builder: (context, setLocal) => AlertDialog(
+          backgroundColor: const Color(0xFF07393C),
+          title: Text('Confirm rent payment', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${_billingMonthLabel(record['billing_month'])} · ${_money(record['receipt_amount'])}', style: GoogleFonts.dmSans(color: Colors.white70)),
+            const SizedBox(height: 12),
+            const Text('Review the uploaded evidence. Record the payment method and the date the student actually paid.', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(value: paymentMethod, decoration: _inputDecoration('Payment method', icon: Icons.payments_outlined), items: const [DropdownMenuItem(value: 'Online', child: Text('Online transfer')), DropdownMenuItem(value: 'Cash', child: Text('Cash'))], onChanged: (value) { if (value != null) setLocal(() => paymentMethod = value); }),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(onPressed: () async { final picked = await showDatePicker(context: dialogContext, initialDate: paymentDate, firstDate: DateTime(2000), lastDate: DateTime.now()); if (picked != null) setLocal(() => paymentDate = picked); }, icon: const Icon(Icons.event_outlined), label: Text('Paid on ${_isoDate(paymentDate)}')),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(dialogContext, (paymentMethod, paymentDate)), child: const Text('Confirm payment'))],
+        )),
+      );
+      if (approval == null) return;
       await Api().reviewWardenFeeReceipt(
         receiptId: receiptId,
         status: 'verified',
         note: 'Verified by warden after receipt review.',
+        paymentMethod: approval.$1,
+        paidAt: approval.$2,
       );
       await _loadRecords();
       if (mounted)
@@ -4639,7 +5030,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
       (total, record) => total + _amount(record['remaining_amount']),
     );
     return _WardenPage(
-      title: 'Fees & Rent',
+      title: 'Rent',
       hostelName: widget.hostelName,
       child: RefreshIndicator(
         onRefresh: _loadRecords,
@@ -4657,7 +5048,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Rent records',
+                          'Rent',
                           style: GoogleFonts.dmSans(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
@@ -4665,14 +5056,66 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                           ),
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: _pickMonth,
-                        icon: const Icon(
-                          Icons.calendar_month_outlined,
-                          size: 15,
-                        ),
-                        label: Text(_monthLabel),
-                        style: TextButton.styleFrom(foregroundColor: _mint),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous month',
+                            onPressed: () => _changeMonth(-1),
+                            icon: const Icon(Icons.chevron_left_rounded),
+                            color: _mint,
+                            iconSize: 20,
+                          ),
+                          InkWell(
+                            onTap: _pickMonth,
+                            borderRadius: BorderRadius.circular(10),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 6,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'Rent month',
+                                    style: GoogleFonts.dmSans(
+                                      color: Colors.white70,
+                                      fontSize: 8.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.calendar_month_outlined,
+                                        size: 16,
+                                        color: _mint,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        _monthLabel,
+                                        style: GoogleFonts.dmSans(
+                                          color: _mint,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Next month',
+                            onPressed: () => _changeMonth(1),
+                            icon: const Icon(Icons.chevron_right_rounded),
+                            color: _mint,
+                            iconSize: 20,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -4696,6 +5139,77 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                 'Search registered student',
                 icon: Icons.search_rounded,
               ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: _selectedFloor,
+                    isExpanded: true,
+                    dropdownColor: const Color(0xFF07393C),
+                    iconEnabledColor: _mint,
+                    style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11),
+                    decoration: _inputDecoration(
+                      'All floors',
+                      icon: Icons.layers_outlined,
+                    ),
+                    items: [
+                      DropdownMenuItem<String>(
+                        value: null,
+                        child: Text('All floors', style: GoogleFonts.dmSans(color: Colors.white)),
+                      ),
+                      ..._floors.map(
+                        (floor) => DropdownMenuItem<String>(
+                          value: floor,
+                          child: Text(
+                            _floorLabel(floor),
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.dmSans(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (floor) => setState(() {
+                      _selectedFloor = floor;
+                      if (_selectedRoom != null && !_rooms.contains(_selectedRoom)) {
+                        _selectedRoom = null;
+                      }
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: _selectedRoom,
+                    isExpanded: true,
+                    dropdownColor: const Color(0xFF07393C),
+                    iconEnabledColor: _mint,
+                    style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11),
+                    decoration: _inputDecoration(
+                      'All rooms',
+                      icon: Icons.meeting_room_outlined,
+                    ),
+                    items: [
+                      DropdownMenuItem<String>(
+                        value: null,
+                        child: Text('All rooms', style: GoogleFonts.dmSans(color: Colors.white)),
+                      ),
+                      ..._rooms.map(
+                        (room) => DropdownMenuItem<String>(
+                          value: room,
+                          child: Text(
+                            'Room $room',
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.dmSans(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (room) => setState(() => _selectedRoom = room),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             Row(
@@ -4822,6 +5336,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
     final hasInvoice = record['invoice_id'] != null;
     final remaining = _amount(record['remaining_amount']);
     final paid = hasInvoice && remaining <= 0;
+    final paidLate = paid && (record['paid_late'] == true || record['paid_late']?.toString().toLowerCase() == 'true');
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -4898,7 +5413,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                         !hasInvoice
                             ? 'Setup needed'
                             : paid
-                            ? 'Paid'
+                            ? (paidLate ? 'Paid late' : 'Paid')
                             : 'Due',
                       ),
                       const SizedBox(height: 5),
@@ -4962,8 +5477,11 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
 
   Widget _feeStatusChip(String text) {
     final isPaid = text == 'Paid';
+    final isLatePaid = text == 'Paid late';
     final isSetup = text == 'Setup needed';
-    final color = isPaid
+    final color = isLatePaid
+        ? _orange
+        : isPaid
         ? _mint
         : isSetup
         ? Colors.white54
@@ -5028,7 +5546,7 @@ class _WardenStudentRentDetailScreenState
   }
 
   double _amount(dynamic value) => double.tryParse('${value ?? 0}') ?? 0;
-  String _money(dynamic value) => 'Rs. ${_amount(value).toStringAsFixed(0)}';
+  String _money(dynamic value) => formatPkr(value);
   String _isoDate(DateTime value) =>
       '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
@@ -5234,8 +5752,19 @@ class _WardenStudentRentDetailScreenState
               style: ElevatedButton.styleFrom(
                 backgroundColor: _teal,
                 foregroundColor: Colors.white,
+                minimumSize: const Size(112, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
               ),
-              child: Text(existingId == null ? 'Mark paid' : 'Save changes'),
+              child: Text(
+                existingId == null ? 'Mark paid' : 'Save payment',
+                style: GoogleFonts.dmSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ],
         ),
@@ -5283,11 +5812,35 @@ class _WardenStudentRentDetailScreenState
   Future<void> _verifyReceipt(Map<String, dynamic> record) async {
     final receiptId = int.tryParse('${record['receipt_id']}');
     if (receiptId == null) return;
+    await _viewReceipt(record);
+    if (!mounted) return;
+    var paymentMethod = 'Online';
+    var paymentDate = DateTime.now();
     try {
+      final approval = await showDialog<(String, DateTime)?>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(builder: (context, setLocal) => AlertDialog(
+          backgroundColor: const Color(0xFF07393C),
+          title: Text('Confirm rent payment', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${_monthLabel(record['billing_month'])} · ${_money(record['receipt_amount'])}', style: GoogleFonts.dmSans(color: Colors.white70)),
+            const SizedBox(height: 12),
+            const Text('Record the payment method and the date the student actually paid.', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(value: paymentMethod, decoration: _inputDecoration('Payment method', icon: Icons.payments_outlined), items: const [DropdownMenuItem(value: 'Online', child: Text('Online transfer')), DropdownMenuItem(value: 'Cash', child: Text('Cash'))], onChanged: (value) { if (value != null) setLocal(() => paymentMethod = value); }),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(onPressed: () async { final picked = await showDatePicker(context: dialogContext, initialDate: paymentDate, firstDate: DateTime(2000), lastDate: DateTime.now()); if (picked != null) setLocal(() => paymentDate = picked); }, icon: const Icon(Icons.event_outlined), label: Text('Paid on ${_isoDate(paymentDate)}')),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(dialogContext, (paymentMethod, paymentDate)), child: const Text('Confirm payment'))],
+        )),
+      );
+      if (approval == null) return;
       await Api().reviewWardenFeeReceipt(
         receiptId: receiptId,
         status: 'verified',
         note: 'Verified by warden after receipt review.',
+        paymentMethod: approval.$1,
+        paidAt: approval.$2,
       );
       await _load();
       if (mounted) _mobileToast(context, 'Receipt verified.');
@@ -5425,6 +5978,7 @@ class _WardenStudentRentDetailScreenState
   Widget _historyCard(Map<String, dynamic> record) {
     final remaining = _amount(record['remaining_amount']);
     final paid = remaining <= 0;
+    final paidLate = paid && (record['paid_late'] == true || record['paid_late']?.toString().toLowerCase() == 'true');
     final receiptSubmitted = record['receipt_status'] == 'submitted';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -5443,7 +5997,7 @@ class _WardenStudentRentDetailScreenState
                     ),
                   ),
                 ),
-                _historyStatus(paid ? 'Paid' : 'Due', paid ? _mint : _orange),
+                _historyStatus(paid ? (paidLate ? 'Paid late' : 'Paid') : 'Due', paid && !paidLate ? _mint : _orange),
               ],
             ),
             const SizedBox(height: 10),
@@ -5576,185 +6130,10 @@ class WardenEmptyBedsScreen extends StatefulWidget {
 }
 
 class _WardenEmptyBedsScreenState extends State<WardenEmptyBedsScreen> {
-  final List<Map<String, String>> _beds = [
-    {'room': '104', 'bed': '1'},
-    {'room': '104', 'bed': '2'},
-    {'room': '206', 'bed': '1'},
-  ];
-
-  Future<void> _addEmptyBed() async {
-    final result = await Navigator.push<Map<String, String>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _AddEmptyBedScreen(hostelName: widget.hostelName),
-      ),
-    );
-
-    if (!mounted || result == null) {
-      return;
-    }
-
-    setState(() {
-      _beds.add(result);
-    });
-
-    _mobileToast(context, 'Empty bed added.');
-  }
-
+  // Empty beds now come from real room/bed/booking data (GET /api/warden/empty-beds).
   @override
-  Widget build(BuildContext context) {
-    return _WardenPage(
-      title: 'Empty Beds',
-      hostelName: widget.hostelName,
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _teal,
-        foregroundColor: Colors.white,
-        onPressed: _addEmptyBed,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Empty Bed'),
-      ),
-      child: ListView.separated(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-        itemCount: _beds.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 9),
-        itemBuilder: (_, index) {
-          final bed = _beds[index];
-
-          return _GlassCard(
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: _teal.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Icon(Icons.bed_rounded, color: _mint),
-                ),
-
-                const SizedBox(width: 11),
-
-                Expanded(
-                  child: Text(
-                    'Room ${bed['room']} · Bed ${bed['bed']}',
-                    style: GoogleFonts.dmSans(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _beds.removeAt(index);
-                    });
-
-                    _mobileToast(context, 'Bed marked occupied.');
-                  },
-                  child: Text(
-                    'Mark\nOccupied',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.dmSans(
-                      color: _mint,
-                      fontSize: 8,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => WardenEmptyBedsView(hostelName: widget.hostelName);
 }
-
-class _AddEmptyBedScreen extends StatefulWidget {
-  final String hostelName;
-
-  const _AddEmptyBedScreen({required this.hostelName});
-
-  @override
-  State<_AddEmptyBedScreen> createState() => _AddEmptyBedScreenState();
-}
-
-class _AddEmptyBedScreenState extends State<_AddEmptyBedScreen> {
-  final _roomCtrl = TextEditingController();
-
-  final _bedCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _roomCtrl.dispose();
-    _bedCtrl.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_roomCtrl.text.trim().isEmpty || _bedCtrl.text.trim().isEmpty) {
-      _mobileToast(context, 'Enter room and bed number.', error: true);
-      return;
-    }
-
-    Navigator.pop(context, <String, String>{
-      'room': _roomCtrl.text.trim(),
-      'bed': _bedCtrl.text.trim(),
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _WardenPage(
-      title: 'Add Empty Bed',
-      hostelName: widget.hostelName,
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-        child: _GlassCard(
-          child: Column(
-            children: [
-              TextField(
-                controller: _roomCtrl,
-                style: const TextStyle(color: Colors.white),
-                decoration: _inputDecoration(
-                  'Room number',
-                  icon: Icons.meeting_room_outlined,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              TextField(
-                controller: _bedCtrl,
-                style: const TextStyle(color: Colors.white),
-                decoration: _inputDecoration(
-                  'Bed number',
-                  icon: Icons.bed_outlined,
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              _PrimaryButton(
-                text: 'Add Available Bed',
-                icon: Icons.add_rounded,
-                onPressed: _save,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// =============================================================================
-// 8. CHAT
-// =============================================================================
 
 class WardenChatScreen extends StatefulWidget {
   final String hostelName;
@@ -5767,31 +6146,28 @@ class WardenChatScreen extends StatefulWidget {
 
 class _WardenChatScreenState extends State<WardenChatScreen> {
   List<Map<String, dynamic>> _chats = [];
+  final _searchCtrl = TextEditingController();
+  String _recipientFilter = 'All';
+  String? _floorFilter;
+  String? _roomFilter;
   bool _loading = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _loadStudents();
+    _loadContacts();
   }
 
-  Future<void> _loadStudents() async {
+  Future<void> _loadContacts() async {
     try {
-      final rows = await Api().getWardenStudents();
+      final rows = await Api().getWardenChatContacts();
       if (!mounted) return;
       setState(() {
-        _chats = rows.whereType<Map>().map((row) {
-          final student = Map<String, dynamic>.from(row);
-          return {
-            'studentId': student['id'],
-            'name': student['name'] ?? 'Student',
-            'type': 'Student',
-            'floor': student['floor_label'],
-            'room': student['room_number'],
-            'bed': student['bed_number'],
-          };
-        }).toList();
+        _chats = rows
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
         _loading = false;
       });
     } catch (error) {
@@ -5803,11 +6179,49 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
     }
   }
 
+  @override
+  void dispose() { _searchCtrl.dispose(); super.dispose(); }
+
+  List<Map<String, dynamic>> get _visibleChats {
+    final search = _searchCtrl.text.trim().toLowerCase();
+    return _chats.where((chat) {
+      final type = '${chat['recipient_type'] ?? 'student'}';
+      final matchesType = _recipientFilter == 'All' ||
+          (_recipientFilter == 'Students' && type == 'student') ||
+          (_recipientFilter == 'Parents' && type == 'parent');
+      final matchesFloor = _floorFilter == null ||
+          '${chat['floor_label'] ?? ''}' == _floorFilter;
+      final matchesRoom = _roomFilter == null ||
+          '${chat['room_number'] ?? ''}' == _roomFilter;
+      final haystack = '${chat['name'] ?? ''} ${chat['floor_label'] ?? ''} ${chat['room_number'] ?? ''}'.toLowerCase();
+      return matchesType && matchesFloor && matchesRoom &&
+          (search.isEmpty || haystack.contains(search));
+    }).toList();
+  }
+
+  List<String> get _chatFloors => _chats
+      .map((chat) => '${chat['floor_label'] ?? ''}'.trim())
+      .where((value) => value.isNotEmpty)
+      .toSet()
+      .toList()..sort();
+
+  List<String> get _chatRooms => _chats
+      .where((chat) => _floorFilter == null || '${chat['floor_label'] ?? ''}' == _floorFilter)
+      .map((chat) => '${chat['room_number'] ?? ''}'.trim())
+      .where((value) => value.isNotEmpty)
+      .toSet()
+      .toList()..sort();
+
   Future<void> _openChat(Map<String, dynamic> chat) async {
-    final studentId = int.tryParse(chat['studentId'].toString());
+    final studentId = int.tryParse(chat['student_id'].toString());
     if (studentId == null) return;
     try {
-      final result = await Api().openWardenConversation(studentId);
+      final isParent = chat['recipient_type'] == 'parent';
+      final result = await Api().openWardenConversation(
+        studentId: studentId,
+        recipientType: isParent ? 'parent' : 'student',
+        parentUserId: isParent ? int.tryParse('${chat['recipient_id']}') : null,
+      );
       final conversation = Map<String, dynamic>.from(
         result['conversation'] as Map,
       );
@@ -5819,8 +6233,9 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
           builder: (_) => _ChatDetailScreen(
             hostelName: widget.hostelName,
             name: chat['name'].toString(),
-            type: chat['type'].toString(),
+            type: isParent ? 'Parent' : 'Student',
             conversationId: conversationId,
+            contacts: _visibleChats,
           ),
         ),
       );
@@ -5844,19 +6259,56 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
           : _error != null
           ? Center(
               child: TextButton(
-                onPressed: _loadStudents,
+                onPressed: _loadContacts,
                 child: const Text('Retry'),
               ),
             )
-          : ListView.separated(
+          : Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDecoration('Search name, floor or room', icon: Icons.search_rounded),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(children: [
+                Expanded(child: _chatLocationDropdown(
+                  value: _floorFilter,
+                  label: 'All floors',
+                  values: _chatFloors,
+                  onChanged: (value) => setState(() {
+                    _floorFilter = value;
+                    if (_roomFilter != null && !_chatRooms.contains(_roomFilter)) _roomFilter = null;
+                  }),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: _chatLocationDropdown(
+                  value: _roomFilter,
+                  label: 'All rooms',
+                  values: _chatRooms,
+                  onChanged: (value) => setState(() => _roomFilter = value),
+                )),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(children: ['All','Students','Parents'].map((filter) => Expanded(child: Padding(padding: EdgeInsets.only(right: filter == 'Parents' ? 0 : 7), child: _filterButton(filter)))).toList()),
+            ),
+            Expanded(child: ListView.separated(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-              itemCount: _chats.length,
+              itemCount: _visibleChats.length,
               separatorBuilder: (_, __) => const SizedBox(height: 9),
               itemBuilder: (_, index) {
-                final chat = _chats[index];
+                final chat = _visibleChats[index];
 
                 final name = chat['name'].toString();
+                final isParent = chat['recipient_type'] == 'parent';
+                final childName = chat['student_name']?.toString().trim() ?? '';
 
                 return InkWell(
                   onTap: () {
@@ -5866,17 +6318,26 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                   child: _GlassCard(
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: _teal.withOpacity(0.20),
-                          child: Text(
-                            name.isEmpty ? '?' : name[0].toUpperCase(),
-                            style: GoogleFonts.dmSans(
-                              color: _mint,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
+                        isParent
+                            ? Container(
+                                width: 54,
+                                height: 48,
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: _teal.withOpacity(0.20),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  Text('STUDENT', style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 6.5, fontWeight: FontWeight.w800)),
+                                  const SizedBox(height: 2),
+                                  Text(childName.isEmpty ? 'Unknown' : childName, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: _mint, fontSize: 8, fontWeight: FontWeight.w800)),
+                                ]),
+                              )
+                            : CircleAvatar(
+                                radius: 22,
+                                backgroundColor: _teal.withOpacity(0.20),
+                                child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: GoogleFonts.dmSans(color: _mint, fontWeight: FontWeight.w800)),
+                              ),
 
                         const SizedBox(width: 11),
 
@@ -5895,7 +6356,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                               const SizedBox(height: 3),
 
                               Text(
-                                '${_allocationDetail(floor: chat['floor'], room: chat['room'], bed: chat['bed'])} · Start conversation',
+                                '${chat['recipient_type'] == 'parent' ? 'Parent of student · ' : 'Student · '}${_allocationDetail(floor: chat['floor_label'], room: chat['room_number'], bed: chat['bed_number'])}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
@@ -5913,9 +6374,35 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                   ),
                 );
               },
-            ),
+            )),
+          ]),
     );
   }
+
+  Widget _filterButton(String label) => OutlinedButton(
+    onPressed: () => setState(() => _recipientFilter = label),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: _recipientFilter == label ? Colors.white : Colors.white70,
+      backgroundColor: _recipientFilter == label ? _teal : Colors.transparent,
+      side: BorderSide(color: _mint.withOpacity(.4)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    child: Text(label, style: GoogleFonts.dmSans(fontSize: 10, fontWeight: FontWeight.w700)),
+  );
+
+  Widget _chatLocationDropdown({required String? value, required String label, required List<String> values, required ValueChanged<String?> onChanged}) => DropdownButtonFormField<String>(
+    value: value,
+    isExpanded: true,
+    dropdownColor: const Color(0xFF063E40),
+    style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+    decoration: _inputDecoration(label, icon: Icons.layers_outlined).copyWith(contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2)),
+    iconEnabledColor: _mint,
+    items: [
+      DropdownMenuItem<String>(value: null, child: Text(label)),
+      ...values.map((entry) => DropdownMenuItem<String>(value: entry, child: Text(entry, overflow: TextOverflow.ellipsis))),
+    ],
+    onChanged: onChanged,
+  );
 }
 
 class _ChatDetailScreen extends StatefulWidget {
@@ -5923,12 +6410,14 @@ class _ChatDetailScreen extends StatefulWidget {
   final String name;
   final String type;
   final int conversationId;
+  final List<Map<String, dynamic>> contacts;
 
   const _ChatDetailScreen({
     required this.hostelName,
     required this.name,
     required this.type,
     required this.conversationId,
+    required this.contacts,
   });
 
   @override
@@ -5942,23 +6431,34 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
   bool _sending = false;
+  late int _conversationId;
+  late String _activeName;
+  late String _activeType;
 
   @override
   void initState() {
     super.initState();
+    _conversationId = widget.conversationId;
+    _activeName = widget.name;
+    _activeType = widget.type;
     _loadMessages();
   }
 
   Future<void> _loadMessages() async {
     try {
-      final rows = await Api().getWardenMessages(widget.conversationId);
+      final rows = await Api().getWardenMessages(_conversationId);
       if (!mounted) return;
       setState(() {
         _messages = rows.whereType<Map>().map((row) {
           final message = Map<String, dynamic>.from(row);
           return {
+            'id': message['id'],
             'me': message['is_mine'] == true,
             'text': message['body'] ?? '',
+            'audio_data': message['audio_data'],
+            'audio_mime': message['audio_mime'],
+            'attachments': message['attachments'] ?? const [],
+            'createdAt': message['created_at'],
           };
         }).toList();
         _loading = false;
@@ -5985,7 +6485,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
     setState(() => _sending = true);
     try {
       final response = await Api().sendWardenMessage(
-        conversationId: widget.conversationId,
+        conversationId: _conversationId,
         message: text,
       );
       final rawMessage = Map<String, dynamic>.from(response['message'] as Map);
@@ -5994,6 +6494,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
         _messages.add({
           'me': rawMessage['is_mine'] == true,
           'text': rawMessage['body'] ?? text,
+          'createdAt': rawMessage['created_at'],
         });
         _sending = false;
       });
@@ -6007,6 +6508,61 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
           content: Text(error.toString().replaceFirst('Exception: ', '')),
         ),
       );
+    }
+  }
+
+  Future<void> _sendVoice(String audioData, String audioMime) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      final response = await Api().sendWardenMessage(
+        conversationId: _conversationId,
+        message: 'Voice message',
+        audioData: audioData,
+        audioMime: audioMime,
+      );
+      final raw = Map<String, dynamic>.from(response['message'] as Map);
+      if (!mounted) return;
+      setState(() {
+        _messages.add({'me': raw['is_mine'] == true, 'text': 'Voice message', 'audio_data': raw['audio_data'] ?? audioData, 'audio_mime': raw['audio_mime'] ?? audioMime, 'createdAt': raw['created_at']});
+        _sending = false;
+      });
+      _scrollToBottom();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> _sendAttachments(List<ChatUploadFile> files, String caption) async {
+    if (_sending || files.isEmpty) return;
+    setState(() => _sending = true);
+    try {
+      final body = caption.trim().isNotEmpty
+          ? caption.trim()
+          : 'Shared ${files.length} attachment${files.length == 1 ? '' : 's'}';
+      final response = await Api().sendWardenMessage(
+        conversationId: _conversationId,
+        message: body,
+      );
+      final message = Map<String, dynamic>.from(response['message'] as Map);
+      final messageId = int.tryParse('${message['id'] ?? ''}');
+      if (messageId == null) throw Exception('The message was sent, but its attachments could not be linked.');
+      for (final file in files) {
+        await Api().uploadConversationMessageAttachment(
+          messageId: messageId,
+          fileName: file.name,
+          contentType: file.mimeType,
+          bytes: file.bytes,
+        );
+      }
+      await _loadMessages();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -6024,13 +6580,100 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
     });
   }
 
+  DateTime _messageDate(Map<String, dynamic> message) =>
+      DateTime.tryParse('${message['createdAt'] ?? ''}')?.toLocal() ?? DateTime.now();
+
+  String _dayLabel(DateTime date) {
+    final today = DateTime.now();
+    final day = DateTime(date.year, date.month, date.day);
+    final todayDay = DateTime(today.year, today.month, today.day);
+    if (day == todayDay) return 'Today';
+    if (day == todayDay.subtract(const Duration(days: 1))) return 'Yesterday';
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  String _timeLabel(DateTime date) {
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    return '$hour:${date.minute.toString().padLeft(2, '0')} ${date.hour >= 12 ? 'PM' : 'AM'}';
+  }
+
+  Future<void> _selectContact(Map<String, dynamic> chat) async {
+    final studentId = int.tryParse('${chat['student_id'] ?? ''}');
+    if (studentId == null) return;
+    final parent = chat['recipient_type'] == 'parent';
+    try {
+      final result = await Api().openWardenConversation(
+        studentId: studentId,
+        recipientType: parent ? 'parent' : 'student',
+        parentUserId: parent ? int.tryParse('${chat['recipient_id']}') : null,
+      );
+      final conversation = Map<String, dynamic>.from(result['conversation'] as Map);
+      final id = int.tryParse('${conversation['id']}');
+      if (id == null || !mounted) return;
+      setState(() {
+        _conversationId = id;
+        _activeName = '${chat['name'] ?? 'Contact'}';
+        _activeType = parent ? 'Parent' : 'Student';
+        _loading = true;
+      });
+      await _loadMessages();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> _chooseMobileContact() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF063E40),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => SafeArea(child: SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .7,
+        child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 10), child: Row(children: [Icon(Icons.forum_rounded, color: _mint), const SizedBox(width: 10), Text('Choose a conversation', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800))])),
+          Expanded(child: ListView.builder(
+            itemCount: widget.contacts.length,
+            itemBuilder: (_, index) {
+              final contact = widget.contacts[index];
+              final parent = contact['recipient_type'] == 'parent';
+              final name = '${contact['name'] ?? 'Contact'}';
+              return ListTile(
+                leading: CircleAvatar(backgroundColor: _teal.withOpacity(.2), child: Icon(parent ? Icons.family_restroom_rounded : Icons.person_rounded, color: _mint)),
+                title: Text(name, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w700)),
+                subtitle: Text(parent ? 'Parent · ${contact['student_name'] ?? 'Student'}' : 'Student · ${_allocationDetail(floor: contact['floor_label'], room: contact['room_number'], bed: contact['bed_number'])}', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 10)),
+                onTap: () { Navigator.pop(sheetContext); _selectContact(contact); },
+              );
+            },
+          )),
+        ]),
+      )),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return _WardenPage(
-      title: widget.name,
-      hostelName: '${widget.type} · ${widget.hostelName}',
-      child: Column(
+      title: _activeName,
+      hostelName: '$_activeType · ${widget.hostelName}',
+      child: LayoutBuilder(builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 920;
+        final conversation = Column(
         children: [
+          if (!wide)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _chooseMobileContact,
+                  icon: const Icon(Icons.people_alt_outlined, size: 17),
+                  label: Text('Switch conversation', style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700)),
+                  style: OutlinedButton.styleFrom(foregroundColor: _mint, side: BorderSide(color: _mint.withOpacity(.35)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                ),
+              ),
+            ),
           Expanded(
             child: ListView.builder(
               controller: _scrollController,
@@ -6041,8 +6684,20 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
                 final message = _messages[index];
 
                 final me = message['me'] == true;
+                final date = _messageDate(message);
+                final text = message['text']?.toString() ?? '';
+                final showDay = index == 0 ||
+                    _messageDate(_messages[index - 1]).day != date.day ||
+                    _messageDate(_messages[index - 1]).month != date.month ||
+                    _messageDate(_messages[index - 1]).year != date.year;
 
-                return Align(
+                return Column(children: [
+                  if (showDay)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(_dayLabel(date), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w700)),
+                    ),
+                  Align(
                   alignment: me ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 250),
@@ -6058,74 +6713,70 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
                           ? null
                           : Border.all(color: Colors.white.withOpacity(0.10)),
                     ),
-                    child: Text(
-                      message['text'].toString(),
-                      style: GoogleFonts.dmSans(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        height: 1.4,
-                      ),
-                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      if (message['audio_data'] != null)
+                        VoiceMessageBubble(audioData: '${message['audio_data']}', mimeType: '${message['audio_mime'] ?? 'audio/webm'}', darkSurface: !me),
+                      if (message['audio_data'] == null || text != 'Voice message')
+                        Text(text, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10.5, height: 1.4)),
+                      for (final raw in (message['attachments'] as List? ?? const []))
+                        if (raw is Map) ChatAttachmentView(attachment: Map<String, dynamic>.from(raw), hostelChat: false, darkSurface: true),
+                      const SizedBox(height: 3),
+                      Text(_timeLabel(date), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 7.5)),
+                    ]),
                   ),
-                );
+                ),
+                ]);
               },
             ),
           ),
 
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageCtrl,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) {
-                        _send();
-                      },
-                      style: const TextStyle(color: Colors.white),
-                      decoration: _inputDecoration(
-                        'Type a message...',
-                        icon: Icons.chat_bubble_outline,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: 8),
-
-                  InkWell(
-                    onTap: _sending ? null : _send,
-                    borderRadius: BorderRadius.circular(50),
-                    child: Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: _teal,
-                        shape: BoxShape.circle,
-                      ),
-                      child: _sending
-                          ? const Padding(
-                              padding: EdgeInsets.all(14),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.send_rounded,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          SafeArea(top: false, child: ChatComposer(
+            sending: _sending,
+            hint: 'Write a message…',
+            onSendText: (text) async {
+              _messageCtrl.text = text;
+              await _send();
+            },
+            onSendVoice: _sendVoice,
+            onSendAttachments: _sendAttachments,
+          )),
         ],
-      ),
+      );
+      if (!wide) return conversation;
+      return Row(children: [
+        SizedBox(width: 290, child: Container(
+          color: Colors.black.withOpacity(.18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 3), child: Text('Messages', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800))),
+            Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 16), child: Text('Students and their families', style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 10))),
+            Expanded(child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              itemCount: widget.contacts.length,
+              itemBuilder: (_, index) {
+                final contact = widget.contacts[index];
+                final isParent = contact['recipient_type'] == 'parent';
+                final name = '${contact['name'] ?? 'Contact'}';
+                final selected = name == _activeName && (isParent ? 'Parent' : 'Student') == _activeType;
+                final studentName = '${contact['student_name'] ?? ''}'.trim();
+                final subtitle = isParent ? 'Parent of ${studentName.isEmpty ? 'student' : studentName}' : _allocationDetail(floor: contact['floor_label'], room: contact['room_number'], bed: contact['bed_number']);
+                return Padding(padding: const EdgeInsets.only(bottom: 5), child: Material(
+                  color: selected ? _teal.withOpacity(.34) : Colors.white.withOpacity(.035),
+                  borderRadius: BorderRadius.circular(15),
+                  child: InkWell(onTap: () => _selectContact(contact), borderRadius: BorderRadius.circular(15), child: Padding(padding: const EdgeInsets.all(11), child: Row(children: [
+                    CircleAvatar(radius: 20, backgroundColor: _mint.withOpacity(.14), child: Icon(isParent ? Icons.family_restroom_rounded : Icons.person_rounded, color: _mint, size: 19)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)), const SizedBox(height: 3), Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 9))])),
+                    if (selected) Icon(Icons.circle, size: 8, color: _mint),
+                  ]))),
+                ));
+              },
+            )),
+          ]),
+        )),
+        VerticalDivider(width: 1, color: _mint.withOpacity(.12)),
+        Expanded(child: conversation),
+      ]);
+      }),
     );
   }
 }
@@ -6149,6 +6800,14 @@ class _WardenCleaningScheduleScreenState
   List<Map<String, dynamic>> _schedules = [];
   bool _loading = true;
 
+  DateTime get _pakistanNow =>
+      DateTime.now().toUtc().add(const Duration(hours: 5));
+
+  String get _pakistanDateLabel {
+    final date = _pakistanNow;
+    return '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -6159,25 +6818,31 @@ class _WardenCleaningScheduleScreenState
     try {
       final rows = await Api().getCleaningSchedule();
       if (!mounted) return;
+      final today = _pakistanNow;
+      const weekdays = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ];
       setState(() {
-        _schedules = rows.whereType<Map>().map((row) {
+        _schedules = rows.whereType<Map>().where((row) {
+          final date = row['scheduled_date']?.toString().split('T').first;
+          final area = row['area']?.toString();
+          final shift = row['shift']?.toString();
+          final isTemporaryTestRecord = date == '2026-11-21' &&
+              ((area == 'Bathroom' && shift == '11:00 AM') ||
+                  (area == 'Floor 1 · Room 1' && shift == '10:00 AM'));
+          return !isTemporaryTestRecord;
+        }).map((row) {
           final item = Map<String, dynamic>.from(row);
-          final date = DateTime.tryParse(
-            item['scheduled_date']?.toString() ?? '',
-          );
           return {
             ...item,
-            'day': date == null
-                ? 'Scheduled cleaning'
-                : [
-                    'Monday',
-                    'Tuesday',
-                    'Wednesday',
-                    'Thursday',
-                    'Friday',
-                    'Saturday',
-                    'Sunday',
-                  ][date.weekday - 1],
+            'day': weekdays[today.weekday - 1],
+            'display_date': _pakistanDateLabel,
             'completed': item['status'] == 'completed',
           };
         }).toList();
@@ -6274,6 +6939,14 @@ class _WardenCleaningScheduleScreenState
                             style: GoogleFonts.dmSans(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
+                            ),
+                          ),
+
+                          Text(
+                            schedule['display_date']?.toString() ?? '',
+                            style: GoogleFonts.dmSans(
+                              color: Colors.white.withOpacity(0.58),
+                              fontSize: 8,
                             ),
                           ),
 
@@ -6381,7 +7054,6 @@ class _AddCleaningScheduleScreen extends StatefulWidget {
 
 class _AddCleaningScheduleScreenState
     extends State<_AddCleaningScheduleScreen> {
-  String? _day;
   String _locationType = 'Room';
   String? _floor;
   String? _room;
@@ -6389,6 +7061,7 @@ class _AddCleaningScheduleScreenState
   TimeOfDay? _time;
   String _shift = '';
   List<Map<String, dynamic>> _rooms = [];
+  List<String> _areas = [];
   bool _loadingRooms = true;
 
   @override
@@ -6399,13 +7072,16 @@ class _AddCleaningScheduleScreenState
 
   Future<void> _loadRooms() async {
     try {
-      final rows = await Api().getWardenRooms();
+      final data = await Future.wait([Api().getWardenRooms(), Api().getWardenCleaningAreas()]);
+      final rows = data[0] as List<dynamic>;
+      final areas = data[1] as List<dynamic>;
       if (!mounted) return;
       setState(() {
         _rooms = rows
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
+        _areas = areas.map((area) => area.toString().trim()).where((area) => area.isNotEmpty).toList();
         _loadingRooms = false;
       });
     } catch (error) {
@@ -6449,38 +7125,20 @@ class _AddCleaningScheduleScreenState
     final location = _locationType == 'Room'
         ? (_floor == null || _room == null ? '' : '$_floor · Room $_room')
         : (_area ?? '');
-    if (_day == null || location.isEmpty || _time == null) {
+    if (_floor == null || location.isEmpty || _time == null) {
       _mobileToast(
         context,
-        'Select day, location and cleaning time.',
+        'Select the floor, location and cleaning time.',
         error: true,
       );
       return;
     }
 
-    final weekdays = const {
-      'Monday': DateTime.monday,
-      'Tuesday': DateTime.tuesday,
-      'Wednesday': DateTime.wednesday,
-      'Thursday': DateTime.thursday,
-      'Friday': DateTime.friday,
-      'Saturday': DateTime.saturday,
-      'Sunday': DateTime.sunday,
-    };
-    final today = DateTime.now();
-    final selectedWeekday = weekdays[_day]!;
-    final offset = (selectedWeekday - today.weekday + 7) % 7;
-    final date = DateTime(
-      today.year,
-      today.month,
-      today.day,
-    ).add(Duration(days: offset));
-    final dateKey =
-        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     try {
       await Api().createCleaningSchedule(
         area: location,
-        scheduledDate: dateKey,
+        floorLabel: _floor!,
+        locationType: _locationType.toLowerCase(),
         shift: _time!.format(context),
       );
       if (mounted) Navigator.pop(context, <String, dynamic>{'saved': true});
@@ -6494,10 +7152,23 @@ class _AddCleaningScheduleScreenState
     }
   }
 
+  Future<void> _addCustomArea() async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(title: const Text('Add custom area'), content: TextField(controller: controller, maxLength: 80, decoration: const InputDecoration(hintText: 'e.g. Laundry room')), actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Add'))]));
+    controller.dispose();
+    if (value == null || value.length < 2) return;
+    setState(() { if (!_areas.contains(value)) _areas.add(value); _area = value; });
+  }
+
   @override
   Widget build(BuildContext context) {
+    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5));
+    final todayName = weekdays[now.weekday - 1];
+    final todayLabel =
+        '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
     return _WardenPage(
-      title: 'Add Cleaning Schedule',
+      title: "Add Today's Cleaning\nSchedule — $todayName",
       hostelName: widget.hostelName,
       child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
@@ -6511,24 +7182,32 @@ class _AddCleaningScheduleScreenState
                   padding: EdgeInsets.only(bottom: 12),
                   child: LinearProgressIndicator(),
                 ),
-              _scheduleDropdown(
-                value: _day,
-                hint: 'Choose day',
-                icon: Icons.calendar_today_outlined,
-                items: const [
-                  'Monday',
-                  'Tuesday',
-                  'Wednesday',
-                  'Thursday',
-                  'Friday',
-                  'Saturday',
-                  'Sunday',
-                ].map(_scheduleItem).toList(),
-                onChanged: (value) => setState(() => _day = value),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                decoration: BoxDecoration(
+                  color: _teal.withOpacity(.12),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: _mint.withOpacity(.24)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.calendar_today_rounded, color: _mint, size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Today only · $todayName, $todayLabel',
+                        style: GoogleFonts.dmSans(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-
               const SizedBox(height: 10),
-
               _scheduleDropdown(
                 value: _locationType,
                 hint: 'Clean rooms or area?',
@@ -6538,20 +7217,14 @@ class _AddCleaningScheduleScreenState
               ),
 
               const SizedBox(height: 10),
-              _scheduleDropdown(
-                value: _floor,
-                hint: 'Floor number',
-                icon: Icons.layers_outlined,
-                items: _floors
-                    .map((floor) => _scheduleItem(floor, floor))
-                    .toList(),
-                onChanged: (value) => setState(() {
-                  _floor = value;
-                  _room = null;
-                }),
-              ),
-              const SizedBox(height: 10),
               if (_locationType == 'Room') ...[
+                _scheduleDropdown(
+                  value: _floor,
+                  hint: 'Floor number',
+                  icon: Icons.layers_outlined,
+                  items: _floors.map((floor) => _scheduleItem(floor, floor)).toList(),
+                  onChanged: (value) => setState(() { _floor = value; _room = null; }),
+                ),
                 const SizedBox(height: 10),
                 _scheduleDropdown(
                   value: _room,
@@ -6563,19 +7236,12 @@ class _AddCleaningScheduleScreenState
                   onChanged: (value) => setState(() => _room = value),
                 ),
               ] else
-                _scheduleDropdown(
-                  value: _area,
-                  hint: 'Area',
-                  icon: Icons.cleaning_services_outlined,
-                  items: const [
-                    'Corridor',
-                    'Bathroom',
-                    'Study Room',
-                    'Prayer Room',
-                    'Kitchen',
-                  ].map(_scheduleItem).toList(),
-                  onChanged: (value) => setState(() => _area = value),
-                ),
+                Column(children: [
+                  _scheduleDropdown(value: _area, hint: _areas.isEmpty ? 'No owner-defined areas' : 'Select owner-defined area', icon: Icons.cleaning_services_outlined, items: _areas.map(_scheduleItem).toList(), onChanged: (value) => setState(() => _area = value)),
+                  const SizedBox(height: 10),
+                  _scheduleDropdown(value: _floor, hint: 'Select floor for this area', icon: Icons.layers_outlined, items: _floors.map((floor) => _scheduleItem(floor, floor)).toList(), onChanged: (value) => setState(() => _floor = value)),
+                  Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _addCustomArea, icon: const Icon(Icons.add_rounded, size: 16), label: const Text('Add custom area'))),
+                ]),
 
               const SizedBox(height: 14),
 
@@ -6860,6 +7526,13 @@ class _WardenRoomChangeRequestsScreenState
               fontSize: 11,
             ),
           ),
+          if (request['requested_roommate_name']?.toString().isNotEmpty == true) ...[
+            const SizedBox(height: 5),
+            Text(
+              'Requested roommate: ${request['requested_roommate_name']}',
+              style: GoogleFonts.dmSans(color: _mint, fontSize: 10, fontWeight: FontWeight.w700),
+            ),
+          ],
           const SizedBox(height: 10),
           Text(
             request['reason']?.toString() ?? 'No reason provided.',
@@ -6938,6 +7611,82 @@ class _WardenRoomChangeRequestsScreenState
 // =============================================================================
 // EMPTY STATE
 // =============================================================================
+
+class WardenMealTimetableScreen extends StatefulWidget {
+  final String hostelName;
+  const WardenMealTimetableScreen({super.key, required this.hostelName});
+  @override
+  State<WardenMealTimetableScreen> createState() => _WardenMealTimetableScreenState();
+}
+
+class _WardenMealTimetableScreenState extends State<WardenMealTimetableScreen> {
+  static const _days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  final _formKey = GlobalKey<FormState>();
+  final Map<String, TextEditingController> _controllers = {};
+  List<Map<String, dynamic>> _meals = [];
+  int _day = DateTime.now().weekday;
+  bool _loading = true, _saving = false, _editing = false;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    try {
+      final data = await Api().getWardenMealTimetable();
+      final meals = (data['meals'] as List? ?? const []).whereType<Map>().map((item) => Map<String,dynamic>.from(item)).toList();
+      final menu = (data['menu'] as List? ?? const []).whereType<Map>().map((item) => Map<String,dynamic>.from(item)).toList();
+      for (final entry in menu) {
+        final key = '${entry['day_of_week']}:${entry['meal_key']}';
+        (_controllers[key] ??= TextEditingController()).text = entry['menu_text']?.toString() ?? '';
+      }
+      for (var day = 1; day <= 7; day++) {
+        for (final meal in meals) { _controllers.putIfAbsent('$day:${meal['key']}', () => TextEditingController()); }
+      }
+      if (mounted) setState(() { _meals = meals; _loading = false; _error = null; });
+    } catch (error) { if (mounted) setState(() { _loading = false; _error = error.toString().replaceFirst('Exception: ', ''); }); }
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      for (final meal in _meals) {
+        final text = _controllers['$_day:${meal['key']}']!.text.trim();
+        await Api().saveWardenMealMenu(dayOfWeek: _day, mealKey: meal['key'].toString(), menuText: text);
+      }
+      if (mounted) { _mobileToast(context, '${_days[_day - 1]} menu saved for students.'); setState(() => _editing = false); }
+    } catch (error) { if (mounted) _mobileToast(context, error.toString().replaceFirst('Exception: ', ''), error: true); }
+    finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  @override
+  void dispose() { for (final controller in _controllers.values) { controller.dispose(); } super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => _WardenPage(
+    title: 'Meal Timetable', hostelName: widget.hostelName,
+    child: _loading ? const Center(child: CircularProgressIndicator()) : SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+      child: _GlassCard(child: _error != null ? _emptyMessage(_error!) : _meals.isEmpty ? _emptyMessage('Meals are not configured by the owner for this hostel.') : _editing ? _editor() : _table()),
+    ),
+  );
+
+  Widget _table() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text('Weekly mess timetable', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+    Text('Times are defined by the owner. Select a day to edit its dishes.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.62), fontSize: 9.5)),
+    const SizedBox(height: 14),
+    ...List.generate(7, (index) { final day = index + 1; return Container(margin: const EdgeInsets.only(bottom: 9), padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: Colors.black.withOpacity(.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white.withOpacity(.08))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Expanded(child: Text(_days[index], style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800))), TextButton.icon(onPressed: () => setState(() { _day = day; _editing = true; }), icon: const Icon(Icons.edit_rounded, size: 14), label: const Text('Edit'))]), ..._meals.map((meal) { final dish = _controllers['$day:${meal['key']}']?.text.trim() ?? ''; final time = meal['timing']?.toString().trim() ?? 'Time not set'; return Padding(padding: const EdgeInsets.only(top: 5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 74, child: Text(meal['label'].toString(), style: GoogleFonts.dmSans(color: _mint, fontSize: 9, fontWeight: FontWeight.w700))), Expanded(child: Text(dish.isEmpty ? '—' : dish, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10))), Text(time, style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.55), fontSize: 8))])); })])); }),
+  ]);
+
+  Widget _editor() => Form(key: _formKey, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Row(children: [IconButton(onPressed: () => setState(() => _editing = false), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)), Text('Edit daily menu', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))]),
+    Text('Timing is set by the owner and is read-only. Enter each dish separately.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.62), fontSize: 9.5)), const SizedBox(height: 14),
+    DropdownButtonFormField<int>(value: _day, dropdownColor: const Color(0xFF063E40), iconEnabledColor: _mint, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w700), decoration: _inputDecoration('Select day', icon: Icons.calendar_today_outlined), items: List.generate(7, (i) => DropdownMenuItem(value: i + 1, child: Text(_days[i]))), onChanged: (value) => setState(() => _day = value ?? _day)), const SizedBox(height: 14),
+    ..._meals.map((meal) { final key = '$_day:${meal['key']}'; final time = meal['timing']?.toString().trim() ?? ''; return Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(children: [TextFormField(initialValue: time.isEmpty ? 'Time not set by owner' : time, readOnly: true, style: GoogleFonts.dmSans(color: _mint, fontSize: 10), decoration: _inputDecoration('${meal['label']} time', icon: Icons.schedule_rounded)), const SizedBox(height: 7), TextFormField(controller: _controllers[key], maxLength: 500, minLines: 2, maxLines: 3, autovalidateMode: AutovalidateMode.onUserInteraction, validator: (value) => (value?.trim().length ?? 0) >= 2 ? null : 'Enter the ${meal['label']} dish.', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11), decoration: _inputDecoration('${meal['label']} dish name', icon: Icons.restaurant_menu_rounded))])); }),
+    _PrimaryButton(text: _saving ? 'Saving...' : 'Save ${_days[_day - 1]} Menu', icon: Icons.save_rounded, onPressed: _saving ? null : _save),
+  ]));
+}
 
 Widget _emptyMessage(String text) {
   return Padding(

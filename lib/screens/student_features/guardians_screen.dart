@@ -1,0 +1,240 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../api.dart';
+import '../../widgets/feature_ui.dart';
+
+const _relations = ['father', 'mother', 'guardian', 'brother', 'sister', 'uncle', 'aunt', 'grandparent', 'other'];
+
+/// A student's guardians (father, mother, other...). Used by the student
+/// ("My guardians") and by wardens/owners for one of their residents.
+class GuardiansScreen extends StatefulWidget {
+  /// null = the signed-in student; otherwise a resident managed by staff.
+  final int? studentId;
+  final String? studentName;
+  const GuardiansScreen({super.key, this.studentId, this.studentName});
+
+  @override
+  State<GuardiansScreen> createState() => _GuardiansScreenState();
+}
+
+class _GuardiansScreenState extends State<GuardiansScreen> {
+  final _api = Api();
+  final _key = GlobalKey<AsyncViewState<List<Map<String, dynamic>>>>();
+  bool get _staff => widget.studentId != null;
+  String get _base => _staff ? '/api/staff/students/${widget.studentId}/guardians' : '/api/student/guardians';
+
+  Future<List<Map<String, dynamic>>> _load() async => _api.listOf(await _api.getJson(_base), 'guardians');
+
+  Future<void> _add() async {
+    final name = TextEditingController(), email = TextEditingController(), phone = TextEditingController(), cnic = TextEditingController();
+    String relation = 'mother';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Add a guardian'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                'If this person already has a StayBuddy guardian account (for example for a brother or sister), use the same email and they will be linked to this student too.',
+                style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: relation,
+                dropdownColor: FX.sheet,
+                decoration: const InputDecoration(labelText: 'Relation'),
+                items: _relations.map((r) => DropdownMenuItem(value: r, child: Text(titleCase(r)))).toList(),
+                onChanged: (v) => setLocal(() => relation = v ?? relation),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name *')),
+              const SizedBox(height: 10),
+              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email *')),
+              const SizedBox(height: 10),
+              TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone')),
+              const SizedBox(height: 10),
+              TextField(controller: cnic, decoration: const InputDecoration(labelText: 'CNIC (optional)')),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add guardian')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (name.text.trim().isEmpty || email.text.trim().isEmpty) {
+      showSnack(context, 'Name and email are required.', error: true);
+      return;
+    }
+    try {
+      final result = _api.mapOf(await _api.postJson(_base, {
+        'name': name.text.trim(),
+        'email': email.text.trim(),
+        'phone': phone.text.trim(),
+        'cnic': cnic.text.trim(),
+        'relation': relation,
+      }));
+      if (!mounted) return;
+      _key.currentState?.reload();
+      final password = result['temporary_password']?.toString();
+      if (password != null) {
+        final login = result['login_email']?.toString() ?? email.text.trim();
+        await showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Guardian account created'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Share these sign-in details with the guardian. They can sign in from the Parent option.'),
+              const SizedBox(height: 12),
+              SelectableText('Login: $login\nTemporary password: $password', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: Colors.white)),
+            ]),
+            actions: [
+              TextButton(
+                onPressed: () => Clipboard.setData(ClipboardData(text: 'StayBuddy guardian login\nEmail: $login\nPassword: $password')),
+                child: const Text('Copy'),
+              ),
+              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+            ],
+          ),
+        );
+      } else {
+        showSnack(context, result['message']?.toString() ?? 'Guardian linked');
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e), error: true);
+    }
+  }
+
+  Future<void> _remove(Map<String, dynamic> g) async {
+    final yes = await confirmDialog(context, title: 'Remove ${g['name']}?', message: 'They will no longer see this student in their StayBuddy account.', confirm: 'Remove', destructive: true);
+    if (!yes || !mounted) return;
+    final ok = await runAction(context, () => _api.deleteJson('$_base/${g['parent_user_id']}'), success: 'Guardian removed');
+    if (ok) _key.currentState?.reload();
+  }
+
+  Future<void> _makePrimary(Map<String, dynamic> g) async {
+    final ok = await runAction(context, () => _api.patchJson('/api/student/guardians/${g['parent_user_id']}', {'is_primary': true}), success: '${g['name']} is now the primary guardian');
+    if (ok) _key.currentState?.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FeatureScaffold(
+      title: _staff ? 'Guardians of ${widget.studentName ?? 'student'}' : 'My guardians',
+      body: AsyncView<List<Map<String, dynamic>>>(
+        key: _key,
+        loader: _load,
+        builder: (context, guardians, reload) => ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
+          children: [
+            FeatureCard(
+              color: FX.cardAlt,
+              child: Row(children: [
+                const Icon(Icons.family_restroom_rounded, color: FX.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'A student can have several guardians — father, mother or anyone responsible for them. '
+                    'Each guardian gets their own login, and one guardian can follow several students, even in different hostels.',
+                    style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub, height: 1.4),
+                  ),
+                ),
+              ]),
+            ),
+            SectionTitle('Guardians (${guardians.length})', trailing: FilledButton.icon(onPressed: _add, icon: const Icon(Icons.person_add_alt_1_rounded, size: 18), label: const Text('Add'))),
+            if (guardians.isEmpty) const EmptyState(icon: Icons.family_restroom_rounded, title: 'No guardians linked yet', message: 'Add a parent or guardian so they can follow attendance, rent and emergencies.'),
+            ...guardians.map((g) => FeatureCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      CircleAvatar(
+                        backgroundColor: const Color(0x1F4ED2AA),
+                        child: Text('${g['name']}'.isEmpty ? '?' : '${g['name']}'.substring(0, 1).toUpperCase(), style: GoogleFonts.dmSans(color: FX.accent, fontWeight: FontWeight.w800)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${g['name']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15, color: Colors.white)),
+                          Text(
+                            [
+                              titleCase(g['relation'] ?? 'guardian'),
+                              if ((asInt(g['linked_students']) ?? 1) > 1) 'follows ${g['linked_students']} students',
+                            ].join(' • '),
+                            style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub),
+                          ),
+                        ]),
+                      ),
+                      if (g['is_primary'] == true) const StatusChip('Primary', color: FX.ok),
+                    ]),
+                    const SizedBox(height: 8),
+                    if ((g['phone'] ?? '').toString().isNotEmpty) KeyValueRow('Phone', '${g['phone']}'),
+                    KeyValueRow('Login', '${g['login_email'] ?? '—'}'),
+                    if ((g['personal_email'] ?? '').toString().isNotEmpty && g['personal_email'] != g['login_email']) KeyValueRow('Email', '${g['personal_email']}'),
+                    Wrap(spacing: 4, children: [
+                      if ((g['phone'] ?? '').toString().isNotEmpty)
+                        TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:${g['phone']}')), icon: const Icon(Icons.call_rounded, size: 18), label: const Text('Call')),
+                      if (!_staff && g['is_primary'] != true)
+                        TextButton.icon(onPressed: () => _makePrimary(g), icon: const Icon(Icons.star_outline_rounded, size: 18), label: const Text('Make primary')),
+                      TextButton.icon(
+                        onPressed: () => _remove(g),
+                        style: TextButton.styleFrom(foregroundColor: FX.danger),
+                        icon: const Icon(Icons.link_off_rounded, size: 18),
+                        label: const Text('Remove'),
+                      ),
+                    ]),
+                  ]),
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Wardens / owners: pick a resident, then manage their guardians.
+class StaffGuardiansScreen extends StatelessWidget {
+  const StaffGuardiansScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final api = Api();
+    return FeatureScaffold(
+      title: 'Residents & guardians',
+      body: AsyncView<List<Map<String, dynamic>>>(
+        loader: () async => api.listOf(await api.getJson('/api/staff/residents'), 'residents'),
+        builder: (context, residents, reload) {
+          if (residents.isEmpty) return ListView(children: const [EmptyState(icon: Icons.groups_rounded, title: 'No residents yet')]);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
+            children: residents
+                .map((r) => FeatureCard(
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => GuardiansScreen(studentId: asInt(r['id']), studentName: '${r['name']}')));
+                        reload();
+                      },
+                      child: Row(children: [
+                        const CircleAvatar(backgroundColor: Color(0x1F4ED2AA), child: Icon(Icons.person_rounded, color: FX.accent)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('${r['name']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, color: Colors.white)),
+                            Text('${r['hostel_name'] ?? ''}${r['room_number'] != null ? ' • Room ${r['room_number']}' : ''}', style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub)),
+                          ]),
+                        ),
+                        StatusChip('${r['guardian_count']} guardian${r['guardian_count'] == 1 ? '' : 's'}', color: (asInt(r['guardian_count']) ?? 0) == 0 ? FX.warn : FX.ok),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right_rounded, color: FX.sub),
+                      ]),
+                    ))
+                .toList(),
+          );
+        },
+      ),
+    );
+  }
+}

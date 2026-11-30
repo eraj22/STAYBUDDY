@@ -1,6 +1,13 @@
+import 'dart:convert' show utf8;
+import 'dart:typed_data' show Uint8List;
+import '../../../utils/save_bytes.dart';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../../../theme.dart';
 import '../../../api.dart';
@@ -8,6 +15,7 @@ import '../../../widgets/owner_feature_frame.dart';
 import '../../../widgets/responsive_shell.dart';
 import 'add_student_screen.dart';
 import 'student_details_screen.dart';
+import '../credentials/owner_credentials_screen.dart';
 
 class OwnerStudentsScreen extends StatefulWidget {
   final String hostelName;
@@ -26,19 +34,12 @@ class OwnerStudentsScreen extends StatefulWidget {
 class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
 
-  String _selectedFilter = 'All';
+  // Residents (confirmed stays) are what owners manage day to day, so they are
+  // shown first. Booking enquiries and past/cancelled stays are kept apart.
+  String _selectedFilter = 'Residents';
   String _selectedRoomFilter = 'All Rooms';
 
-  final List<String> _filters = ['All', 'Active', 'Fee Due', 'Unassigned'];
-
-  final List<String> _roomFilters = [
-    'All Rooms',
-    '101',
-    '102',
-    '201',
-    '202',
-    '301',
-  ];
+  final List<String> _filters = ['Residents', 'Awaiting room', 'Enquiries', 'Past', 'All'];
 
   List<Map<String, dynamic>> _students = [];
   bool _isLoadingStudents = true;
@@ -58,42 +59,53 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       setState(() {
         _students = result.whereType<Map>().map((item) {
           final data = Map<String, dynamic>.from(item);
+          final rawPersonalEmail = data['personal_email']?.toString() ?? '';
+          final personalEmail = rawPersonalEmail.toLowerCase().endsWith('@staybuddy.local')
+              ? ''
+              : rawPersonalEmail;
 
           return {
             'id': data['id'],
             'bookingId': data['booking_id'],
             'bookingStatus': data['booking_status']?.toString() ?? '',
             'name': data['name']?.toString() ?? 'Student',
-            'email': data['email']?.toString() ?? '',
+            'email': personalEmail,
+            'loginUsername': data['email']?.toString() ?? '',
             'phone': data['phone']?.toString() ?? '',
             'cnic': data['student_cnic']?.toString() ?? '',
             'university': data['university']?.toString() ?? '',
             'department': data['department']?.toString() ?? '',
             'semester': data['semester']?.toString() ?? '',
-            'guardian': data['parent_name']?.toString() ?? '',
-            'parentPhone': data['parent_phone']?.toString() ?? '',
-            'parentRelation': data['parent_relation']?.toString() ?? '',
-            'parentEmail': data['parent_email']?.toString() ?? '',
+            'guardian': _primaryGuardian(data)['name']?.toString() ?? data['parent_name']?.toString() ?? '',
+            'parentPhone': _primaryGuardian(data)['phone']?.toString() ?? data['parent_phone']?.toString() ?? '',
+            'parentRelation': _primaryGuardian(data)['relation']?.toString() ?? data['parent_relation']?.toString() ?? '',
+            'parentEmail': _primaryGuardian(data)['email']?.toString() ?? data['parent_email']?.toString() ?? '',
+            'parentCity': data['parent_city']?.toString() ?? '',
+            'guardians': data['guardians'] is List ? List<dynamic>.from(data['guardians']) : <dynamic>[],
             'requirements': data['special_requirements']?.toString() ?? '',
 
             'room': data['room_number']?.toString().trim().isNotEmpty == true
                 ? data['room_number'].toString()
                 : 'Unassigned',
+            'floor': data['floor_label']?.toString().trim().isNotEmpty == true
+                ? data['floor_label'].toString()
+                : '-',
 
             'bed': data['bed_number']?.toString().trim().isNotEmpty == true
                 ? data['bed_number'].toString()
                 : '-',
-            'status':
-                data['booking_status']?.toString().toLowerCase() == 'confirmed'
-                ? 'Active'
-                : 'Inactive',
-            'feeStatus': switch (data['fee_status']?.toString()) {
-              'paid' => 'Paid',
-              'pending' || 'overdue' => 'Due',
-              _ => 'No invoice',
+            'status': switch (data['booking_status']?.toString().toLowerCase()) {
+              'confirmed' => 'Active',
+              'pending' => 'Enquiry',
+              _ => 'Past',
             },
-            'parentLinked': false,
-            'city': data['parent_city']?.toString() ?? '',
+            'roommatePreferences': data['roommate_preferences'] is Map ? Map<String, dynamic>.from(data['roommate_preferences']) : <String, dynamic>{},
+            'admissionDate': data['admission_date']?.toString() ?? '',
+            'plannedJoiningDate': data['planned_joining_date']?.toString() ?? '',
+            'parentLinked': (int.tryParse('${data['linked_parents'] ?? 0}') ?? 0) > 0,
+            'city': data['student_city']?.toString().trim().isNotEmpty == true
+                ? data['student_city'].toString()
+                : data['parent_city']?.toString() ?? '',
             'joinDate': '',
           };
         }).toList();
@@ -133,12 +145,14 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
 
       bool matchesFilter = true;
 
-      if (_selectedFilter == 'Active') {
+      if (_selectedFilter == 'Residents') {
         matchesFilter = student['status'] == 'Active';
-      } else if (_selectedFilter == 'Fee Due') {
-        matchesFilter = student['feeStatus'] == 'Due';
-      } else if (_selectedFilter == 'Unassigned') {
-        matchesFilter = student['room'] == 'Unassigned';
+      } else if (_selectedFilter == 'Awaiting room') {
+        matchesFilter = student['status'] == 'Active' && student['room'] == 'Unassigned';
+      } else if (_selectedFilter == 'Enquiries') {
+        matchesFilter = student['status'] == 'Enquiry';
+      } else if (_selectedFilter == 'Past') {
+        matchesFilter = student['status'] == 'Past';
       }
 
       final matchesRoom =
@@ -149,16 +163,30 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     }).toList();
   }
 
-  int get _totalStudents => _students.length;
-
   int get _activeStudents =>
       _students.where((s) => s['status'] == 'Active').length;
 
-  int get _feeDueStudents =>
-      _students.where((s) => s['feeStatus'] == 'Due').length;
+  int get _assignedStudents => _students
+      .where((s) => s['status'] == 'Active' && s['room'] != 'Unassigned')
+      .length;
 
-  int get _unassignedStudents =>
-      _students.where((s) => s['room'] == 'Unassigned').length;
+  int get _enquiryStudents =>
+      _students.where((s) => s['status'] == 'Enquiry').length;
+
+  Map<String, dynamic> _primaryGuardian(Map<String, dynamic> data) {
+    final raw = data['guardians'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map && item['is_primary'] == true) return Map<String, dynamic>.from(item);
+      }
+      if (raw.isNotEmpty && raw.first is Map) return Map<String, dynamic>.from(raw.first as Map);
+    }
+    return <String, dynamic>{};
+  }
+
+  int get _unassignedStudents => _students
+      .where((s) => s['status'] == 'Active' && s['room'] == 'Unassigned')
+      .length;
 
   @override
   Widget build(BuildContext context) {
@@ -362,8 +390,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
             children: [
               Expanded(
                 child: _summaryItem(
-                  value: '$_totalStudents',
-                  label: 'Total',
+                  value: '$_activeStudents',
+                  label: 'Residents',
                   icon: Icons.groups_rounded,
                   color: AppTheme.teal,
                 ),
@@ -371,28 +399,28 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               _summaryDivider(),
               Expanded(
                 child: _summaryItem(
-                  value: '$_activeStudents',
-                  label: 'Active',
-                  icon: Icons.verified_user_rounded,
-                  color: const Color(0xFF3D7B53),
-                ),
-              ),
-              _summaryDivider(),
-              Expanded(
-                child: _summaryItem(
-                  value: '$_feeDueStudents',
-                  label: 'Fee Due',
-                  icon: Icons.receipt_long_rounded,
-                  color: const Color(0xFFC07421),
+                  value: '$_assignedStudents',
+                  label: 'With room',
+                  icon: Icons.home_work_outlined,
+                  color: const Color(0xFF3478B7),
                 ),
               ),
               _summaryDivider(),
               Expanded(
                 child: _summaryItem(
                   value: '$_unassignedStudents',
-                  label: 'Unassigned',
+                  label: 'Awaiting room',
                   icon: Icons.bed_outlined,
                   color: const Color(0xFF7D55B4),
+                ),
+              ),
+              _summaryDivider(),
+              Expanded(
+                child: _summaryItem(
+                  value: '$_enquiryStudents',
+                  label: 'Enquiries',
+                  icon: Icons.mark_email_unread_outlined,
+                  color: const Color(0xFFB7791F),
                 ),
               ),
             ],
@@ -449,17 +477,17 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         onChanged: (_) => setState(() {}),
         style: GoogleFonts.dmSans(
           fontSize: 13.5,
-          color: OwnerFeaturePalette.text,
+          color: const Color(0xFF163E40),
         ),
         decoration: InputDecoration(
           hintText: 'Search student, email or room...',
           hintStyle: GoogleFonts.dmSans(
-            color: OwnerFeaturePalette.textMuted,
+            color: const Color(0xFF527275),
             fontSize: 12.5,
           ),
           prefixIcon: Icon(
             Icons.search_rounded,
-            color: OwnerFeaturePalette.textMuted,
+            color: const Color(0xFF2C7779),
             size: 20,
           ),
           suffixIcon: _searchCtrl.text.isEmpty
@@ -545,14 +573,20 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               value: _selectedRoomFilter,
               isExpanded: true,
               borderRadius: BorderRadius.circular(16),
-              items: _roomFilters.map((room) {
+              dropdownColor: OwnerFeaturePalette.surfaceStrong,
+              iconEnabledColor: AppTheme.tealMint,
+              style: GoogleFonts.dmSans(
+                fontSize: 12.5,
+                color: Colors.white,
+              ),
+              items: <String>['All Rooms', ..._students.map((student) => student['room'].toString()).where((room) => room != 'Unassigned').toSet()].map((room) {
                 return DropdownMenuItem(
                   value: room,
                   child: Text(
                     room,
                     style: GoogleFonts.dmSans(
                       fontSize: 12.5,
-                      color: OwnerFeaturePalette.text,
+                      color: Colors.white,
                     ),
                   ),
                 );
@@ -618,7 +652,6 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
   }
 
   Widget _buildStudentCard(Map<String, dynamic> student) {
-    final feeDue = student['feeStatus'] == 'Due';
     final active = student['status'] == 'Active';
 
     return Material(
@@ -660,16 +693,24 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                             ),
                             const SizedBox(width: 8),
                             _statusChip(
-                              active ? 'Active' : 'Inactive',
+                              active
+                                  ? 'Resident'
+                                  : student['status'] == 'Enquiry'
+                                  ? 'Enquiry'
+                                  : 'Past',
                               active
                                   ? const Color(0xFF3D7B53)
+                                  : student['status'] == 'Enquiry'
+                                  ? const Color(0xFFB7791F)
                                   : const Color(0xFF8B8B8B),
                             ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          student['email'],
+                          (student['email']?.toString().trim().isNotEmpty ?? false)
+                              ? student['email'].toString()
+                              : 'Personal email not provided',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.dmSans(
@@ -692,6 +733,14 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                 children: [
                   Expanded(
                     child: _infoMini(
+                      icon: Icons.layers_outlined,
+                      label: 'Floor',
+                      value: student['floor'],
+                      color: AppTheme.tealMint,
+                    ),
+                  ),
+                  Expanded(
+                    child: _infoMini(
                       icon: Icons.bed_rounded,
                       label: 'Room',
                       value: student['room'],
@@ -704,18 +753,6 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                       label: 'Bed',
                       value: student['bed'],
                       color: const Color(0xFF7D55B4),
-                    ),
-                  ),
-                  Expanded(
-                    child: _infoMini(
-                      icon: Icons.receipt_long_rounded,
-                      label: 'Fee',
-                      value: student['feeStatus'],
-                      color: feeDue
-                          ? const Color(0xFFC07421)
-                          : student['feeStatus'] == 'Paid'
-                          ? const Color(0xFF3D7B53)
-                          : OwnerFeaturePalette.textMuted,
                     ),
                   ),
                 ],
@@ -776,25 +813,6 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                         ),
                       ),
                     ),
-                    if (feeDue)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF3E2),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Fee Due',
-                          style: GoogleFonts.dmSans(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFFC07421),
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -965,9 +983,14 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         builder: (context) => AlertDialog(
           title: const Text('Hostel access created'),
           content: SelectableText(
-            'Student: ${student['email']}\n\nTemporary hostel password:\n$password\n\nShare this once. The student enters it in My Bookings, then selects their floor, room and bed.',
+            'StayBuddy login: ${student['loginUsername']}\n\nTemporary hostel password:\n$password\n\nShare this once. The student enters it in My Bookings, then selects their floor, room and bed.',
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
         ),
       );
     } catch (error) {
@@ -1054,23 +1077,12 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _menuTile(
-                  icon: Icons.file_upload_outlined,
-                  title: 'Import students',
-                  subtitle: 'Upload CSV or Excel file',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _temporaryMessage(
-                      'Student import will be connected later.',
-                    );
-                  },
-                ),
-                _menuTile(
                   icon: Icons.download_outlined,
                   title: 'Export student list',
-                  subtitle: 'Download records',
+                  subtitle: 'Download PDF or Excel-compatible CSV',
                   onTap: () {
                     Navigator.pop(context);
-                    _exportStudents();
+                    _showExportOptions();
                   },
                 ),
                 _menuTile(
@@ -1079,9 +1091,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   subtitle: 'Student login accounts',
                   onTap: () {
                     Navigator.pop(context);
-                    _temporaryMessage(
-                      'Credentials screen will be connected next.',
-                    );
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => OwnerCredentialsScreen(hostelName: widget.hostelName)));
                   },
                 ),
               ],
@@ -1092,14 +1102,95 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     );
   }
 
-  Future<void> _exportStudents() async {
-    try {
-      final csv = await Api().getOwnerExportCsv('students');
-      await Clipboard.setData(ClipboardData(text: csv));
-      _temporaryMessage('Student CSV copied to the clipboard.');
-    } catch (error) {
-      _temporaryMessage(error.toString());
+  void _showExportOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: OwnerFeaturePalette.surfaceStrong,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Export student list', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+            const SizedBox(height: 8),
+            Text('Includes the currently saved student, room, bed and contact records.', style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70)),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined, color: AppTheme.tealMint),
+              title: const Text('Export PDF', style: TextStyle(color: Colors.white)),
+              onTap: () { Navigator.pop(sheetContext); _exportPdf(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.table_view_outlined, color: AppTheme.tealMint),
+              title: const Text('Export Excel (.csv)', style: TextStyle(color: Colors.white)),
+              subtitle: const Text('Opens directly in Microsoft Excel', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              onTap: () { Navigator.pop(sheetContext); _exportCsv(); },
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportPdf() async {
+    final report = pw.Document();
+    pw.Widget detail(String label, Object? value) {
+      final text = value?.toString().trim() ?? '';
+      return pw.Container(
+        width: 178,
+        padding: const pw.EdgeInsets.only(bottom: 8),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(label, style: const pw.TextStyle(fontSize: 6, color: PdfColors.grey700)),
+            pw.SizedBox(height: 2),
+            pw.Text(text.isEmpty ? 'Not provided' : text, style: const pw.TextStyle(fontSize: 8)),
+          ],
+        ),
+      );
     }
+
+    report.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4.landscape,
+      build: (_) => [
+        pw.Text('${widget.hostelName} — Complete Student List', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 6),
+        pw.Text('Generated ${DateTime.now().toLocal()}', style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
+        pw.SizedBox(height: 12),
+        ..._students.map((student) => pw.Container(
+          margin: const pw.EdgeInsets.only(bottom: 10),
+          padding: const pw.EdgeInsets.all(12),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(6)),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(student['name']?.toString() ?? 'Student', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 8),
+            pw.Wrap(spacing: 12, runSpacing: 2, children: [
+              detail('Personal email', student['email']), detail('StayBuddy login', student['loginUsername']),
+              detail('Phone', student['phone']), detail('CNIC / B-Form', student['cnic']),
+              detail('Floor', student['floor']), detail('Room', student['room']), detail('Bed', student['bed']),
+              detail('University / school / workplace', student['university']), detail('Department / role', student['department']),
+              detail('Semester / year', student['semester']), detail('Guardian', student['guardian']),
+              detail('Guardian relationship', student['parentRelation']), detail('Guardian phone', student['parentPhone']),
+              detail('Guardian email', student['parentEmail']), detail('Guardian city', student['city']),
+              detail('Admission date', student['admissionDate']), detail('Planned joining date', student['plannedJoiningDate']),
+            ]),
+          ]),
+        )),
+      ],
+    ));
+    await Printing.sharePdf(bytes: await report.save(), filename: 'staybuddy-students.pdf');
+  }
+
+  Future<void> _exportCsv() async {
+    final csv = const ListToCsvConverter().convert([
+      ['Name', 'Personal Email', 'StayBuddy Login', 'Phone', 'CNIC / B-Form', 'Floor', 'Room', 'Bed', 'University / School / Workplace', 'Department / Role', 'Guardian', 'Guardian Relation', 'Guardian Phone', 'Guardian Email', 'City', 'Admission Date', 'Planned Joining Date'],
+      ..._students.map((student) => [
+        student['name'] ?? '', student['email'] ?? '', student['loginUsername'] ?? '', student['phone'] ?? '',
+        student['cnic'] ?? '', student['floor'] ?? '', student['room'] ?? '', student['bed'] ?? '',
+        student['university'] ?? '', student['department'] ?? '', student['guardian'] ?? '', student['parentRelation'] ?? '', student['parentPhone'] ?? '', student['parentEmail'] ?? '', student['city'] ?? '', student['admissionDate'] ?? '', student['plannedJoiningDate'] ?? '',
+      ]),
+    ]);
+    await saveBytes(Uint8List.fromList(utf8.encode(csv)), 'staybuddy-students.csv', 'text/csv;charset=utf-8');
+    _temporaryMessage('Excel-compatible student list downloaded.');
   }
 
   Widget _menuTile({

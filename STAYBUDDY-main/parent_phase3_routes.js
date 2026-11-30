@@ -39,25 +39,82 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
 
   function identifyIntent(transcript) {
     const text = transcript.toLowerCase();
-    if (/\b(emergency|emergencies|sos|incident|accident|danger)\b/.test(text)) return "child_emergencies";
-    if (/\b(where|location|gps|track|tracking)\b/.test(text)) return "child_location";
-    if (/\b(fee|fees|invoice|payment|balance|due)\b/.test(text)) return "child_fees";
-    if (/\b(attendance|entered|exited|entry|exit|curfew|inside|outside|return|returned)\b/.test(text)) return "child_attendance";
-    if (/\b(announcement|announcements|notice|notices|update|updates)\b/.test(text)) return "child_announcements";
-    if (/\b(hostel|room|warden|accommodation|stay)\b/.test(text)) return "child_overview";
+    // Parent questions are often asked in Urdu or Roman Urdu.  Keep the
+    // intent matching local and deterministic; speech recognition happens on
+    // the device and this endpoint receives only its transcript.
+    if (/(?:hostel\s*(?:mai|mein|me|میں)\s*(?:hai|he|ہے|ہیں)|(?:اندر|باہر)|(?:andar|bahar)|(?:meri|میری)\s*(?:beti|بیٹی|baiti|beta)|(?:is\s*waqt|اس\s*وقت))/.test(text)) return "child_attendance";
+    if (/\b(emergency|emergencies|sos|incident|accident|danger)\b|ایمرجنسی|حادث|خطر/.test(text)) return "child_emergencies";
+    if (/\b(where|location|gps|track|tracking|kahan)\b|کہاں|لوکیشن|مقام/.test(text)) return "child_location";
+    if (/\b(fee|fees|invoice|payment|balance|due|rent|kiraya)\b|کرایہ|فیس|بل|ادا/.test(text)) return "child_fees";
+    if (/\b(attendance|entered|exited|entry|exit|curfew|inside|outside|return|returned)\b|حاضری|انٹری|اسکین/.test(text)) return "child_attendance";
+    if (/\b(announcement|announcements|notice|notices|update|updates|khabar)\b|اعلان|اطلاع|خبر|اناونسمنٹ|اناؤنسمنٹ/.test(text)) return "child_announcements";
+    if (/\b(hostel|room|warden|accommodation|stay|kamra)\b|ہوسٹل|کمرہ|وارڈن/.test(text)) return "child_overview";
     return "unknown";
+  }
+
+  function urduDigits(value) {
+    const digits = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+    return String(value).replace(/\d/g, (digit) => digits[Number(digit)]);
+  }
+
+  function urduDateTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'نامعلوم وقت';
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: 'numeric', minute: '2-digit', hour12: true,
+    }).formatToParts(date);
+    const part = Object.fromEntries(parts.map((item) => [item.type, item.value]));
+    const months = ['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+    const period = String(part.dayPeriod || '').toLowerCase() === 'pm' ? 'شام' : 'صبح';
+    return `${urduDigits(part.day)} ${months[Number(part.month) - 1]} ${urduDigits(part.year)}، ${urduDigits(part.hour)}:${urduDigits(part.minute)} ${period}`;
+  }
+
+  function urduResponse(intent, child, data, fallback) {
+    if (intent === 'child_attendance') {
+      const latest = data.events?.[0];
+      if (!latest) return `حاضری کا کوئی ریکارڈ موجود نہیں ہے۔`;
+      const inside = String(latest.direction || '').toLowerCase() === 'in';
+      return `طالب علم اس وقت ہاسٹل کے ${inside ? 'اندر' : 'باہر'} درج ہے۔ آخری اسکین ${urduDateTime(latest.occurred_at)} پر ہوا تھا۔`;
+    }
+    if (intent === 'child_fees') {
+      const open = (data.invoices || []).filter((row) => Number(row.balance) > 0);
+      return open.length ? `${urduDigits(open.length)} کرایہ بل کی رقم ابھی باقی ہے۔` : `کوئی بقایا کرایہ موجود نہیں ہے۔`;
+    }
+    if (intent === 'child_announcements') {
+      const latest = (data.announcements || [])[0];
+      return latest
+        ? `تازہ ترین ہاسٹل اطلاع دستیاب ہے۔ اس کی تفصیل اعلانات میں دیکھیں۔`
+        : `ہاسٹل کی کوئی نئی اطلاع موجود نہیں ہے۔`;
+    }
+    if (intent === 'child_emergencies') {
+      const active = (data.emergencies || []).filter((row) => !['cancelled', 'resolved'].includes(row.status));
+      return active.length ? `${urduDigits(active.length)} فعال ایمرجنسی الرٹ موجود ہے۔` : `کوئی فعال ایمرجنسی الرٹ موجود نہیں ہے۔`;
+    }
+    if (intent === 'child_location') return data.location ? `تازہ لوکیشن دستیاب ہے۔` : `طالب علم اس وقت لوکیشن شیئر نہیں کر رہا یا رہی۔`;
+    if (intent === 'child_overview') return (data.stays || []).length ? `ہاسٹل کی معلومات دستیاب ہیں۔` : `ہاسٹل بکنگ دستیاب نہیں ہے۔`;
+    return fallback;
   }
 
   app.post("/api/parent/voice/command", requireAuth, requireRole("parent"), async (req, res) => {
     const transcript = String(req.body?.transcript || "").trim().replace(/\s+/g, " ");
+    const language = String(req.body?.language || '').toLowerCase() === 'ur' ? 'ur' : 'en';
     if (!transcript || transcript.length > 1000) return res.status(400).json({ error: "A transcript of up to 1000 characters is required" });
     const child = await resolveChild(req.user.id, req.body.student_id);
     if (!child) return res.status(404).json({ error: "Linked student not found" });
     if (child.needs_selection) {
-      return res.json({ intent: "select_child", transcript, speech_recognition_performed: false, clarification_questions: child.children.length ? ["Which linked child do you mean?"] : ["Link a student before using parent voice actions."], children: child.children });
+      return res.json({
+        intent: "select_child",
+        transcript,
+        speech_recognition_performed: false,
+        clarification_questions: child.children.length
+          ? [language === 'ur' ? 'آپ کس بچے کے بارے میں پوچھ رہی ہیں؟' : 'Which linked child do you mean?']
+          : [language === 'ur' ? 'وائس سوالات کے لیے پہلے ایک طالب علم کا لنک ہونا ضروری ہے۔' : 'Link a student before using parent voice actions.'],
+        children: child.children,
+      });
     }
     const intent = identifyIntent(transcript);
-    if (intent === "unknown") return res.json({ intent, transcript, student: child, speech_recognition_performed: false, clarification_questions: ["Ask about hostel details, attendance, fees, announcements, emergencies, or consented location."], data: null });
+    if (intent === "unknown") return res.json({ intent, transcript, student: child, speech_recognition_performed: false, clarification_questions: [language === 'ur' ? 'ہاسٹل، حاضری، کرایہ، اعلانات، ایمرجنسی یا رضامندی سے شیئر کی گئی لوکیشن کے بارے میں پوچھیں۔' : "Ask about hostel details, attendance, fees, announcements, emergencies, or consented location."], data: null });
 
     let data;
     let responseText;
@@ -72,7 +129,15 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
         [child.id]
       );
       data = { events: result.rows };
-      responseText = result.rowCount ? `${child.name}'s latest attendance event was ${result.rows[0].direction}.` : `No attendance events are available for ${child.name}.`;
+      if (!result.rowCount) {
+        responseText = `No attendance events are available for ${child.name}.`;
+      } else {
+        const latest = result.rows[0];
+        const status = String(latest.direction || '').toLowerCase() === 'in'
+          ? 'currently recorded inside the hostel'
+          : 'currently recorded outside the hostel';
+        responseText = `${child.name} is ${status}. The latest scan was ${latest.direction || 'recorded'} at ${new Date(latest.occurred_at).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}.`;
+      }
     } else if (intent === "child_fees") {
       const result = await pool.query(
         `SELECT i.id,i.amount,i.currency,i.due_date,i.status,
@@ -89,14 +154,16 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
     } else if (intent === "child_announcements") {
       const result = await announcementsForChild(req.user.id, child.id);
       data = { announcements: result.rows.slice(0, 20) };
-      responseText = result.rowCount ? `There are ${result.rowCount} hostel announcement${result.rowCount === 1 ? "" : "s"} for ${child.name}.` : `No hostel announcements are available for ${child.name}.`;
+      responseText = result.rowCount
+        ? `The latest hostel announcement for ${child.name} is: ${result.rows[0].title}.`
+        : `No hostel announcements are available for ${child.name}.`;
     } else if (intent === "child_emergencies") {
       const result = await pool.query("SELECT id,alert_type,description,status,created_at,resolved_at FROM emergency_incidents WHERE student_user_id=$1 ORDER BY created_at DESC LIMIT 20", [child.id]);
       data = { emergencies: result.rows };
       const active = result.rows.filter((row) => !["cancelled", "resolved"].includes(row.status));
       responseText = active.length ? `${child.name} has ${active.length} active emergency incident${active.length === 1 ? "" : "s"}.` : `There are no active emergency incidents for ${child.name}.`;
     } else if (intent === "child_location") {
-      const session = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND expires_at>NOW() ORDER BY started_at DESC LIMIT 1", [child.id]);
+      const session = await pool.query("SELECT * FROM location_sharing_sessions WHERE student_user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY started_at DESC LIMIT 1", [child.id]);
       if (!session.rowCount) {
         data = { session: null, location: null };
         responseText = `${child.name} is not currently sharing location.`;
@@ -120,6 +187,7 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
       data = { stays: result.rows };
       responseText = result.rowCount ? `${child.name}'s latest hostel is ${result.rows[0].hostel_name}.` : `No hostel booking is available for ${child.name}.`;
     }
+    if (language === 'ur') responseText = urduResponse(intent, child, data, responseText);
     res.json({ intent, transcript, student: child, response_text: responseText, data, clarification_questions: [], speech_recognition_performed: false });
   });
 

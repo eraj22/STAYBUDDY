@@ -80,6 +80,18 @@ async function retrieveKnowledge(pool, query, role, limit = 6, intent = "general
 
 async function buildStudentContext(pool, userId, intent) {
   const context = [];
+  // A compact summary of the student's own stay so personal questions such as
+  // "what is my room?" or "do I owe rent?" can be answered for any intent.
+  const stay = await pool.query(
+    `SELECT h.name AS hostel_name,h.city,r.floor_label,r.room_number,b.bed_number,b.status AS booking_status,b.check_in,b.check_out,
+            (SELECT COALESCE(SUM(GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0)),0)
+               FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id
+              WHERE a.student_user_id=b.user_id AND i.status NOT IN ('paid','cancelled','void')) AS outstanding_rent_pkr,
+            (SELECT COUNT(*)::int FROM complaints c WHERE c.user_id=b.user_id AND c.status NOT IN ('resolved','closed')) AS open_complaints
+       FROM bookings b JOIN hostels h ON h.id=b.hostel_id LEFT JOIN rooms r ON r.id=b.room_id
+      WHERE b.user_id=$1 AND b.status IN ('confirmed','pending')
+      ORDER BY (b.status='confirmed') DESC,b.created_at DESC LIMIT 3`, [userId]);
+  context.push({ type: "my_stay", records: stay.rows });
   if (["booking", "cancellation"].includes(intent)) {
     const bookings = await pool.query(
       `SELECT b.id,b.status,b.check_in,b.check_out,b.expires_at,b.price_snapshot,b.currency,h.id AS hostel_id,h.name AS hostel_name,
@@ -298,7 +310,7 @@ async function buildLiveContext(pool,user,plan,message="") {
   else if(user?.role === "owner" && plan.intent !== "general_knowledge" &&
     (plan.intent !== "general_support" || /\b(my|owned|owner|hostel)\b/i.test(message)))
     context.push(...await buildOwnerContext(pool,user.id,plan.intent));
-  else if(user && plan.needs_personal_data) context.push(...(user.role==="parent"
+  else if(user && (plan.needs_personal_data || (plan.intent !== "general_knowledge" && /(my|mine|me|i|meri|mera|mujhe)/i.test(message)))) context.push(...(user.role==="parent"
     ? await buildParentContext(pool,user.id,plan.intent)
     : user.role==="student" ? await buildStudentContext(pool,user.id,plan.intent) : []));
   if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
@@ -396,10 +408,10 @@ async function generateAnswer({ query, history, role, language, intent, chunks, 
       answer_kind:result.answer_kind||"grounded",uncertain:result.uncertain===true,used, intent};
   } catch(error) {
     if(signal?.aborted) throw error;
-    console.warn("Chat generation unavailable:",error.name);
+    console.warn("Chat generation unavailable:",error.name,error.message);
     const hasReference = chunks.length>0 || liveContext.length>0;
-    return {reply:hasReference ? "The AI assistant is temporarily unavailable. Here is the available reference information:\n\n"+fallbackAnswer(chunks,liveContext,language)
-      : "The AI assistant is temporarily unavailable. Please try again in a moment.",
+    return {reply:hasReference ? "The assistant is busy right now, so here is what your account shows. Please ask again in a minute for a full answer.\n\n"+fallbackAnswer(chunks,liveContext,language)
+      : "The assistant is busy right now. Please try again in a minute.",
       provider:"node_rag_fallback",model:null,unavailable:true,confidence:null,escalation:hasReference,
       grounded:chunks.length>0||liveContext.length>0,answer_kind:"fallback",uncertain:true,
       used:chunks.slice(0,2).map(c=>c.chunk_id),intent};

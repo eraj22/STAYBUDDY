@@ -987,6 +987,11 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
   Future<void> _editAmenities() async {
     const options = [
+      'AC',
+      'Heater',
+      'Cupboard',
+      'Cable TV',
+      'Hot Water',
       'WiFi',
       'Attached Bath',
       'Wardrobe',

@@ -30,8 +30,17 @@ print("="*60)
 print("  StayBuddy Complaint AI — Improved Training")
 print("="*60)
 
-df = pd.read_csv(DATA_PATH)
-print(f"\n✅ Loaded {len(df)} complaints, {df['category'].nunique()} categories")
+df = pd.read_csv(DATA_PATH).dropna(subset=['complaint_text', 'category']).copy()
+
+# Never let identical labelled examples leak into both training and validation.
+# The old pipeline split after augmentation, which could put template variants
+# on both sides of the test and make a synthetic score look unrealistically high.
+df['_split_key'] = (df['complaint_text'].astype(str).str.lower()
+  .str.replace(r'[^a-z\s]', ' ', regex=True).str.replace(r'\s+', ' ', regex=True).str.strip())
+ambiguous_keys = df.groupby('_split_key')['category'].nunique()
+df = df[~df['_split_key'].isin(ambiguous_keys[ambiguous_keys > 1].index)]
+df = df.drop_duplicates(subset=['_split_key', 'category']).reset_index(drop=True)
+print(f"\n✅ Loaded {len(df)} unique complaints, {df['category'].nunique()} categories")
 
 # ── Augmentation — add paraphrased versions of each complaint ────────────────
 AUGMENTATIONS = {
@@ -157,16 +166,15 @@ AUGMENTATIONS = {
     ],
 }
 
-# Build augmented dataset
-augmented_texts = []
-augmented_labels = []
+# Split original, de-duplicated complaints BEFORE adding curated templates.
+# The holdout set stays untouched and gives an honest validation score.
+train_df, test_df = train_test_split(
+    df, test_size=0.20, random_state=42, stratify=df['category'])
 
-# Original data
-for _, row in df.iterrows():
-    augmented_texts.append(row['complaint_text'])
-    augmented_labels.append(row['category'])
+augmented_texts = train_df['complaint_text'].astype(str).tolist()
+augmented_labels = train_df['category'].astype(str).tolist()
 
-# Add augmented data
+# Add curated templates to training only.
 for cat, samples in AUGMENTATIONS.items():
     for text in samples:
         # Skip template strings
@@ -180,7 +188,8 @@ for cat, samples in AUGMENTATIONS.items():
                 augmented_texts.append(text.format(item=item))
                 augmented_labels.append(cat)
 
-print(f"✅ Augmented: {len(df)} → {len(augmented_texts)} samples")
+print(f"✅ Training: {len(train_df)} original + templates → {len(augmented_texts)} samples")
+print(f"✅ Untouched validation set: {len(test_df)} original complaints")
 
 # ── Preprocess ───────────────────────────────────────────────────────────────
 def preprocess(text):
@@ -204,18 +213,17 @@ def preprocess(text):
             text = text.replace(k, v)
     return text
 
-X_all = [preprocess(t) for t in augmented_texts]
-y_all = augmented_labels
+X_train_text = [preprocess(t) for t in augmented_texts]
+y_train_labels = augmented_labels
+X_test_text = [preprocess(t) for t in test_df['complaint_text'].astype(str).tolist()]
+y_test_labels = test_df['category'].astype(str).tolist()
 
 # Encode labels
 le = LabelEncoder()
-y_enc = le.fit_transform(y_all)
+le.fit(y_train_labels)
+y_train = le.transform(y_train_labels)
+y_test = le.transform(y_test_labels)
 print(f"✅ Classes: {list(le.classes_)}")
-
-# Split raw text before fitting vectorizers so held-out vocabulary and document
-# frequencies cannot leak into training.
-X_train_text, X_test_text, y_train, y_test = train_test_split(
-    X_all, y_enc, test_size=0.2, random_state=42, stratify=y_enc)
 
 # ── Vectorizers ───────────────────────────────────────────────────────────────
 word_vec = TfidfVectorizer(
@@ -277,7 +285,7 @@ pri_model = LogisticRegression(C=5, max_iter=1000, random_state=42)
 pri_model.fit(X_pri, y_pri)
 
 pri_scores = cross_val_score(pri_model, X_pri, y_pri, cv=5, scoring='accuracy')
-print(f"✅ Priority Model CV Accuracy: {pri_scores.mean():.4f}")
+print(f"ℹ️ Priority Model CV Accuracy: {pri_scores.mean():.4f} (diagnostic only; safety rules control live priority)")
 
 # ── Build suggestion + subcategory map from dataset ───────────────────────────
 suggestion_map = {}
@@ -298,16 +306,17 @@ joblib.dump(pri_vec,     os.path.join(OUT_DIR, 'complaint_priority_vec.pkl'),   
 
 metadata = {
     'model': 'Logistic Regression + TF-IDF (word+char ngrams)',
-    'accuracy': round(acc, 4),
     'held_out_accuracy': round(acc, 4),
-    'evaluation_method': 'raw-text stratified 80/20 holdout; vectorizers fit on training text only',
+    'evaluation_method': 'de-duplicated original complaints; untouched stratified 80/20 holdout; templates used only in training',
     'dataset_kind': 'synthetic_demo',
+    'accuracy_note': 'Validation score is for this synthetic/demo dataset only and is not a production accuracy claim.',
     'categories': list(le.classes_),
     'suggestions': suggestion_map,
     'subcategories': subcat_map,
     'n_train': len(y_train),
     'n_test': len(y_test),
-    'augmented_total': len(X_all),
+    'training_total_after_augmentation': len(X_train_text),
+    'deduplicated_original_total': len(df),
 }
 with open(os.path.join(OUT_DIR, 'complaint_model_meta.json'), 'w') as f:
     json.dump(metadata, f, indent=2)
@@ -337,7 +346,7 @@ def predict(text):
     return cat, sub, conf, pri, top3, sug
 
 print("\n" + "="*60)
-print("  Live Test on UNSEEN Paraphrased Sentences")
+print("  Curated Smoke Tests (not an accuracy metric)")
 print("="*60)
 
 tests = [
@@ -365,7 +374,7 @@ for text, expected in tests:
     if cat == expected: correct += 1
     print(f"  {ok} [{conf*100:.0f}%] {text:<45} → {cat}")
 
-print(f"\n  Accuracy on unseen: {correct}/{len(tests)} = {correct/len(tests)*100:.0f}%")
+print(f"\n  Smoke-test matches: {correct}/{len(tests)} — do not use this as an accuracy claim")
 print(f"\n{'='*60}")
 print(f"  Training Complete! Model ready for API integration")
 print(f"{'='*60}")

@@ -1,24 +1,52 @@
-# Flutter-generated files
-.dart_tool/
-build/
-.flutter-plugins
-.flutter-plugins-dependencies
-
-# Platform-local files
-android/local.properties
-ios/Flutter/Generated.xcconfig
-ios/Flutter/flutter_export_environment.sh
-linux/flutter/ephemeral/
-macos/Flutter/ephemeral/
-windows/flutter/ephemeral/
-
-# Dependencies and secrets
-**/node_modules/
-STAYBUDDY-main/.env
+# Miscellaneous
+*.class
 *.log
-# Python-generated files
-**/__pycache__/
-*.py[cod]
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
 
-# Retrainable legacy intent-classifier weight (268 MB; current chatbot uses Groq/Ollama)
-STAYBUDDY-main/ml-notebooks/intent_model/model.safetensors
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Local tooling / backups (added for StayBuddy completion work)
+/_claude_tools/
+/_backup_before_claude_*.tar.gz
+.env
+**/.runtime/
+**/node_modules/

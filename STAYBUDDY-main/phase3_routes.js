@@ -149,18 +149,79 @@ function registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt,
   app.post("/api/roommate-matches", requireAuth, requireRole("student"), async (req, res) => {
     const profile = await pool.query("SELECT * FROM student_profiles WHERE user_id=$1", [req.user.id]);
     if (!profile.rowCount || !profile.rows[0].roommate_profile_sharing) return res.status(409).json({ error: "Enable roommate profile sharing before requesting matches" });
-    const hostelId = req.body?.hostel_id == null ? null : Number(req.body.hostel_id);
-    if (hostelId != null && !isValidInt(hostelId)) return res.status(400).json({ error: "hostel_id must be a positive integer" });
-    const candidates = await pool.query(`SELECT sp.user_id,u.name,sp.university,sp.department,sp.study_preference,sp.food_preference,
-      ((CASE WHEN sp.university IS NOT DISTINCT FROM $2 THEN 1 ELSE 0 END)+(CASE WHEN sp.department IS NOT DISTINCT FROM $3 THEN 1 ELSE 0 END)+(CASE WHEN sp.food_preference IS NOT DISTINCT FROM $4 THEN 1 ELSE 0 END))::int AS compatibility_signals
+    const hostelId = Number(req.body?.hostel_id);
+    if (!isValidInt(hostelId)) return res.status(400).json({ error: "A valid hostel is required" });
+    const membership = await pool.query(
+      "SELECT room_id FROM bookings WHERE user_id=$1 AND hostel_id=$2 AND status='confirmed' LIMIT 1",
+      [req.user.id, hostelId],
+    );
+    if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
+    if (membership.rows[0].room_id == null) return res.status(403).json({ error: "A confirmed room assignment is required for roommate matching" });
+    const own = await pool.query(
+      `SELECT COALESCE(NULLIF(room_pref.university_preference,''),sp.university) AS university,
+              sp.department,COALESCE(NULLIF(rp.food_preference,''),sp.food_preference) AS food_preference,sp.study_preference,
+              rp.daily_schedule,rp.sleep_schedule,rp.cleanliness,rp.food_preference AS lifestyle_food,
+              rp.study_habits,rp.smoking_preference,rp.guest_policy,rp.noise_preference,room_pref.roommate_description
+         FROM student_profiles sp LEFT JOIN student_roommate_preferences rp ON rp.student_user_id=sp.user_id
+         LEFT JOIN student_room_preferences room_pref ON room_pref.student_user_id=sp.user_id AND room_pref.hostel_id=$2
+        WHERE sp.user_id=$1`, [req.user.id, hostelId],
+    );
+    const ownValues = own.rows[0] || {};
+    const candidates = await pool.query(`SELECT sp.user_id,u.name,sp.university,sp.department,sp.study_preference,
+        COALESCE(NULLIF(rp.food_preference,''),sp.food_preference) AS food_preference,
+        rp.daily_schedule,rp.sleep_schedule,rp.cleanliness,rp.study_habits,rp.smoking_preference,rp.guest_policy,rp.noise_preference,room_pref.roommate_description,
+        assigned.room_id,room.room_number,room.floor_label,
+        (SELECT COUNT(*)::int FROM room_beds rb WHERE rb.room_id=room.id AND rb.status='available'
+          AND NOT EXISTS (SELECT 1 FROM bookings occupied WHERE occupied.room_id=rb.room_id AND occupied.bed_number=rb.bed_number AND occupied.status='confirmed')) AS available_beds
       FROM student_profiles sp JOIN users u ON u.id=sp.user_id
+      JOIN LATERAL (SELECT b.room_id FROM bookings b WHERE b.user_id=sp.user_id AND b.hostel_id=$2 AND b.status='confirmed' ORDER BY b.updated_at DESC LIMIT 1) assigned ON true
+      LEFT JOIN rooms room ON room.id=assigned.room_id
+      LEFT JOIN student_roommate_preferences rp ON rp.student_user_id=sp.user_id
+      LEFT JOIN student_room_preferences room_pref ON room_pref.student_user_id=sp.user_id AND room_pref.hostel_id=$2
       WHERE sp.user_id<>$1 AND sp.roommate_profile_sharing=true AND u.account_status='active'
-      AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM bookings b WHERE b.user_id=sp.user_id AND b.hostel_id=$5 AND b.status='confirmed'))
-      ORDER BY compatibility_signals DESC,u.name LIMIT 10`, [req.user.id, profile.rows[0].university, profile.rows[0].department, profile.rows[0].food_preference, hostelId]);
-    let matches=candidates.rows,provider="database_fallback",serviceUnavailable=false;
-    const timeout=timeoutSignal(Number(process.env.AI_TIMEOUT_MS||5000));
-    try{const response=await fetch(process.env.AI_ROOMMATE_URL||"http://127.0.0.1:8002/match",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subject:profile.rows[0],candidates:candidates.rows,limit:10}),signal:timeout.signal});if(response.ok){const body=await response.json(),order=new Map((body.matches||[]).map((item,index)=>[Number(item.user_id),{index,signals:item.compatibility_signals}]));matches=candidates.rows.filter(item=>order.has(Number(item.user_id))).sort((a,b)=>order.get(Number(a.user_id)).index-order.get(Number(b.user_id)).index).map(item=>({...item,compatibility_signals:order.get(Number(item.user_id)).signals}));provider="roommate_service";}else serviceUnavailable=true;}catch(_){serviceUnavailable=true;}finally{timeout.clear();}
-    res.json({ suggestions_only: true, allocation_requires_warden: true, provider, service_unavailable:serviceUnavailable, matches });
+        AND assigned.room_id IS NOT NULL AND assigned.room_id<>$3
+      ORDER BY u.name LIMIT 100`, [req.user.id, hostelId, membership.rows[0].room_id]);
+    const dimensions = [
+      ['university','University'], ['department','Department'], ['food_preference','Food preference'],
+      ['study_habits','Study style'], ['sleep_schedule','Sleep schedule'], ['daily_schedule','Daily schedule'],
+      ['cleanliness','Cleanliness'], ['guest_policy','Guest preferences'], ['smoking_preference','Smoking preference'],
+      ['noise_preference','Noise preference'],
+    ];
+    const wildcard = new Set(['both','flexible','no preference','any']);
+    const stopWords = new Set(['about','also','and','are','for','from','have','into','like','that','the','this','with','would','your','roommate','student','prefer','preference']);
+    const keywords = (value) => new Set(String(value || '').toLocaleLowerCase().match(/[a-z0-9]{3,}/g)?.filter((word) => !stopWords.has(word)) || []);
+    const matches = candidates.rows.map((candidate) => {
+      let possible = 0, earned = 0;
+      const reasons = [];
+      for (const [key,label] of dimensions) {
+        const left = String(ownValues[key] || '').trim().toLocaleLowerCase();
+        const right = String(candidate[key] || '').trim().toLocaleLowerCase();
+        if (!left || !right) continue;
+        possible += 1;
+        if (left === right || wildcard.has(left) || wildcard.has(right)) { earned += 1; reasons.push(label); }
+      }
+      const ownStudy = Number(ownValues.study_preference);
+      const candidateStudy = Number(candidate.study_preference);
+      if (ownValues.study_preference != null && ownValues.study_preference !== '' && candidate.study_preference != null && candidate.study_preference !== '' && Number.isFinite(ownStudy) && Number.isFinite(candidateStudy)) {
+        possible += 1;
+        if (Math.abs(ownStudy - candidateStudy) <= 1) { earned += 1; reasons.push("Similar study pace"); }
+      }
+      const ownKeywords = keywords(ownValues.roommate_description);
+      const candidateKeywords = keywords(candidate.roommate_description);
+      const sharedKeywords = [...ownKeywords].filter((word) => candidateKeywords.has(word));
+      if (ownKeywords.size && candidateKeywords.size) {
+        possible += 1;
+        if (sharedKeywords.length) { earned += 1; reasons.push(`Shared interests: ${sharedKeywords.slice(0,3).join(', ')}`); }
+      }
+      const compatibility = possible ? Math.round(earned * 100 / possible) : 0;
+      return {
+        user_id: candidate.user_id, name: candidate.name, university: candidate.university,
+        department: candidate.department, room_id: candidate.room_id, room_number: candidate.room_number,
+        floor_label: candidate.floor_label, available_beds: candidate.available_beds,
+        compatibility_score: compatibility, compatibility_reasons: reasons,
+      };
+    }).sort((a,b) => b.compatibility_score-a.compatibility_score || a.name.localeCompare(b.name)).slice(0,10);
+    res.json({ suggestions_only: true, allocation_requires_warden: true, provider: "preference_match", matches });
   });
 
   app.post("/api/complaints/:id/accept", requireAuth, requireRole("student"), async (req, res) => {

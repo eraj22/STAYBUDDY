@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'student_features/booking_documents_screen.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import 'student_hostel_access_screen.dart';
 
@@ -207,6 +209,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
 
     String category = 'Maintenance';
     String severity = 'medium';
+    bool isAnonymous = false;
     bool submitting = false;
 
     await showDialog<void>(
@@ -247,6 +250,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                   category: category,
                   severity: severity,
                   description: description,
+                  isAnonymous: isAnonymous,
                 );
 
                 if (!mounted) return;
@@ -339,6 +343,15 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                       ),
                     ),
                     const SizedBox(height: 14),
+                    SwitchListTile.adaptive(
+                      value: isAnonymous,
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: AppTheme.teal,
+                      title: Text('Submit anonymously', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                      subtitle: Text('Your identity is hidden from wardens and the owner.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
+                      onChanged: submitting ? null : (value) => setDialogState(() => isAnonymous = value),
+                    ),
+                    const SizedBox(height: 6),
                     Text(
                       'Category',
                       style: GoogleFonts.dmSans(
@@ -774,7 +787,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${room['room_type']} · PKR ${room['monthly_rent']}/month',
+                                '${room['room_type']} · ${formatPkr(room['monthly_rent'])}/month',
                                 style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted),
                               ),
                               if (room['match_reasons'] is List) ...[
@@ -1166,7 +1179,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                 const Spacer(),
                 if ((b['total'] as int) > 0)
                   Text(
-                    'PKR ${_money(b['total'] as int)}',
+                    formatPkr(b['total']),
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -1204,6 +1217,32 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                     ),
                   ),
                 ),
+                // UC11: upload / review booking documents.
+                if ((b['statusRaw'] == 'pending' || b['statusRaw'] == 'confirmed') && b['id'] != null && b['hostelId'] != null) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => BookingDocumentsScreen(
+                            bookingId: b['id'] as int,
+                            hostelId: b['hostelId'] as int,
+                            hostelName: '${b['hostel']}',
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.upload_file_rounded, size: 15),
+                      label: Text('Documents', style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w600)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.teal,
+                        side: const BorderSide(color: AppTheme.teal, width: 0.5),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ],
                 if (isConfirmed) ...[
                   const SizedBox(width: 10),
                   Expanded(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'booking_screen.dart';
@@ -492,7 +493,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          'PKR ${widget.pricePerMonth}/mo',
+                          '${formatPkr(widget.pricePerMonth)}/mo',
                           style: GoogleFonts.dmSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,

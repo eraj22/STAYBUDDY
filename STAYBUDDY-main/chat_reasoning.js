@@ -94,12 +94,24 @@ function safeAppContext(value) {
     dwell_seconds:Number.isFinite(value.dwell_seconds)?Math.max(0,Math.min(3600,value.dwell_seconds)):0};
 }
 
+const groqDirect=require('./groq_direct');
+
 async function serviceCall(path,payload,timeout,signal) {
-  const base=process.env.AI_CHAT_URL || 'http://127.0.0.1:8000/chat';
-  const requestSignal=signal ? AbortSignal.any([signal,AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
-  const response=await fetch(base.replace(/\/$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:requestSignal});
-  if(!response.ok) throw new Error('service_http_'+response.status);
-  return response.json();
+  // AI_CHAT_MODE=direct skips the Python RAG service and calls Groq from Node.
+  const direct=process.env.AI_CHAT_MODE==='direct' && groqDirect.enabled();
+  if(!direct){
+    try {
+      const base=process.env.AI_CHAT_URL || 'http://127.0.0.1:8000/chat';
+      const requestSignal=signal ? AbortSignal.any([signal,AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
+      const response=await fetch(base.replace(/\/$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:requestSignal});
+      if(!response.ok) throw new Error('service_http_'+response.status);
+      return response.json();
+    } catch(error) {
+      // Python service not reachable: fall back to Groq when a key is configured.
+      if(signal?.aborted || !groqDirect.enabled()) throw error;
+    }
+  }
+  return path==='/plan' ? groqDirect.plan(payload,signal) : groqDirect.answer(payload,signal);
 }
 
 async function understand(message,history,previous,appContext,requestedLanguage,modelProvider='ollama',signal) {

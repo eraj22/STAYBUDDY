@@ -1,3 +1,7 @@
+import '../models/owner_draft_media.dart' as media;
+import 'dart:convert';
+import 'dart:typed_data';
+import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,6 +35,7 @@ class OwnerStepImages extends StatefulWidget {
   final String hostelType;
   final String city;
   final String address;
+  final String area;
   final double latitude;
   final double longitude;
   final int totalFloors;
@@ -70,6 +75,7 @@ class OwnerStepImages extends StatefulWidget {
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
     required this.totalFloors,
@@ -107,7 +113,182 @@ class OwnerStepImages extends StatefulWidget {
 }
 
 class _OwnerStepImagesState extends State<OwnerStepImages>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, OwnerDraftState<OwnerStepImages> {
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerStepImages';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+    'totalFloors': widget.totalFloors,
+    'totalRooms': widget.totalRooms,
+    'totalCapacity': widget.totalCapacity,
+    'roomTypes': widget.roomTypes,
+    'facilities': widget.facilities,
+    'messIncluded': widget.messIncluded,
+    'extraMessCharges': widget.extraMessCharges,
+    'messCharges': widget.messCharges,
+    'mealsPerDay': widget.mealsPerDay,
+    'mealType': widget.mealType,
+    'mealTimings': widget.mealTimings,
+    'menuItems': widget.menuItems,
+    'attendanceSystem': widget.attendanceSystem,
+    'entryCardSystem': widget.entryCardSystem,
+    'cctvInstalled': widget.cctvInstalled,
+    'cctvAreas': widget.cctvAreas,
+    'wardenOnsite': widget.wardenOnsite,
+    'guardShifts': widget.guardShifts,
+    'hasCurfew': widget.hasCurfew,
+    'curfewTime': widget.curfewTime,
+    'attendanceType': widget.attendanceType,
+    'lateEntryAllowed': widget.lateEntryAllowed,
+    'parentAbsenceNotification': widget.parentAbsenceNotification,
+    'guestPolicy': widget.guestPolicy,
+    'paymentMethods': widget.paymentMethods,
+    'finePolicy': widget.finePolicy,
+    'fineDetails': widget.fineDetails,
+    'additionalRules': widget.additionalRules,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_exteriorImage': _draftMedia['_exteriorImage'],
+    '_roomImage': _draftMedia['_roomImage'],
+    '_commonImage': _draftMedia['_commonImage'],
+    '_walkthroughVideo': _draftMedia['_walkthroughVideo'],
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d['_exteriorImage'] != null) {
+      final m = Map<String, dynamic>.from(d['_exteriorImage']);
+      _draftMedia['_exteriorImage'] = m;
+      _readDraftMediaSafely(m['key']).then((bytes) {
+        if (!mounted || bytes == null || _draftMedia['_exteriorImage'] != m)
+          return;
+        setState(
+          () => _exteriorImage = XFile.fromData(
+            bytes,
+            name: m['name'],
+            mimeType: m['mime'],
+          ),
+        );
+      });
+    }
+    if (d['_roomImage'] != null) {
+      final m = Map<String, dynamic>.from(d['_roomImage']);
+      _draftMedia['_roomImage'] = m;
+      _readDraftMediaSafely(m['key']).then((bytes) {
+        if (!mounted || bytes == null || _draftMedia['_roomImage'] != m) return;
+        setState(
+          () => _roomImage = XFile.fromData(
+            bytes,
+            name: m['name'],
+            mimeType: m['mime'],
+          ),
+        );
+      });
+    }
+    if (d['_commonImage'] != null) {
+      final m = Map<String, dynamic>.from(d['_commonImage']);
+      _draftMedia['_commonImage'] = m;
+      _readDraftMediaSafely(m['key']).then((bytes) {
+        if (!mounted || bytes == null || _draftMedia['_commonImage'] != m)
+          return;
+        setState(
+          () => _commonImage = XFile.fromData(
+            bytes,
+            name: m['name'],
+            mimeType: m['mime'],
+          ),
+        );
+      });
+    }
+    if (d['_walkthroughVideo'] != null) {
+      final m = Map<String, dynamic>.from(d['_walkthroughVideo']);
+      _draftMedia['_walkthroughVideo'] = m;
+      _readDraftMediaSafely(m['key']).then((bytes) {
+        if (!mounted || bytes == null || _draftMedia['_walkthroughVideo'] != m)
+          return;
+        setState(
+          () => _walkthroughVideo = XFile.fromData(
+            bytes,
+            name: m['name'],
+            mimeType: m['mime'],
+          ),
+        );
+      });
+    }
+  }
+
+  final Map<String, dynamic> _draftMedia = {};
+  Future<Uint8List?> _readDraftMediaSafely(String key) async {
+    try {
+      return await media.readDraftMedia(key);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _error =
+              'A saved photo or video could not be restored. Please select that file again; your other details are saved.';
+        });
+      return null;
+    }
+  }
+
+  final Set<String> _draftMediaLoading = {};
+  final Map<String, Future<void>> _mediaWrites = {};
+  void _cacheDraftMedia() {
+    final files = <String, XFile?>{
+      '_exteriorImage': _exteriorImage,
+      '_roomImage': _roomImage,
+      '_commonImage': _commonImage,
+      '_walkthroughVideo': _walkthroughVideo,
+    };
+    for (final entry in files.entries) {
+      final field = entry.key;
+      final file = entry.value;
+      if (file == null ||
+          _draftMedia.containsKey(field) ||
+          !_draftMediaLoading.add(field))
+        continue;
+      _mediaWrites[field] = () async {
+        try {
+          final key = '${OwnerRegistrationDraft.key(widget.ownerEmail)}_$field';
+          final bytes = await file.readAsBytes();
+          await media.saveDraftMedia(key, bytes);
+          if (!mounted) return;
+          final current = <String, XFile?>{
+            '_exteriorImage': _exteriorImage,
+            '_roomImage': _roomImage,
+            '_commonImage': _commonImage,
+            '_walkthroughVideo': _walkthroughVideo,
+          }[field];
+          if (current != file) return;
+          setState(() {
+            _draftMedia[field] = {
+              'key': key,
+              'name': file.name,
+              'mime': file.mimeType,
+            };
+          });
+        } catch (_) {
+          if (mounted)
+            setState(() {
+              _error =
+                  'The selected file could not be saved. Please select it again.';
+            });
+        }
+      }();
+    }
+  }
+
   final ImagePicker _picker = ImagePicker();
 
   XFile? _exteriorImage;
@@ -170,6 +351,9 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
 
     setState(() {
       _exteriorImage = file;
+      _draftMedia.remove('_exteriorImage');
+      _draftMediaLoading.remove('_exteriorImage');
+      _cacheDraftMedia();
       _error = null;
     });
   }
@@ -186,6 +370,9 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
 
     setState(() {
       _roomImage = file;
+      _draftMedia.remove('_roomImage');
+      _draftMediaLoading.remove('_roomImage');
+      _cacheDraftMedia();
       _error = null;
     });
   }
@@ -202,6 +389,9 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
 
     setState(() {
       _commonImage = file;
+      _draftMedia.remove('_commonImage');
+      _draftMediaLoading.remove('_commonImage');
+      _cacheDraftMedia();
       _error = null;
     });
   }
@@ -218,6 +408,9 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
 
     setState(() {
       _walkthroughVideo = file;
+      _draftMedia.remove('_walkthroughVideo');
+      _draftMediaLoading.remove('_walkthroughVideo');
+      _cacheDraftMedia();
       _error = null;
     });
   }
@@ -226,7 +419,9 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
   // NEXT
   // ===========================================================================
 
-  void _next() {
+  Future<void> _next() async {
+    await Future.wait(_mediaWrites.values.toList());
+    if (!mounted) return;
     if (!_hasExterior) {
       setState(() {
         _error = 'Please upload at least one hostel exterior photo.';
@@ -239,6 +434,34 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
       _error = null;
     });
 
+    Future<Map<String, dynamic>?> toMedia(XFile? file, String label) async {
+      if (file == null) return null;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 1500000) {
+        throw Exception('$label photo must be 1.5 MB or smaller.');
+      }
+      final mime = file.mimeType?.startsWith('image/') == true
+          ? file.mimeType!
+          : 'image/jpeg';
+      return {
+        'type': 'image',
+        'name': file.name,
+        'label': label,
+        'data_url': 'data:$mime;base64,${base64Encode(bytes)}',
+      };
+    }
+
+    final selectedMedia = <Map<String, dynamic>>[];
+    for (final entry in [
+      (_exteriorImage, 'Hostel exterior'),
+      (_roomImage, 'Room'),
+      (_commonImage, 'Common area'),
+    ]) {
+      final item = await toMedia(entry.$1, entry.$2);
+      if (item != null) selectedMedia.add(item);
+    }
+
+    saveDraftNow();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -249,6 +472,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
           hostelType: widget.hostelType,
           city: widget.city,
           address: widget.address,
+          area: widget.area,
           latitude: widget.latitude,
           longitude: widget.longitude,
           totalFloors: widget.totalFloors,
@@ -279,6 +503,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
           finePolicy: widget.finePolicy,
           fineDetails: widget.fineDetails,
           additionalRules: widget.additionalRules,
+          media: selectedMedia,
         ),
       ),
     );
@@ -534,6 +759,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               onRemove: () {
                 setState(() {
                   _exteriorImage = null;
+                  _draftMedia.remove('_exteriorImage');
+                  _draftMediaLoading.remove('_exteriorImage');
                 });
               },
             ),
@@ -550,6 +777,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               onRemove: () {
                 setState(() {
                   _roomImage = null;
+                  _draftMedia.remove('_roomImage');
+                  _draftMediaLoading.remove('_roomImage');
                 });
               },
             ),
@@ -566,6 +795,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               onRemove: () {
                 setState(() {
                   _commonImage = null;
+                  _draftMedia.remove('_commonImage');
+                  _draftMediaLoading.remove('_commonImage');
                 });
               },
             ),
@@ -583,6 +814,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               onRemove: () {
                 setState(() {
                   _walkthroughVideo = null;
+                  _draftMedia.remove('_walkthroughVideo');
+                  _draftMediaLoading.remove('_walkthroughVideo');
                 });
               },
             ),
@@ -610,11 +843,14 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      'Review & Submit',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
+                    Flexible(
+                      child: Text(
+                        'Review & Submit',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 9),
@@ -854,6 +1090,7 @@ class OwnerStepReview extends StatefulWidget {
   final String hostelType;
   final String city;
   final String address;
+  final String area;
   final double latitude;
   final double longitude;
   final int totalFloors;
@@ -884,6 +1121,7 @@ class OwnerStepReview extends StatefulWidget {
   final bool finePolicy;
   final String fineDetails;
   final List<String> additionalRules;
+  final List<Map<String, dynamic>> media;
 
   const OwnerStepReview({
     super.key,
@@ -893,6 +1131,7 @@ class OwnerStepReview extends StatefulWidget {
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
     required this.latitude,
     required this.longitude,
     required this.totalFloors,
@@ -923,6 +1162,7 @@ class OwnerStepReview extends StatefulWidget {
     required this.finePolicy,
     required this.fineDetails,
     required this.additionalRules,
+    this.media = const [],
   });
 
   @override
@@ -930,7 +1170,74 @@ class OwnerStepReview extends StatefulWidget {
 }
 
 class _OwnerStepReviewState extends State<OwnerStepReview>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, OwnerDraftState<OwnerStepReview> {
+  @override
+  String get draftEmail => widget.ownerEmail;
+  @override
+  String get draftStep => 'OwnerStepReview';
+  @override
+  Map<String, dynamic> draftArguments() => {
+    'ownerEmail': widget.ownerEmail,
+    'ownerName': widget.ownerName,
+    'hostelName': widget.hostelName,
+    'hostelType': widget.hostelType,
+    'city': widget.city,
+    'address': widget.address,
+    'area': widget.area,
+    'latitude': widget.latitude,
+    'longitude': widget.longitude,
+    'totalFloors': widget.totalFloors,
+    'totalRooms': widget.totalRooms,
+    'totalCapacity': widget.totalCapacity,
+    'roomTypes': widget.roomTypes,
+    'facilities': widget.facilities,
+    'messIncluded': widget.messIncluded,
+    'extraMessCharges': widget.extraMessCharges,
+    'messCharges': widget.messCharges,
+    'mealsPerDay': widget.mealsPerDay,
+    'mealType': widget.mealType,
+    'mealTimings': widget.mealTimings,
+    'menuItems': widget.menuItems,
+    'attendanceSystem': widget.attendanceSystem,
+    'entryCardSystem': widget.entryCardSystem,
+    'cctvInstalled': widget.cctvInstalled,
+    'cctvAreas': widget.cctvAreas,
+    'wardenOnsite': widget.wardenOnsite,
+    'guardShifts': widget.guardShifts,
+    'hasCurfew': widget.hasCurfew,
+    'curfewTime': widget.curfewTime,
+    'attendanceType': widget.attendanceType,
+    'lateEntryAllowed': widget.lateEntryAllowed,
+    'parentAbsenceNotification': widget.parentAbsenceNotification,
+    'guestPolicy': widget.guestPolicy,
+    'paymentMethods': widget.paymentMethods,
+    'finePolicy': widget.finePolicy,
+    'fineDetails': widget.fineDetails,
+    'additionalRules': widget.additionalRules,
+  };
+  @override
+  Map<String, dynamic> draftFields() => {
+    '_summaryCtrl': _summaryCtrl.text,
+    '_facilitiesCtrl': _facilitiesCtrl.text,
+    '_rulesCtrl': _rulesCtrl.text,
+    '_agreed': _agreed,
+  };
+  @override
+  void restoreDraftFields(Map<String, dynamic> d) {
+    if (d.containsKey('_summaryCtrl')) {
+      _summaryCtrl.text = d['_summaryCtrl'] as String;
+    }
+    if (d.containsKey('_facilitiesCtrl')) {
+      _facilitiesCtrl.text = d['_facilitiesCtrl'] as String;
+    }
+    if (d.containsKey('_rulesCtrl')) {
+      _rulesCtrl.text = d['_rulesCtrl'] as String;
+    }
+    if (d.containsKey('_agreed')) {
+      _agreed = d['_agreed'] as bool;
+    }
+  }
+
   final _summaryCtrl = TextEditingController();
 
   final _facilitiesCtrl = TextEditingController();
@@ -979,6 +1286,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
   // ===========================================================================
 
   Future<void> _submit() async {
+    if (_submitting) return;
     FocusScope.of(context).unfocus();
 
     if (!_agreed) {
@@ -1036,11 +1344,24 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
 
       final description = descriptionParts.join('\n');
 
+      if (OwnerAttendanceBoundaryDraft.points.length < 3) {
+        OwnerRegistrationDraft.restoreAttendanceBoundary(widget.ownerEmail);
+      }
+      if (OwnerAttendanceBoundaryDraft.points.length < 3 ||
+          OwnerAttendanceBoundaryDraft.points.length > 30) {
+        setState(() => _submitting = false);
+        _showToast(
+          'Please return to the Location step and mark 3–30 attendance boundary points. Your other details are saved.',
+          error: true,
+        );
+        return;
+      }
       await Api().registerHostel(
         name: widget.hostelName,
         hostelType: widget.hostelType,
         city: widget.city,
         address: widget.address,
+        area: widget.area,
         latitude: widget.latitude,
         longitude: widget.longitude,
         totalCapacity: widget.totalCapacity,
@@ -1069,6 +1390,12 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
           'has_curfew': widget.hasCurfew,
           'curfew_time': widget.curfewTime,
           'attendance_type': widget.attendanceType,
+          'attendance_methods': widget.attendanceSystem
+              ? widget.attendanceType
+                    .split(', ')
+                    .where((method) => method.isNotEmpty && method != 'None')
+                    .toList()
+              : <String>[],
           'late_entry_allowed': widget.lateEntryAllowed,
           'parent_absence_notification': widget.parentAbsenceNotification,
           'guest_policy': widget.guestPolicy,
@@ -1080,8 +1407,10 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
         roomTypes: widget.roomTypes,
         attendanceBoundary: OwnerAttendanceBoundaryDraft.points,
         rooms: OwnerRoomSetupDraft.rooms,
+        media: widget.media,
       );
 
+      await OwnerRegistrationDraft.clear(widget.ownerEmail);
       OwnerAttendanceBoundaryDraft.clear();
       OwnerRoomSetupDraft.clear();
 
@@ -1101,6 +1430,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
             hostelType: widget.hostelType,
             city: widget.city,
             address: widget.address,
+            area: widget.area,
           ),
         ),
       );
@@ -1391,11 +1721,14 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                             size: 18,
                           ),
                           const SizedBox(width: 9),
-                          Text(
-                            'Submit Registration',
-                            style: GoogleFonts.dmSans(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
+                          Flexible(
+                            child: Text(
+                              'Submit Registration',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.dmSans(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ],

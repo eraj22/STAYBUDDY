@@ -7,6 +7,7 @@ import '../api.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
+import '../widgets/compact_date_picker.dart';
 
 /// Student gate flow. A scan is sent directly to the attendance API, which
 /// writes the IN/OUT event and authoritative server timestamp in PostgreSQL.
@@ -29,12 +30,17 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
   String? _locationStatus;
   String? _hostelName;
   List<dynamic> _history = const [];
+  DateTime? _selectedHistoryDate;
+  List<dynamic> _selectedDateHistory = const [];
+  bool _loadingSelectedDate = false;
 
-  String? get _lastDirection => _history.isEmpty
-      ? null
-      : Map<String, dynamic>.from(
-          _history.first as Map,
-        )['direction']?.toString().toLowerCase();
+  String? get _lastDirection {
+    if (_history.isEmpty) return null;
+    final first = Map<String, dynamic>.from(_history.first as Map);
+    return (first['effective_direction'] ?? first['direction'])
+        ?.toString()
+        .toLowerCase();
+  }
 
   @override
   void initState() {
@@ -51,11 +57,106 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
 
   Future<void> _loadHistory() async {
     try {
-      final history = await Api().getStudentGateAttendance();
+      final now = DateTime.now();
+      final today = DateUtils.dateOnly(now);
+      final history = await Api().getStudentAttendanceEvents(
+        from: today,
+        to: now,
+      );
       if (mounted) setState(() => _history = history);
     } catch (_) {
       // The scanner remains usable even if history cannot be loaded.
     }
+  }
+
+  Future<void> _chooseHistoryDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showCompactDatePicker(
+      context: context,
+      initialDate: _selectedHistoryDate ?? today,
+      firstDate: DateTime(2000),
+      lastDate: today,
+      helpText: 'Choose an attendance date',
+    );
+    if (picked == null || !mounted) return;
+    await _loadHistoryForDate(DateUtils.dateOnly(picked));
+  }
+
+  Future<void> _loadHistoryForDate(DateTime date) async {
+    setState(() {
+      _selectedHistoryDate = date;
+      _selectedDateHistory = const [];
+      _loadingSelectedDate = true;
+    });
+    try {
+      final events = await Api().getStudentAttendanceEvents(
+        from: date,
+        to: date
+            .add(const Duration(days: 1))
+            .subtract(const Duration(microseconds: 1)),
+      );
+      if (mounted) setState(() => _selectedDateHistory = events);
+    } catch (error) {
+      if (mounted) {
+        _show(
+          error
+              .toString()
+              .replaceFirst('Exception: ', 'Could not load attendance: '),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingSelectedDate = false);
+    }
+  }
+
+  Future<void> _moveHistoryDate(int days) async {
+    final current = _selectedHistoryDate;
+    if (current == null) {
+      await _chooseHistoryDate();
+      return;
+    }
+    final next = current.add(Duration(days: days));
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (next.isAfter(today) || next.isBefore(DateTime(2000))) return;
+    await _loadHistoryForDate(next);
+  }
+
+  String _dateLabel(DateTime date, {bool includeWeekday = false}) {
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final day = '${date.day} ${months[date.month - 1]} ${date.year}';
+    return includeWeekday ? '${weekdays[date.weekday - 1]}, $day' : day;
+  }
+
+  String _eventTime(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return value?.toString() ?? '';
+    final local = parsed.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour < 12 ? 'AM' : 'PM';
+    return '${_dateLabel(local)} • $hour:$minute $period';
   }
 
   String? _extractGateCode(String raw) {
@@ -251,53 +352,63 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
         cardMargin: const EdgeInsets.all(14),
         cardRadius: 32,
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 35),
+          child: Column(
             children: [
-              Row(
-                children: [
-                  InkWell(
-                    onTap: () => Navigator.pop(context),
-                    borderRadius: BorderRadius.circular(30),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(.1),
-                      ),
-                      child: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Row(
+                  children: [
+                    InkWell(
+                      onTap: () => Navigator.pop(context),
+                      borderRadius: BorderRadius.circular(30),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(.1),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'QR Attendance',
-                          style: GoogleFonts.playfairDisplay(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'QR Attendance',
+                            style: GoogleFonts.playfairDisplay(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        Text(
-                          _hostelName ?? 'Checking hostel location…',
-                          style: GoogleFonts.dmSans(
-                            color: const Color(0xBFD0E8E5),
-                            fontSize: 12,
+                          Text(
+                            _hostelName ?? 'Checking hostel location…',
+                            style: GoogleFonts.dmSans(
+                              color: const Color(0xBFD0E8E5),
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 24),
+              Expanded(
+                child: Center(
+                  child: SizedBox(
+                    width: ResponsiveShell.isWebPreview(context)
+                        ? 780
+                        : double.infinity,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 35),
+                      children: [
               _locationCard(),
               const SizedBox(height: 14),
               _scannerCard(),
@@ -315,7 +426,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                 ),
               const SizedBox(height: 22),
               Text(
-                'Recent gate activity',
+                'Today’s gate activity',
                 style: GoogleFonts.playfairDisplay(
                   color: Colors.white,
                   fontSize: 21,
@@ -327,6 +438,40 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                 _emptyHistory()
               else
                 ..._history.take(5).map(_historyTile),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Attendance by date',
+                      style: GoogleFonts.playfairDisplay(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _historyDateSelector(),
+              const SizedBox(height: 10),
+              if (_selectedHistoryDate == null)
+                _dateHistoryPrompt()
+              else if (_loadingSelectedDate)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Center(child: CircularProgressIndicator(color: AppTheme.tealMint)),
+                )
+              else if (_selectedDateHistory.isEmpty)
+                _dateHistoryEmpty()
+              else
+                ..._selectedDateHistory.map(_historyTile),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -555,11 +700,131 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
     ),
   );
 
+  Widget _dateHistoryPrompt() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(15),
+    decoration: _card(),
+    child: Row(
+      children: [
+        const Icon(Icons.calendar_month_rounded, color: AppTheme.tealMint),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            'Select a date from the calendar to view all attendance scans for that day.',
+            style: GoogleFonts.dmSans(color: const Color(0xBFD0E8E5), fontSize: 11),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _historyDateSelector() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+    decoration: BoxDecoration(
+      color: const Color(0xD6003432),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: AppTheme.tealMint.withOpacity(.22)),
+    ),
+    child: Row(
+      children: [
+        IconButton(
+          tooltip: 'Previous day',
+          onPressed: () => _moveHistoryDate(-1),
+          icon: const Icon(Icons.chevron_left_rounded),
+          color: AppTheme.tealMint,
+        ),
+        Expanded(
+          child: InkWell(
+            onTap: _chooseHistoryDate,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.calendar_month_rounded,
+                        color: AppTheme.tealMint,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          _selectedHistoryDate == null
+                              ? 'Choose a day'
+                              : _dateLabel(
+                                  _selectedHistoryDate!,
+                                  includeWeekday: true,
+                                ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.dmSans(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Daily attendance · Tap to choose a date',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dmSans(
+                      color: const Color(0xBFD0E8E5),
+                      fontSize: 9,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Next day',
+          onPressed: _selectedHistoryDate == null ||
+                  DateUtils.isSameDay(_selectedHistoryDate, DateTime.now())
+              ? null
+              : () => _moveHistoryDate(1),
+          icon: const Icon(Icons.chevron_right_rounded),
+          color: AppTheme.tealMint,
+          disabledColor: Colors.white24,
+        ),
+      ],
+    ),
+  );
+
+  Widget _dateHistoryEmpty() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(15),
+    decoration: _card(),
+    child: Text(
+      'No attendance scans were recorded on this date.',
+      style: GoogleFonts.dmSans(color: const Color(0xBFD0E8E5), fontSize: 11),
+    ),
+  );
+
   Widget _historyTile(dynamic raw) {
     final item = Map<String, dynamic>.from(raw as Map);
-    final direction = item['direction']?.toString().toUpperCase() ?? '—';
-    final time = item['submitted_at']?.toString().replaceFirst('T', ' ') ?? '';
+    final direction = (item['effective_direction'] ?? item['direction'])
+            ?.toString()
+            .toUpperCase() ??
+        '—';
+    final time = _eventTime(
+      item['effective_occurred_at'] ?? item['occurred_at'] ?? item['submitted_at'],
+    );
     final inside = direction == 'IN';
+    final source = item['source']?.toString().toLowerCase();
+    final sourceLabel = source == 'qr'
+        ? 'QR scan'
+        : source == null || source.isEmpty
+        ? (item['status']?.toString() ?? '')
+        : source.replaceAll('_', ' ');
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(13),
@@ -596,7 +861,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
             ),
           ),
           Text(
-            item['status']?.toString() ?? '',
+            sourceLabel,
             style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 10),
           ),
         ],

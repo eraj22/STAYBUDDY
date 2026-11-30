@@ -39,13 +39,16 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
   }
 
   Future<void> _loadCredentials() async {
+    if (mounted) setState(() => _loadingCredentials = true);
     try {
       final results = await Future.wait([
         Api().getOwnerStudents(),
         Api().getOwnerParentCredentials(),
+        Api().getOwnerWardens(),
       ]);
       final students = results[0] as List<dynamic>;
       final parents = results[1] as List<dynamic>;
+      final wardens = results[2] as List<dynamic>;
       if (!mounted) return;
       setState(() {
         _credentials
@@ -61,7 +64,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                   ? 'Active'
                   : 'Pending';
               return <String, dynamic>{
-                'userId': item['id'],
+                'id': item['id'],
                 'name': item['name'] ?? 'Student',
                 'role': 'Student',
                 'email': email,
@@ -78,13 +81,37 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
               final item = Map<String, dynamic>.from(raw);
               final email = item['email']?.toString() ?? '';
               return <String, dynamic>{
-                'userId': item['id'],
+                'id': item['id'],
                 'name': item['name'] ?? 'Parent',
                 'role': 'Parent',
                 'email': email,
                 'username': email.split('@').first,
                 'password': 'Hidden',
                 'status': 'Active',
+                'lastLogin': 'Not available',
+                'temporary': false,
+              };
+            }),
+          )
+          ..addAll(
+            wardens.whereType<Map>().map((raw) {
+              final item = Map<String, dynamic>.from(raw);
+              final email = item['email']?.toString() ?? '';
+              final storedStatus =
+                  item['user_account_status']?.toString() ??
+                  item['account_status']?.toString() ??
+                  'active';
+              final accountStatus = storedStatus.toLowerCase() == 'disabled'
+                  ? 'Disabled'
+                  : 'Active';
+              return <String, dynamic>{
+                'id': item['id'],
+                'name': item['name'] ?? 'Warden',
+                'role': 'Warden',
+                'email': email,
+                'username': email.split('@').first,
+                'password': 'Hidden (shown once at creation)',
+                'status': accountStatus,
                 'lastLogin': 'Not available',
                 'temporary': false,
               };
@@ -153,7 +180,6 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
     return ResponsiveShell(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: _buildFab(),
         body: OwnerFeatureFrame(
           child: CustomScrollView(
             physics: const BouncingScrollPhysics(),
@@ -174,6 +200,12 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
                 sliver: SliverToBoxAdapter(child: _buildTypeFilters()),
               ),
+
+              if (_selectedType == 'Parents')
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                  sliver: SliverToBoxAdapter(child: _buildFab()),
+                ),
 
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
@@ -215,8 +247,8 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                   ),
                   const Spacer(),
                   _circleButton(
-                    icon: Icons.more_horiz_rounded,
-                    onTap: _showMoreMenu,
+                    icon: Icons.refresh_rounded,
+                    onTap: _loadCredentials,
                   ),
                 ],
               ),
@@ -396,17 +428,17 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         onChanged: (_) => setState(() {}),
         style: GoogleFonts.dmSans(
           fontSize: 13.5,
-          color: OwnerFeaturePalette.text,
+          color: AppTheme.textPrimary,
         ),
         decoration: InputDecoration(
           hintText: 'Search name, email or username...',
           hintStyle: GoogleFonts.dmSans(
-            color: OwnerFeaturePalette.textMuted,
+            color: AppTheme.textSecondary,
             fontSize: 12.5,
           ),
           prefixIcon: Icon(
             Icons.search_rounded,
-            color: OwnerFeaturePalette.textMuted,
+            color: AppTheme.textSecondary,
             size: 20,
           ),
           suffixIcon: _searchCtrl.text.isEmpty
@@ -783,7 +815,11 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
           Text(
             _loadingCredentials
                 ? 'Fetching owner-created student accounts.'
-                : 'Generate a student account to issue a one-time password.',
+                : _selectedType == 'Parents'
+                ? 'Use Parent Login below to create access for a selected student\'s parent or guardian.'
+                : _selectedType == 'Wardens'
+                ? 'Add a warden first, then their StayBuddy login will appear here.'
+                : 'No login accounts have been created yet.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               fontSize: 11.5,
@@ -797,15 +833,24 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
   }
 
   Widget _buildFab() {
-    return FloatingActionButton.extended(
-      backgroundColor: AppTheme.teal,
-      foregroundColor: Colors.white,
-      elevation: 3,
-      onPressed: _showGenerateCredentialSheet,
-      icon: const Icon(Icons.add_rounded),
-      label: Text(
-        'Parent Login',
-        style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700),
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.teal,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        onPressed: _showGenerateCredentialSheet,
+        icon: const Icon(Icons.person_add_alt_1_rounded),
+        label: Text(
+          'Generate Parent Login',
+          style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
       ),
     );
   }
@@ -972,49 +1017,25 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
                       const SizedBox(height: 20),
 
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(context);
-                                _regenerateCredential(item);
-                              },
-                              icon: const Icon(Icons.refresh_rounded, size: 17),
-                              label: const Text('Regenerate'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.teal,
-                                side: const BorderSide(color: AppTheme.teal),
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(15),
-                                ),
-                              ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            _regenerateCredential(item);
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 17),
+                          label: const Text('Reset password & copy credentials'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.teal,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            minimumSize: const Size.fromHeight(48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
                             ),
                           ),
-
-                          const SizedBox(width: 10),
-
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(context);
-                                _shareMessage(item);
-                              },
-                              icon: const Icon(Icons.share_outlined, size: 17),
-                              label: const Text('Share'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.teal,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(15),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
 
                       const SizedBox(height: 12),
@@ -1302,8 +1323,11 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                 final name =
                                     response['parent_name']?.toString() ??
                                     nameCtrl.text.trim();
+                                // `parent_email` is the parent's private contact
+                                // address. Only the generated login belongs in the
+                                // credential card that an owner shares.
                                 final email =
-                                    response['parent_email']?.toString() ??
+                                    response['login_email']?.toString() ??
                                     emailCtrl.text.trim();
                                 // The API returns `temporary_password`.  Reading a
                                 // different key made a newly-created parent account
@@ -1620,21 +1644,115 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
   }
 
   Future<void> _regenerateCredential(Map<String, dynamic> item) async {
-    final id = int.tryParse('${item['userId']}'); if (id == null) return;
-    try { final resets = await Api().resetOwnerUserPasswords([id]); if (resets.isEmpty) throw Exception('Password reset was not permitted'); setState(() { item['password'] = resets.first['temporary_password']; item['temporary'] = true; item['status'] = 'Active'; }); _showTemporary('Temporary password generated and previous sessions signed out.'); } catch (error) { _showTemporary(error.toString()); }
+    final userId = int.tryParse(item['id']?.toString() ?? '');
+    if (userId == null) {
+      _showTemporary('Could not identify this account.');
+      return;
+    }
+    try {
+      final result = await Api().resetOwnerManagedAccountPassword(userId);
+      if (!mounted) return;
+      final email = result['email']?.toString() ?? item['email'].toString();
+      final password = result['temporary_password']?.toString() ?? '';
+      if (password.isEmpty) throw Exception('No temporary password was returned');
+      await _showNewTemporaryPassword(
+        email: email,
+        password: password,
+        role: item['role']?.toString(),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showTemporary('Could not reset password: ${error.toString().replaceFirst('Exception: ', '')}');
+      }
+    }
+  }
+
+  Future<void> _showNewTemporaryPassword({
+    required String email,
+    required String password,
+    String? role,
+  }) async {
+    final normalizedRole = switch (role?.trim().toLowerCase()) {
+      'student' => 'Student',
+      'parent' => 'Parent',
+      'warden' => 'Warden',
+      _ => null,
+    };
+    final loginTitle = normalizedRole == null
+        ? 'StayBuddy Login'
+        : 'StayBuddy $normalizedRole Login';
+    final passwordTitle = normalizedRole == null
+        ? 'New temporary password'
+        : 'New ${normalizedRole.toLowerCase()} temporary password';
+    await showDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(passwordTitle),
+        content: SelectableText(
+          'Email: $email\n\nTemporary password: $password\n\nCopy and share this now. The previous password has stopped working.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(
+                ClipboardData(text: '$loginTitle\nEmail: $email\nTemporary password: $password'),
+              );
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              _showTemporary(normalizedRole == null
+                  ? 'New credentials copied.'
+                  : 'New ${normalizedRole.toLowerCase()} credentials copied.');
+            },
+            child: const Text('Copy credentials'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _disableAccount(Map<String, dynamic> item) async {
-    final id = int.tryParse('${item['userId']}'); if (id == null) return;
-    try { await Api().setOwnerUserAccountStatus(id, false); setState(() => item['status'] = 'Disabled'); _showTemporary('${item['name']} account disabled and sessions revoked.'); } catch (error) { _showTemporary(error.toString()); }
+    if (item['role'] != 'Warden') {
+      _showTemporary('Account access is managed from the student or parent workflow.');
+      return;
+    }
+    final wardenId = int.tryParse(item['id']?.toString() ?? '');
+    if (wardenId == null) return;
+    try {
+      await Api().updateWardenAccountStatus(wardenId: wardenId, enabled: false);
+      if (!mounted) return;
+      setState(() => item['status'] = 'Disabled');
+      _showTemporary('${item['name']} account disabled.');
+    } catch (error) {
+      if (mounted) _showTemporary('Could not disable account: $error');
+    }
   }
 
   Future<void> _enableAccount(Map<String, dynamic> item) async {
-    final id = int.tryParse('${item['userId']}'); if (id == null) return;
-    try { await Api().setOwnerUserAccountStatus(id, true); setState(() => item['status'] = 'Active'); _showTemporary('${item['name']} account enabled.'); } catch (error) { _showTemporary(error.toString()); }
+    if (item['role'] != 'Warden') {
+      _showTemporary('Account access is managed from the student or parent workflow.');
+      return;
+    }
+    final wardenId = int.tryParse(item['id']?.toString() ?? '');
+    if (wardenId == null) return;
+    try {
+      await Api().updateWardenAccountStatus(wardenId: wardenId, enabled: true);
+      if (!mounted) return;
+      setState(() => item['status'] = 'Active');
+      _showTemporary('${item['name']} account enabled.');
+    } catch (error) {
+      if (mounted) _showTemporary('Could not enable account: $error');
+    }
   }
 
   void _shareMessage(Map<String, dynamic> item) {
+    if (item['password'].toString().startsWith('Hidden')) {
+      _showTemporary('Reset the password first, then copy the new credentials from the secure dialog.');
+      return;
+    }
     final text =
         '''
 StayBuddy Login Credentials
@@ -1673,7 +1791,7 @@ Temporary Password: ${item['password']}
                   title: 'Bulk password reset',
                   onTap: () {
                     Navigator.pop(context);
-                    _bulkPasswordReset();
+                    _showTemporary('Bulk reset will be connected later.');
                   },
                 ),
                 _menuTile(
@@ -1681,7 +1799,9 @@ Temporary Password: ${item['password']}
                   title: 'Export credentials',
                   onTap: () {
                     Navigator.pop(context);
-                    _exportCredentials();
+                    _showTemporary(
+                      'Credential export will be connected later.',
+                    );
                   },
                 ),
                 _menuTile(
@@ -1700,27 +1820,6 @@ Temporary Password: ${item['password']}
         );
       },
     );
-  }
-
-  Future<void> _bulkPasswordReset() async {
-    final users = _filteredCredentials.where((item) => item['userId'] != null && item['status'] != 'Disabled').toList();
-    if (users.isEmpty) { _showTemporary('There are no active credentials to reset.'); return; }
-    try {
-      final ids = users.map((item) => int.tryParse('${item['userId']}')).whereType<int>().toList();
-      final resets = await Api().resetOwnerUserPasswords(ids);
-      final lines = resets.whereType<Map>().map((item) => 'User ${item['user_id']}: ${item['temporary_password']}').join('\n');
-      await Clipboard.setData(ClipboardData(text: lines));
-      _showTemporary('${resets.length} temporary passwords copied to the clipboard.');
-      await _loadCredentials();
-    } catch (error) { _showTemporary(error.toString()); }
-  }
-
-  Future<void> _exportCredentials() async {
-    try {
-      final data = await Api().getOwnerExportCsv('credentials');
-      await Clipboard.setData(ClipboardData(text: data));
-      _showTemporary('Credential CSV copied to the clipboard.');
-    } catch (error) { _showTemporary(error.toString()); }
   }
 
   Widget _menuTile({

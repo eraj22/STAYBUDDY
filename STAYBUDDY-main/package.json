@@ -21,6 +21,7 @@
     "cors": "^2.8.6",
     "dotenv": "^17.2.4",
     "express": "^5.2.1",
+    "firebase-admin": "^14.5.1",
     "nodemailer": "^8.0.6",
     "pg": "^8.18.0",
     "qrcode": "^1.5.4"

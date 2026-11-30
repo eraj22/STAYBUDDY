@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../api.dart';
 import '../routes.dart';
+import 'admin/admin_login_screen.dart';
+import 'login_screen.dart';
+import 'owner_login_screen.dart';
+import 'parent/parent_login_screen.dart';
+import 'warden_login_screen.dart';
 import '../theme.dart';
 import '../widgets/video_scaffold.dart';
 import '../widgets/three_d_container.dart';
@@ -43,9 +49,29 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    Future.delayed(const Duration(milliseconds: 3500), () {
+    Future.delayed(const Duration(milliseconds: 3500), () async {
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, Routes.welcome);
+      // Reopening the app with a saved session goes back to that account
+      // instead of asking the user to log in again.
+      final token = await AuthStore.getToken();
+      final user = await AuthStore.getUser();
+      if (!mounted) return;
+      final role = user?['role']?.toString().toLowerCase();
+      final Widget? resume = (token == null || token.isEmpty)
+          ? null
+          : switch (role) {
+              'student' => const LoginScreen(resume: true),
+              'owner' => const OwnerLoginScreen(resume: true),
+              'warden' => const WardenLoginScreen(resume: true),
+              'parent' => const ParentLoginScreen(resume: true),
+              'admin' => const AdminLoginScreen(resume: true),
+              _ => null,
+            };
+      if (resume == null) {
+        Navigator.pushReplacementNamed(context, Routes.welcome);
+      } else {
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => resume));
+      }
     });
   }
 

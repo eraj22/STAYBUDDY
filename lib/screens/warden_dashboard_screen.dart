@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -10,6 +12,12 @@ import 'warden_login_screen.dart';
 import 'warden_qr_attendance_screen.dart';
 import 'chatbot_screen.dart';
 import 'warden_use_cases.dart';
+import 'warden_features/warden_complaint_center_screen.dart';
+import 'warden_features/warden_curfew_screen.dart';
+import 'warden_features/warden_emergencies_screen.dart';
+import 'warden_features/warden_empty_beds_view.dart';
+import 'warden_features/warden_staff_tools_screen.dart';
+import 'student_features/guardians_screen.dart';
 
 class WardenDashboardScreen extends StatefulWidget {
   final String wardenName;
@@ -32,6 +40,8 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   bool _loading = true;
+  bool _fetchingDashboard = false;
+  Timer? _dashboardRefreshTimer;
 
   Map<String, dynamic> _stats = {
     'students': 62,
@@ -89,10 +99,17 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
     _entryController.forward();
 
     _loadDashboard();
+    // Gate scans can arrive while the warden dashboard remains open on
+    // another device, so refresh the live attendance summary periodically.
+    _dashboardRefreshTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _loadDashboard(),
+    );
   }
 
   @override
   void dispose() {
+    _dashboardRefreshTimer?.cancel();
     _entryController.dispose();
 
     super.dispose();
@@ -103,56 +120,14 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
   // ===========================================================================
 
   Future<void> _loadDashboard() async {
+    if (_fetchingDashboard) return;
+    _fetchingDashboard = true;
     try {
       final data = await Api().getWardenDashboard();
-      var attendancePercentage = data['attendance'] ?? 0;
-      try {
-        final assigned = await Api().getWardenAssignedHostel();
-        final hostel = Map<String, dynamic>.from(assigned['hostel'] as Map);
-        final today = DateTime.now();
-        final date =
-            '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-        final gateAttendance = await Api().getQrAttendanceDashboard(
-          int.parse(hostel['id'].toString()),
-          date: date,
-        );
-        final residents = List<dynamic>.from(
-          gateAttendance['residents'] as List? ?? const [],
-        );
-        final residentMaps = residents
-            .whereType<Map>()
-            .map((resident) => Map<String, dynamic>.from(resident))
-            .toList();
-        final residentIds = residentMaps
-            .map((resident) => resident['student_id']?.toString())
-            .whereType<String>()
-            .toSet();
-        final recordedIds = List<dynamic>.from(
-          gateAttendance['recent_events'] as List? ?? const [],
-        )
-            .map((event) { final value = Map<String, dynamic>.from(event as Map); return (value['student_user_id'] ?? value['student_id'] ?? value['user_id'])?.toString(); })
-            .whereType<String>()
-            .where(residentIds.contains)
-            .toSet();
-        final recordedNames = List<dynamic>.from(
-          gateAttendance['recent_events'] as List? ?? const [],
-        )
-            .map((event) => Map<String, dynamic>.from(event as Map)['student_name']?.toString().trim().toLowerCase())
-            .whereType<String>()
-            .where((name) => name.isNotEmpty)
-            .toSet();
-        final scannedStudents = residentMaps.where((resident) {
-          final id = resident['student_id']?.toString();
-          final name = resident['name']?.toString().trim().toLowerCase() ?? '';
-          return recordedIds.contains(id) || recordedNames.contains(name);
-        }).length;
-        // A student with both an IN and an OUT is counted once for the day.
-        attendancePercentage = residentIds.isEmpty
-            ? 0
-            : ((scannedStudents / residentIds.length) * 100).round();
-      } catch (error) {
-        debugPrint('Unified attendance percentage fetch failed: $error');
-      }
+      final attendanceToday = data['attendance_today'];
+      final attendancePercentage = attendanceToday is Map
+          ? (int.tryParse('${attendanceToday['percentage'] ?? 0}') ?? 0)
+          : (data['attendance'] ?? 0);
 
       if (!mounted) return;
 
@@ -174,6 +149,8 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
       setState(() {
         _loading = false;
       });
+    } finally {
+      _fetchingDashboard = false;
     }
   }
 
@@ -609,6 +586,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
   // ===========================================================================
 
   Widget _buildStatsSection() {
+    final isWeb = ResponsiveShell.isWebPreview(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -620,6 +598,51 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
 
         const SizedBox(height: 14),
 
+        if (isWeb)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = (constraints.maxWidth - 30) / 4;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  SizedBox(
+                    width: cardWidth,
+                    child: _statCard(
+                      icon: Icons.groups_rounded,
+                      value: '${_stats['students']}',
+                      label: 'Students',
+                    ),
+                  ),
+                  SizedBox(
+                    width: cardWidth,
+                    child: _statCard(
+                      icon: Icons.how_to_reg_rounded,
+                      value: '${_stats['attendance']}%',
+                      label: 'Attendance',
+                    ),
+                  ),
+                  SizedBox(
+                    width: cardWidth,
+                    child: _statCard(
+                      icon: Icons.warning_amber_rounded,
+                      value: '${_stats['complaints']}',
+                      label: 'Open Issues',
+                    ),
+                  ),
+                  SizedBox(
+                    width: cardWidth,
+                    child: _statCard(
+                      icon: Icons.bed_rounded,
+                      value: '${_stats['available']}',
+                      label: 'Free Beds',
+                    ),
+                  ),
+                ],
+              );
+            },
+          )
+        else ...[
         Row(
           children: [
             Expanded(
@@ -657,14 +680,18 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
             const SizedBox(width: 10),
 
             Expanded(
-              child: _statCard(
-                icon: Icons.bed_rounded,
-                value: '${_stats['available']}',
-                label: 'Free Beds',
+              child: GestureDetector(
+                onTap: () => _pushScreen(WardenEmptyBedsView(hostelName: widget.hostelName)),
+                child: _statCard(
+                  icon: Icons.bed_rounded,
+                  value: '${_stats['available']}',
+                  label: 'Free Beds',
+                ),
               ),
             ),
           ],
         ),
+        ],
       ],
     );
   }
@@ -795,9 +822,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 title: 'Complaints',
                 onTap: () {
                   // NORMAL COMPLAINTS ONLY
-                  _pushScreen(
-                    WardenComplaintsScreen(hostelName: widget.hostelName),
-                  );
+                  _pushScreen(const WardenComplaintCenterScreen());
                 },
               ),
             ),
@@ -821,7 +846,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
             Expanded(
               child: _quickAction(
                 icon: Icons.payments_outlined,
-                title: 'Fees',
+                title: 'Rent',
                 onTap: () {
                   _pushScreen(WardenFeesScreen(hostelName: widget.hostelName));
                 },
@@ -1336,11 +1361,55 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         icon: Icons.report_problem_outlined,
                         title: 'Complaints',
                         onTap: () {
-                          _openDrawerScreen(
-                            WardenComplaintsScreen(
-                              hostelName: widget.hostelName,
-                            ),
-                          );
+                          _openDrawerScreen(const WardenComplaintCenterScreen());
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.emergency_outlined,
+                        title: 'Emergencies',
+                        onTap: () {
+                          _openDrawerScreen(const WardenEmergenciesScreen());
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.nightlight_round,
+                        title: 'Curfew & patterns',
+                        onTap: () {
+                          _openDrawerScreen(const WardenCurfewScreen());
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.bed_outlined,
+                        title: 'Empty beds',
+                        onTap: () {
+                          _openDrawerScreen(WardenEmptyBedsView(hostelName: widget.hostelName));
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.family_restroom_rounded,
+                        title: 'Residents & guardians',
+                        onTap: () {
+                          _openDrawerScreen(const StaffGuardiansScreen());
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.event_available_outlined,
+                        title: 'Parent meetings',
+                        onTap: () {
+                          _openDrawerScreen(const StaffMeetingRequestsScreen());
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.directions_bus_outlined,
+                        title: 'Transport',
+                        onTap: () {
+                          _openDrawerScreen(const StaffTransportScreen());
                         },
                       ),
 
@@ -1394,7 +1463,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
 
                       _drawerItem(
                         icon: Icons.payments_outlined,
-                        title: 'Fees & Rent',
+                        title: 'Rent',
                         onTap: () {
                           _openDrawerScreen(
                             WardenFeesScreen(hostelName: widget.hostelName),
@@ -1454,6 +1523,18 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         onTap: () {
                           _openDrawerScreen(
                             WardenCleaningScheduleScreen(
+                              hostelName: widget.hostelName,
+                            ),
+                          );
+                        },
+                      ),
+
+                      _drawerItem(
+                        icon: Icons.restaurant_menu_rounded,
+                        title: 'Meal Timetable',
+                        onTap: () {
+                          _openDrawerScreen(
+                            WardenMealTimetableScreen(
                               hostelName: widget.hostelName,
                             ),
                           );

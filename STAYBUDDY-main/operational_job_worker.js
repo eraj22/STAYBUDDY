@@ -12,22 +12,20 @@ async function processDelivery(client, job, table, idColumn) {
   const deliveryId = Number(job.payload.delivery_id);
   const result = await client.query(
     table === "emergency_delivery_attempts"
-      ? `SELECT d.*, ec.name AS contact_name, ec.phone AS contact_phone, ec.email AS contact_email, u.name AS user_name, u.email AS user_email, pt.token AS push_token,
+      ? `SELECT d.*, ec.name AS contact_name, ec.phone AS contact_phone, ec.email AS contact_email, u.name AS user_name, u.email AS user_email,
           e.alert_type, e.description FROM emergency_delivery_attempts d
           JOIN emergency_incidents e ON e.id=d.incident_id
           LEFT JOIN emergency_contacts ec ON ec.id=d.contact_id LEFT JOIN users u ON u.id=d.recipient_user_id
-          LEFT JOIN LATERAL (SELECT token FROM user_push_tokens WHERE user_id=u.id AND active=true ORDER BY updated_at DESC LIMIT 1) pt ON true
           WHERE d.id=$1 FOR UPDATE OF d`
-      : `SELECT d.*, u.name AS user_name, u.email AS user_email, pt.token AS push_token, i.amount, i.currency, i.due_date FROM fee_reminder_deliveries d
+      : `SELECT d.*, u.name AS user_name, u.email AS user_email, i.amount, i.currency, i.due_date FROM fee_reminder_deliveries d
           JOIN users u ON u.id=d.recipient_user_id JOIN fee_invoices i ON i.id=d.invoice_id
-          LEFT JOIN LATERAL (SELECT token FROM user_push_tokens WHERE user_id=u.id AND active=true ORDER BY updated_at DESC LIMIT 1) pt ON true
           WHERE d.id=$1 FOR UPDATE OF d`,
     [deliveryId]
   );
   if (!result.rowCount) return { delivered: true, detail: "delivery no longer exists" };
   const delivery = result.rows[0];
   if (delivery.status === "delivered") return { delivered: true, detail: "delivery already completed" };
-  const recipient = { name: delivery.contact_name || delivery.user_name, phone: delivery.contact_phone || null, email: delivery.contact_email || delivery.user_email || null, push_token: delivery.push_token || null };
+  const recipient = { name: delivery.contact_name || delivery.user_name, phone: delivery.contact_phone || null, email: delivery.contact_email || delivery.user_email || null };
   const subject = table === "emergency_delivery_attempts" ? "StayBuddy emergency alert" : "StayBuddy fee payment reminder";
   const body = table === "emergency_delivery_attempts"
     ? `Emergency alert: ${delivery.alert_type}. ${delivery.description || "Please check StayBuddy immediately."}`
@@ -68,7 +66,7 @@ async function processFeeReminderCheck(client) {
     if (!event.rowCount) continue;
     const phase = invoice.days_from_due > 0 ? `is overdue by ${invoice.days_from_due} day(s)` : invoice.days_from_due === 0 ? "is due today" : `is due in ${Math.abs(invoice.days_from_due)} day(s)`;
     const recipients = await client.query("SELECT $1::int AS user_id UNION SELECT parent_user_id FROM parent_student_links WHERE student_user_id=$1 AND status='active' UNION SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$2", [invoice.student_user_id, invoice.hostel_id]);
-    for (const recipient of recipients.rows) await client.query("INSERT INTO notifications (user_id,type,title,body,data) SELECT $1,'fee_reminder','Fee payment reminder',$2,$3::jsonb WHERE COALESCE((SELECT fee_reminders FROM notification_preferences WHERE user_id=$1),true)", [recipient.user_id, `A PKR ${invoice.amount} fee notice ${phase}.`, JSON.stringify({ invoice_id: invoice.id, due_date: invoice.due_date, reminder_code: code })]);
+    for (const recipient of recipients.rows) await client.query("INSERT INTO notifications (user_id,type,title,body,data) SELECT $1,'fee_reminder','Rent Reminder',$2,$3::jsonb WHERE COALESCE((SELECT fee_reminders FROM notification_preferences WHERE user_id=$1),true)", [recipient.user_id, `Rent payment of PKR ${invoice.amount} ${phase}. Due date: ${invoice.due_date}.`, JSON.stringify({ invoice_id: invoice.id, due_date: invoice.due_date, reminder_code: code })]);
     sent += recipients.rowCount;
   }
   return { delivered: true, detail: `${sent} fee reminder notification(s) created`, sent };
@@ -99,7 +97,7 @@ async function processComplaintVolumeCheck(client, workerId) {
 }
 
 async function processLocationRetentionCheck(client) {
-  const expired = await client.query("UPDATE location_sharing_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL AND expires_at<=NOW() RETURNING id,student_user_id");
+  const expired = await client.query("UPDATE location_sharing_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND expires_at<=NOW() RETURNING id,student_user_id");
   for (const row of expired.rows) await client.query("INSERT INTO location_sharing_audit_events (session_id,event_type,details) VALUES ($1,'expired',$2::jsonb)", [row.id, JSON.stringify({ student_user_id: row.student_user_id })]);
   const removed = await client.query("DELETE FROM location_sharing_updates WHERE reported_at < NOW()-INTERVAL '7 days'");
   const gateRedacted = await client.query(`UPDATE attendance_gate_requests

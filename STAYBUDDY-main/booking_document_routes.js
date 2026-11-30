@@ -12,7 +12,7 @@ function validSignature(bytes, type) {
 function safeName(value) { return String(value || "booking-document").replace(/[\\/\r\n"]/g, "_"); }
 function publicDocument(row) { const { storage_provider, storage_key, checksum, ...safe } = row; return safe; }
 
-function registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage }) {
+function registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage, notifyUserSafe = async () => {}, notifyHostelStaff = async () => {} }) {
   async function managesHostel(user, hostelId) {
     if (user.role === "owner") return ownerHasHostel(pool, user.id, hostelId);
     if (user.role === "warden") return wardenHasHostel(pool, user.id, hostelId);
@@ -64,6 +64,8 @@ function registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, is
         const result = await client.query("INSERT INTO booking_documents (booking_id,requirement_id,document_code,storage_provider,storage_key,checksum,original_filename,content_type,byte_size,submitted_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *", [bookingId, requirement.rows[0].id, code, documentStorage.provider, key, checksum, filename, type, bytes.length, req.user.id]);
         await client.query("INSERT INTO booking_document_events (booking_document_id,event_type,actor_user_id,details) VALUES ($1,'uploaded',$2,$3::jsonb)", [result.rows[0].id, req.user.id, JSON.stringify({ replaced_documents: prior.rowCount, checksum, byte_size: bytes.length })]);
         await client.query("COMMIT");
+        await notifyHostelStaff(booking.rows[0].hostel_id, "booking_document", "Booking document uploaded",
+          `${req.user.name || "A student"} uploaded ${requirement.rows[0].label || code} for booking #${bookingId}.`, { booking_id: bookingId, document_id: result.rows[0].id });
         res.status(201).json({ document: publicDocument(result.rows[0]) });
       } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
     } catch (error) {
@@ -97,6 +99,10 @@ function registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, is
       if (!result.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Document has already been reviewed" }); }
       await client.query("INSERT INTO booking_document_events (booking_document_id,event_type,actor_user_id,details) VALUES ($1,$2,$3,$4::jsonb)", [id, status, req.user.id, JSON.stringify({ review_note: note || null })]);
       await client.query("COMMIT");
+      await notifyUserSafe(document.user_id, "booking_document",
+        status === "accepted" ? "Document accepted" : "Document rejected — please re-upload",
+        status === "accepted" ? `Your ${document.document_code.replace(/_/g, " ")} was accepted.` : `Your ${document.document_code.replace(/_/g, " ")} was rejected: ${note}`,
+        { booking_id: document.booking_id, document_id: id, status });
       res.json({ document: publicDocument(result.rows[0]) });
     } catch (error) { await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to review booking document" }); } finally { client.release(); }
   });

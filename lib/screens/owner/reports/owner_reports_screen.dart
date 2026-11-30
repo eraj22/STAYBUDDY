@@ -1,10 +1,15 @@
+import 'dart:convert' show utf8;
+import 'dart:typed_data' show Uint8List;
+import '../../../utils/save_bytes.dart';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../../api.dart';
 import '../../../theme.dart';
+import '../../../utils/currency.dart';
 import '../../../widgets/owner_feature_frame.dart';
 import '../../../widgets/responsive_shell.dart';
 
@@ -49,9 +54,18 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   int _feesCollected = 0;
   int _feesPending = 0;
   int _newAdmissions = 0;
+  int _attendanceScanned = 0;
+  int _attendanceResidents = 0;
+  int _attendancePercentage = 0;
   double get _occupancy => _totalBeds == 0 ? 0 : _occupiedBeds / _totalBeds;
 
   int get _occupancyPercent => (_occupancy * 100).round();
+
+  int _asInt(dynamic value) => num.tryParse('${value ?? 0}')?.toInt() ?? 0;
+
+  double _asDouble(dynamic value) =>
+      num.tryParse('${value ?? 0}')?.toDouble() ?? 0;
+
   @override
   void initState() {
     super.initState();
@@ -91,6 +105,9 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
       report ??= Map<String, dynamic>.from(reportsRaw.first as Map);
       final Map<String, dynamic> reportData = report;
+      final attendanceToday = reportData['attendance_today'] is Map
+          ? Map<String, dynamic>.from(reportData['attendance_today'] as Map)
+          : <String, dynamic>{};
 
       final monthlyRevenue = List<dynamic>.from(
         reportData['monthly_revenue'] ?? [],
@@ -105,43 +122,21 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       setState(() {
         _monthlyRevenue = monthlyRevenue
             .whereType<Map>()
-            .map((e) {
-              final row = Map<String, dynamic>.from(e);
-              return <String, dynamic>{'month': row['month'] ?? '—', 'value': _asInt(row['value'])};
-            })
+            .map((e) => Map<String, dynamic>.from(e))
             .toList();
 
         _studentGrowth = studentGrowth
             .whereType<Map>()
-            .map((e) {
-              final row = Map<String, dynamic>.from(e);
-              return <String, dynamic>{'month': row['month'] ?? '—', 'value': _asInt(row['value'])};
-            })
+            .map((e) => Map<String, dynamic>.from(e))
             .toList();
 
-        final complaintRows = List<dynamic>.from(reportData['recent_complaints'] ?? const [])
+        _complaints = List<dynamic>.from(reportData['recent_complaints'] ?? const [])
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
-        final openComplaints = complaintRows.where((row) => !['resolved', 'closed'].contains(row['status']?.toString().toLowerCase())).length;
-        final resolvedComplaints = complaintRows.length - openComplaints;
-        _complaints = [
-          {'label': 'Open', 'value': openComplaints, 'color': const Color(0xFFC07421)},
-          {'label': 'Resolved', 'value': resolvedComplaints, 'color': const Color(0xFF3D7B53)},
-        ];
         _roomPerformance = List<dynamic>.from(reportData['room_performance'] ?? const [])
             .whereType<Map>()
-            .map((raw) {
-              final row = Map<String, dynamic>.from(raw);
-              final capacity = _asInt(row['capacity']);
-              final occupied = _asInt(row['occupied']);
-              final rent = _asInt(row['monthly_rent']);
-              return <String, dynamic>{
-                'room': row['room_number'] ?? 'Room',
-                'occupancy': capacity == 0 ? 0.0 : (occupied / capacity).clamp(0.0, 1.0),
-                'revenue': rent * occupied,
-              };
-            })
+            .map((row) => Map<String, dynamic>.from(row))
             .toList();
 
         _totalStudents = _asInt(reportData['students']);
@@ -154,6 +149,9 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
         _feesCollected = _asInt(reportData['fees_collected']);
         _feesPending = _asInt(reportData['fees_pending']);
+        _attendanceScanned = _asInt(attendanceToday['scanned']);
+        _attendanceResidents = _asInt(attendanceToday['total']);
+        _attendancePercentage = _asInt(attendanceToday['percentage']);
         _registeredStudents = List<dynamic>.from(
           reportData['registered_students'] ?? const [],
         ).whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
@@ -314,10 +312,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                 sliver: SliverToBoxAdapter(child: _buildRoomPerformance()),
               ),
 
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 24, 18, 40),
-                sliver: SliverToBoxAdapter(child: _buildExportSection()),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 40)),
             ],
           ),
         ),
@@ -477,7 +472,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ),
       _ReportStat(
         title: 'Revenue',
-        value: 'PKR ${_compactAmount(_monthlyRevenueAmount)}',
+        value: formatPkr(_monthlyRevenueAmount),
         subtitle: 'Based on recorded payments',
         icon: Icons.payments_rounded,
         color: const Color(0xFF3478B7),
@@ -485,11 +480,21 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ),
       _ReportStat(
         title: 'Pending Fees',
-        value: 'PKR ${_compactAmount(_feesPending)}',
-        subtitle: 'No fee data available',
+        value: formatPkr(_feesPending),
+        subtitle: _feesPending > 0
+            ? 'Awaiting rent payments'
+            : 'No pending rent',
         icon: Icons.receipt_long_rounded,
         color: const Color(0xFFC07421),
         background: const Color(0xFFFFF4E6),
+      ),
+      _ReportStat(
+        title: 'Today’s Attendance',
+        value: '$_attendancePercentage%',
+        subtitle: '$_attendanceScanned of $_attendanceResidents residents scanned',
+        icon: Icons.fact_check_rounded,
+        color: const Color(0xFF188A72),
+        background: const Color(0xFFE8F6F1),
       ),
     ];
 
@@ -552,18 +557,6 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             ),
           ),
 
-          const SizedBox(height: 6),
-
-          Text(
-            item.subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.dmSans(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: item.color,
-            ),
-          ),
         ],
       ),
     );
@@ -711,7 +704,9 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   }
 
   Widget _buildRevenueChart() {
-    final maxValue = _monthlyRevenue.fold<int>(1, (max, item) => _asInt(item['value']) > max ? _asInt(item['value']) : max);
+    final maxValue = _monthlyRevenue
+        .map((e) => _asInt(e['value']))
+        .reduce((a, b) => a > b ? a : b);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
@@ -766,50 +761,61 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
           SizedBox(
             height: 170,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: _monthlyRevenue.map((item) {
-                final value = _asInt(item['value']);
-                final ratio = value / maxValue;
+            child: maxValue == 0
+                ? Center(
+                    child: Text(
+                      'No payments were recorded in the last six months.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 11,
+                        color: OwnerFeaturePalette.textMuted,
+                      ),
+                    ),
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: _monthlyRevenue.map((item) {
+                      final value = _asInt(item['value']);
+                      final ratio = value / maxValue;
 
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: FractionallySizedBox(
-                              heightFactor: ratio.clamp(0.0, 1.0),
-                              child: Container(
-                                width: double.infinity,
-                                constraints: const BoxConstraints(maxWidth: 30),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.teal,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(8),
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: FractionallySizedBox(
+                                    heightFactor: ratio.clamp(0.0, 1.0),
+                                    child: Container(
+                                      width: double.infinity,
+                                      constraints: const BoxConstraints(maxWidth: 30),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.teal,
+                                        borderRadius: const BorderRadius.vertical(
+                                          top: Radius.circular(8),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              Text(
+                                item['month'].toString(),
+                                style: GoogleFonts.dmSans(
+                                  fontSize: 9,
+                                  color: OwnerFeaturePalette.textMuted,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          item['month'].toString(),
-                          style: GoogleFonts.dmSans(
-                            fontSize: 9,
-                            color: OwnerFeaturePalette.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    }).toList(),
                   ),
-                );
-              }).toList(),
-            ),
           ),
         ],
       ),
@@ -817,7 +823,9 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   }
 
   Widget _buildStudentGrowth() {
-    final maxStudents = _studentGrowth.fold<int>(1, (max, item) => _asInt(item['value']) > max ? _asInt(item['value']) : max);
+    final maxStudents = _studentGrowth
+        .map((e) => _asInt(e['value']))
+        .reduce((a, b) => a > b ? a : b);
 
     return Container(
       padding: const EdgeInsets.all(17),
@@ -856,7 +864,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
           ..._studentGrowth.map((item) {
             final value = _asInt(item['value']);
-            final ratio = value / maxStudents;
+            final ratio = maxStudents == 0 ? 0.0 : value / maxStudents;
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 11),
@@ -1058,10 +1066,18 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   }
 
   Widget _buildComplaintCard() {
-    final totalComplaints = _complaints.fold<int>(
-      0,
-      (sum, item) => sum + _asInt(item['value']),
-    );
+    final openCount = _complaints
+        .where((item) {
+          final status = item['status']?.toString().toLowerCase();
+          return status == 'open' || status == 'in_progress';
+        })
+        .length;
+    final resolvedCount = _complaints
+        .where((item) {
+          final status = item['status']?.toString().toLowerCase();
+          return status == 'resolved' || status == 'closed';
+        })
+        .length;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -1086,7 +1102,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        '$totalComplaints',
+                        '${_complaints.length}',
                         style: GoogleFonts.dmSans(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -1109,46 +1125,223 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
               Expanded(
                 child: Column(
-                  children: _complaints.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: item['color'] as Color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item['label'].toString(),
-                              style: GoogleFonts.dmSans(
-                                fontSize: 10.5,
-                                color: OwnerFeaturePalette.textMuted,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${item['value']}',
-                            style: GoogleFonts.dmSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: OwnerFeaturePalette.text,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
+                  children: [
+                    _complaintStatusRow(
+                      label: 'Open / in progress',
+                      value: openCount,
+                      color: const Color(0xFFC07421),
+                    ),
+                    _complaintStatusRow(
+                      label: 'Resolved',
+                      value: resolvedCount,
+                      color: const Color(0xFF3D7B53),
+                    ),
+                    _complaintStatusRow(
+                      label: 'All complaints',
+                      value: _complaints.length,
+                      color: AppTheme.teal,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
+          if (_complaints.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Divider(height: 1, color: OwnerFeaturePalette.border),
+            const SizedBox(height: 10),
+            ..._complaints.take(4).map(_complaintPreview),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: _showAllComplaints,
+              icon: const Icon(Icons.visibility_outlined, size: 17),
+              label: Text(
+                'View all complaints',
+                style: GoogleFonts.dmSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            Text(
+              'No complaints have been submitted for this hostel.',
+              style: GoogleFonts.dmSans(
+                fontSize: 10.5,
+                color: OwnerFeaturePalette.textMuted,
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _complaintStatusRow({
+    required String label,
+    required int value,
+    required Color color,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: GoogleFonts.dmSans(
+                fontSize: 10.5,
+                color: OwnerFeaturePalette.textMuted,
+              ),
+            ),
+          ),
+          Text(
+            '$value',
+            style: GoogleFonts.dmSans(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: OwnerFeaturePalette.text,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _complaintPreview(Map<String, dynamic> complaint) {
+    final rawStatus = complaint['status']?.toString().toLowerCase() ?? 'open';
+    final isResolved = rawStatus == 'resolved' || rawStatus == 'closed';
+    final statusLabel = isResolved ? 'Resolved' : rawStatus == 'in_progress' ? 'In progress' : 'Open';
+    final statusColor = isResolved ? const Color(0xFF3D7B53) : const Color(0xFFC07421);
+    final floor = complaint['floor_label']?.toString().trim();
+    final room = complaint['room_number']?.toString().trim();
+    final bed = complaint['bed_number']?.toString().trim();
+    final location = [
+      if (floor != null && floor.isNotEmpty) floor,
+      if (room != null && room.isNotEmpty) 'Room $room',
+      if (bed != null && bed.isNotEmpty) 'Bed $bed',
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        children: [
+          Icon(
+            isResolved ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+            color: statusColor,
+            size: 21,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  complaint['category']?.toString() ?? 'Complaint',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: OwnerFeaturePalette.text,
+                  ),
+                ),
+                Text(
+                  '${complaint['student_name']?.toString() ?? 'Student'}${location.isEmpty ? '' : ' · $location'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 12,
+                    color: OwnerFeaturePalette.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            statusLabel,
+            style: GoogleFonts.dmSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: statusColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAllComplaints() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          height: MediaQuery.of(sheetContext).size.height * 0.76,
+          margin: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          decoration: BoxDecoration(
+            color: OwnerFeaturePalette.surfaceStrong,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: OwnerFeaturePalette.border,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Icon(Icons.assignment_late_outlined, color: AppTheme.teal),
+                  const SizedBox(width: 9),
+                  Text(
+                    'All complaints',
+                    style: GoogleFonts.playfairDisplay(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: OwnerFeaturePalette.text,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${_complaints.length}',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: OwnerFeaturePalette.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: _complaints.length,
+                  separatorBuilder: (_, __) => Divider(
+                    height: 1,
+                    color: OwnerFeaturePalette.border,
+                  ),
+                  itemBuilder: (_, index) => _complaintPreview(_complaints[index]),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1160,9 +1353,30 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: OwnerFeaturePalette.border),
       ),
-      child: Column(
+      child: _roomPerformance.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.all(18),
+              child: Text(
+                'No rooms have been added yet.',
+                style: GoogleFonts.dmSans(
+                  fontSize: 11,
+                  color: OwnerFeaturePalette.textMuted,
+                ),
+              ),
+            )
+          : Column(
         children: List.generate(_roomPerformance.length, (index) {
           final item = _roomPerformance[index];
+          final capacity = _asInt(item['capacity']);
+          final occupied = _asInt(item['occupied']);
+          final occupancy = capacity <= 0
+              ? 0.0
+              : (occupied / capacity).clamp(0.0, 1.0);
+          final revenue = _asInt(item['monthly_rent']) * occupied;
+          final roomLabel = [
+            item['floor_label']?.toString(),
+            item['room_number']?.toString(),
+          ].whereType<String>().where((value) => value.trim().isNotEmpty).join(' · ');
 
           return Column(
             children: [
@@ -1191,7 +1405,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item['room'].toString(),
+                            roomLabel.isEmpty ? 'Room' : roomLabel,
                             style: GoogleFonts.dmSans(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
@@ -1202,7 +1416,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(20),
                             child: LinearProgressIndicator(
-                              value: _asDouble(item['occupancy']),
+                              value: occupancy,
                               minHeight: 6,
                               backgroundColor: AppTheme.teal.withOpacity(0.07),
                               valueColor: const AlwaysStoppedAnimation<Color>(
@@ -1220,7 +1434,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          '${(_asDouble(item['occupancy']) * 100).round()}%',
+                          '${(occupancy * 100).round()}%',
                           style: GoogleFonts.dmSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -1229,7 +1443,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'PKR ${_compactAmount(_asInt(item['revenue']))}',
+                          formatPkr(revenue),
                           style: GoogleFonts.dmSans(
                             fontSize: 9,
                             color: OwnerFeaturePalette.textMuted,
@@ -1254,112 +1468,9 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
     );
   }
 
-  Widget _buildExportSection() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: const Color(0xFF103F40),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 45,
-                height: 45,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.10),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: const Icon(
-                  Icons.download_rounded,
-                  color: AppTheme.tealMint,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Export Reports',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Download analytics for $_selectedRange',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 10,
-                        color: Colors.white.withOpacity(0.55),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-
-          Row(
-            children: [
-              Expanded(
-                child: _exportButton(
-                  icon: Icons.picture_as_pdf_outlined,
-                  label: 'Download PDF',
-                  onTap: () {
-                    _exportPdf();
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _exportButton(
-                  icon: Icons.table_chart_outlined,
-                  label: 'Excel',
-                  onTap: () {
-                    _exportAnalyticsCsv();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _exportButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 17),
-      label: Text(
-        label,
-        style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700),
-      ),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        side: BorderSide(color: Colors.white.withOpacity(0.20)),
-        minimumSize: const Size.fromHeight(47),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      ),
-    );
-  }
-
   Future<void> _exportPdf() async {
     final pdf = pw.Document();
-    final currency = (num value) => 'PKR ${value.toStringAsFixed(0)}';
+    final currency = formatPkr;
     final reportRows = <List<String>>[
       ['Registered students', '$_totalStudents'],
       ['Occupied beds', '$_occupiedBeds / $_totalBeds'],
@@ -1415,20 +1526,53 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
     );
   }
 
-  Future<void> _exportAnalyticsCsv() async {
-    try {
-      final csv = await Api().getOwnerExportCsv('analytics');
-      await Clipboard.setData(ClipboardData(text: csv));
-      _showTemporary('Analytics CSV copied to the clipboard.');
-    } catch (error) {
-      _showTemporary(error.toString());
-    }
+  Future<void> _exportExcel() async {
+    final rows = <List<dynamic>>[
+      ['StayBuddy Owner Report', widget.hostelName, _selectedRange],
+      [],
+      ['Summary metric', 'Value'],
+      ['Registered students', _totalStudents],
+      ['Occupied beds', _occupiedBeds],
+      ['Total beds', _totalBeds],
+      ['Fees collected (PKR)', _feesCollected],
+      ['Fees pending (PKR)', _feesPending],
+      [],
+      ['Students'],
+      ['Name', 'Floor', 'Room', 'Bed', 'Fee due (PKR)'],
+      ..._registeredStudents.map(
+        (student) => [
+          student['name']?.toString() ?? 'Student',
+          student['floor_label']?.toString() ?? '',
+          student['room_number']?.toString() ?? '',
+          student['bed_number']?.toString() ?? '',
+          _asAmount(student['remaining_fee']).toStringAsFixed(0),
+        ],
+      ),
+      [],
+      ['Complaints'],
+      ['Student', 'Category', 'Status', 'Floor', 'Room', 'Bed', 'Submitted'],
+      ..._complaints.map(
+        (complaint) => [
+          complaint['student_name']?.toString() ?? '',
+          complaint['category']?.toString() ?? 'Complaint',
+          complaint['status']?.toString() ?? 'open',
+          complaint['floor_label']?.toString() ?? '',
+          complaint['room_number']?.toString() ?? '',
+          complaint['bed_number']?.toString() ?? '',
+          complaint['created_at']?.toString() ?? '',
+        ],
+      ),
+    ];
+    final csv = const ListToCsvConverter().convert(rows);
+    await saveBytes(
+      Uint8List.fromList(utf8.encode(csv)),
+      'staybuddy-owner-report-${DateTime.now().toIso8601String().split('T').first}.csv',
+      'text/csv;charset=utf-8',
+    );
+    _showTemporary('Excel-compatible report downloaded.');
   }
 
   num _asAmount(dynamic value) => num.tryParse('${value ?? 0}') ?? 0;
-
-  int _asInt(dynamic value) => value is num ? value.toInt() : int.tryParse('${value ?? 0}') ?? 0;
-  double _asDouble(dynamic value) => value is num ? value.toDouble() : double.tryParse('${value ?? 0}') ?? 0.0;
 
   void _showExportSheet() {
     showModalBottomSheet(
@@ -1470,20 +1614,10 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                 _exportMenuTile(
                   icon: Icons.table_chart_outlined,
                   title: 'Export Excel',
-                  subtitle: 'Download structured report data',
+                  subtitle: 'Download the full structured report',
                   onTap: () {
                     Navigator.pop(context);
-                    _exportAnalyticsCsv();
-                  },
-                ),
-
-                _exportMenuTile(
-                  icon: Icons.share_outlined,
-                  title: 'Share Report',
-                  subtitle: 'Share analytics summary',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _exportPdf();
+                    _exportExcel();
                   },
                 ),
               ],

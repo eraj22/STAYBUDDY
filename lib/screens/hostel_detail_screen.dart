@@ -1,15 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../theme.dart';
+import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'student_booking_info_screen.dart';
 import 'my_bookings_screen.dart';
+import '../widgets/feature_ui.dart';
+import 'student_features/hostel_card.dart';
+import 'student_features/photo_gallery.dart';
 
 class HostelDetailScreen extends StatefulWidget {
   final int id;
-  const HostelDetailScreen({super.key, required this.id});
+  /// Open the booking flow as soon as details load (used by Compare "Book Now").
+  final bool openBooking;
+  const HostelDetailScreen({super.key, required this.id, this.openBooking = false});
 
   @override
   State<HostelDetailScreen> createState() => _HostelDetailScreenState();
@@ -21,8 +31,12 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
   String? _error;
   bool _loading = true;
   bool _isFav = false;
+  Map<String, dynamic>? _match;
+  List<Map<String, dynamic>> _similar = [];
+  bool _bookingOpened = false;
 
   Future<void> _openBookingFlow() async {
+    api.logInteraction(widget.id, 'book');
     try {
       final bookings = await api.getBookings();
       final alreadyRequested = bookings.whereType<Map>().any((raw) {
@@ -80,6 +94,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
         hostel = data;
         _loading = false;
       });
+      _afterLoad();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -241,8 +256,27 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                     _buildRulesAndMess(),
                     const SizedBox(height: 24),
 
+                    _buildLocationSection(),
+                    const SizedBox(height: 24),
+
+                    if (_match != null) ...[
+                      _sectionLabel('AI match for you'),
+                      const SizedBox(height: 10),
+                      FeatureCard(child: AiMatchBreakdown(score: _match!)),
+                      const SizedBox(height: 12),
+                    ],
+
                     // Reviews
-                    _sectionLabel('Reviews (${reviews.length})'),
+                    Row(
+                      children: [
+                        Expanded(child: _sectionLabel('Reviews (${reviews.length})')),
+                        TextButton.icon(
+                          onPressed: _writeReview,
+                          icon: const Icon(Icons.rate_review_outlined, size: 18),
+                          label: const Text('Write a review'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     ...reviews.map((r) => _ReviewCard(review: r)),
 
@@ -268,6 +302,13 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                         ),
                       ),
 
+                    if (_similar.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      _sectionLabel('Similar hostels'),
+                      const SizedBox(height: 10),
+                      _buildSimilar(),
+                    ],
+
                     const SizedBox(height: 20),
                   ]),
                 ),
@@ -283,9 +324,32 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
   }
 
   Widget _buildHero(BuildContext context, String name, String city) {
+    final photos = mediaUrls(hostel!['media']);
     return Stack(
       children: [
-        Container(
+        if (photos.isNotEmpty)
+          Stack(children: [
+            PhotoCarousel(urls: photos, height: 260),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(18, 30, 70, 14),
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)]),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, style: GoogleFonts.playfairDisplay(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
+                    Text(city, style: GoogleFonts.dmSans(fontSize: 13, color: Colors.white70)),
+                  ]),
+                ),
+              ),
+            ),
+          ])
+        else Container(
           height: 230,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
@@ -371,11 +435,216 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
               size: 20,
               color: _isFav ? Colors.redAccent : Colors.white,
             ),
-            onTap: () => setState(() => _isFav = !_isFav),
+            onTap: _toggleFavourite,
           ),
         ),
       ],
     );
+  }
+
+  // ---- UC8 / UC9 additions ---------------------------------------------------
+
+  Future<void> _afterLoad() async {
+    api.logInteraction(widget.id, 'view');
+    try {
+      await FavouriteStore.instance.load();
+      if (mounted) setState(() => _isFav = FavouriteStore.instance.isFavourite(widget.id));
+    } catch (_) {}
+    try {
+      final scores = await api.matchScores([widget.id]);
+      if (mounted) setState(() => _match = scores[widget.id]);
+    } catch (_) {}
+    try {
+      final similar = await api.similarHostels(widget.id);
+      if (mounted) setState(() => _similar = similar);
+    } catch (_) {}
+    if (widget.openBooking && !_bookingOpened && mounted) {
+      _bookingOpened = true;
+      _openBookingFlow();
+    }
+  }
+
+  Future<void> _toggleFavourite() async {
+    try {
+      final now = await FavouriteStore.instance.toggle(widget.id);
+      if (!mounted) return;
+      setState(() => _isFav = now);
+      showSnack(context, now ? 'Saved to favourites' : 'Removed from favourites');
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e), error: true);
+    }
+  }
+
+  String get _shareText {
+    final h = hostel!;
+    final lat = h['latitude'], lng = h['longitude'];
+    final map = lat != null && lng != null ? '\nMap: https://www.google.com/maps/search/?api=1&query=$lat,$lng' : '';
+    return 'Check out ${h['name']} on StayBuddy — ${h['area'] ?? ''} ${h['city'] ?? ''}. ${priceLabel(h)}.$map';
+  }
+
+  Future<void> _share() async {
+    if (hostel == null) return;
+    api.logInteraction(widget.id, 'share');
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.card,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.copy_rounded, color: AppTheme.teal),
+            title: const Text('Copy details'),
+            onTap: () async {
+              await Clipboard.setData(ClipboardData(text: _shareText));
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) showSnack(context, 'Hostel details copied');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.chat_rounded, color: AppTheme.green),
+            title: const Text('Share on WhatsApp'),
+            onTap: () {
+              Navigator.pop(ctx);
+              launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(_shareText)}'), mode: LaunchMode.externalApplication);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.email_outlined, color: AppTheme.teal),
+            title: const Text('Share by email'),
+            onTap: () {
+              Navigator.pop(ctx);
+              launchUrl(Uri.parse('mailto:?subject=${Uri.encodeComponent('${hostel!['name']} on StayBuddy')}&body=${Uri.encodeComponent(_shareText)}'));
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _openDirections() async {
+    final lat = hostel?['latitude'], lng = hostel?['longitude'];
+    if (lat == null || lng == null) return;
+    await launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'), mode: LaunchMode.externalApplication);
+  }
+
+  Widget _buildLocationSection() {
+    final lat = double.tryParse('${hostel!['latitude'] ?? ''}');
+    final lng = double.tryParse('${hostel!['longitude'] ?? ''}');
+    if (lat == null || lng == null) return const SizedBox.shrink();
+    final point = LatLng(lat, lng);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionLabel('Location'),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            height: 170,
+            child: FlutterMap(
+              options: MapOptions(initialCenter: point, initialZoom: 15, interactionOptions: const InteractionOptions(flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag)),
+              children: [
+                TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'staybuddy_student'),
+                MarkerLayer(markers: [
+                  Marker(point: point, width: 44, height: 44, child: const Icon(Icons.location_on_rounded, color: AppTheme.teal, size: 44)),
+                ]),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: Text('${hostel!['address'] ?? ''}', style: GoogleFonts.dmSans(fontSize: 12.5, color: AppTheme.textSecondary)),
+          ),
+          FilledButton.tonalIcon(onPressed: _openDirections, icon: const Icon(Icons.directions_rounded, size: 18), label: const Text('Directions')),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildSimilar() {
+    return SizedBox(
+      height: 200,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _similar.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final h = _similar[i];
+          final photos = mediaUrls(h['media']);
+          return GestureDetector(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HostelDetailScreen(id: asInt(h['id'])!))),
+            child: Container(
+              width: 180,
+              decoration: BoxDecoration(color: AppTheme.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.border)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                NetworkPhoto(photos.isEmpty ? null : photos.first, height: 105, width: 180, borderRadius: const BorderRadius.vertical(top: Radius.circular(16))),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${h['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
+                    Text('${h['area'] ?? h['city'] ?? ''}', maxLines: 1, style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textSecondary)),
+                    const SizedBox(height: 4),
+                    Text(priceLabel(h), style: GoogleFonts.dmSans(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+                  ]),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _writeReview() async {
+    int overall = 4, clean = 4, facilities = 4, management = 4;
+    final text = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Widget stars(String label, int value, ValueChanged<int> onChanged) => Row(children: [
+                SizedBox(width: 100, child: Text(label)),
+                ...List.generate(5, (i) => IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setLocal(() => onChanged(i + 1)),
+                      icon: Icon(i < value ? Icons.star_rounded : Icons.star_border_rounded, color: AppTheme.amber),
+                    )),
+              ]);
+          return AlertDialog(
+            title: const Text('Write a review'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                stars('Overall', overall, (v) => overall = v),
+                stars('Cleanliness', clean, (v) => clean = v),
+                stars('Facilities', facilities, (v) => facilities = v),
+                stars('Management', management, (v) => management = v),
+                TextField(controller: text, maxLines: 4, decoration: const InputDecoration(hintText: 'Share your experience (optional)')),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(style: FilledButton.styleFrom(backgroundColor: AppTheme.teal), onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit')),
+            ],
+          );
+        },
+      ),
+    );
+    if (submitted != true || !mounted) return;
+    final ok = await runAction(
+      context,
+      () => api.submitReview(
+        hostelId: widget.id,
+        overallRating: overall.toDouble(),
+        cleanliness: clean.toDouble(),
+        facilities: facilities.toDouble(),
+        management: management.toDouble(),
+        textReview: text.text.trim().isEmpty ? null : text.text.trim(),
+      ),
+      success: 'Thanks for your review!',
+    );
+    if (ok) _loadHostel();
   }
 
   Widget _heroButton({required Widget child, required VoidCallback onTap}) {
@@ -546,7 +815,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                           ),
                         ),
                         Text(
-                          'PKR ${item['value']} / month',
+                          '${formatPkr(item['value'])} / month',
                           style: GoogleFonts.dmSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -710,7 +979,8 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
               border: Border.all(color: AppTheme.border, width: 0.5),
             ),
             child: IconButton(
-              onPressed: () {},
+              tooltip: 'Share',
+              onPressed: _share,
               icon: const Icon(
                 Icons.share_rounded,
                 size: 20,

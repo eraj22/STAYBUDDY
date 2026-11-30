@@ -7,10 +7,12 @@ import '../widgets/video_scaffold.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/three_d_container.dart';
 import '../widgets/app_button.dart';
+import '../widgets/responsive_shell.dart';
 import '../theme/app_sizes.dart';
 
 import 'warden_login_screen.dart';
 import 'parent/parent_login_screen.dart';
+import 'admin/admin_login_screen.dart';
 
 class RoleScreen extends StatefulWidget {
   const RoleScreen({super.key});
@@ -96,6 +98,15 @@ class _RoleScreenState extends State<RoleScreen>
         );
         break;
 
+      case 'Admin':
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const AdminLoginScreen(),
+          ),
+        );
+        break;
+
       default:
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -163,26 +174,32 @@ class _RoleScreenState extends State<RoleScreen>
                   const SizedBox(height: 28),
 
                   Expanded(
-                    child: ListView.separated(
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: _roles.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(height: 14),
-                      itemBuilder: (_, i) {
-                        final r = _roles[i];
-
-                        return ThreeDContainer(
-                          borderRadius: 20,
-                          maxTilt: 6,
-                          child: _RoleCard(
-                            role: r,
-                            isSelected:
-                                selectedRole == r.label,
-                            onTap: () {
-                              setState(() {
-                                selectedRole = r.label;
-                              });
-                            },
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (!ResponsiveShell.isWebPreview(context)) {
+                          return ListView.separated(
+                            physics: const BouncingScrollPhysics(),
+                            itemCount: _roles.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 14),
+                            itemBuilder: (_, i) => _roleCard(_roles[i]),
+                          );
+                        }
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1120),
+                            child: GridView.builder(
+                              physics: const BouncingScrollPhysics(),
+                              itemCount: _roles.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 4,
+                                crossAxisSpacing: 18,
+                                mainAxisSpacing: 18,
+                                childAspectRatio: .95,
+                              ),
+                              itemBuilder: (_, i) => _roleCard(_roles[i], desktop: true),
+                            ),
                           ),
                         );
                       },
@@ -242,6 +259,17 @@ class _RoleScreenState extends State<RoleScreen>
       ),
     );
   }
+
+  Widget _roleCard(_RoleData role, {bool desktop = false}) => ThreeDContainer(
+        borderRadius: 20,
+        maxTilt: 6,
+        child: _RoleCard(
+          role: role,
+          desktop: desktop,
+          isSelected: selectedRole == role.label,
+          onTap: () => setState(() => selectedRole = role.label),
+        ),
+      );
 }
 
 class _RoleData {
@@ -284,17 +312,26 @@ const _roles = [
         "Stay updated on your child's accommodation",
     icon: Icons.people_rounded,
   ),
+
+  _RoleData(
+    label: 'Admin',
+    description:
+        'Verify hostels and moderate the platform',
+    icon: Icons.admin_panel_settings_rounded,
+  ),
 ];
 
 class _RoleCard extends StatelessWidget {
   final _RoleData role;
   final bool isSelected;
+  final bool desktop;
   final VoidCallback onTap;
 
   const _RoleCard({
     required this.role,
     required this.isSelected,
     required this.onTap,
+    this.desktop = false,
   });
 
   @override
@@ -321,25 +358,42 @@ class _RoleCard extends StatelessWidget {
                 : Colors.white.withOpacity(0.2),
             width: isSelected ? 1.6 : 1,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isSelected
-                      ? Colors.white
-                      : Colors.white.withOpacity(0.14),
-                ),
-                child: Icon(
-                  role.icon,
-                  size: 24,
-                  color: isSelected
-                      ? AppTheme.teal
-                      : Colors.white.withOpacity(0.85),
-                ),
-              ),
+          child: desktop
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        _roleIcon(),
+                        const Spacer(),
+                        if (isSelected) _selectedMark(),
+                      ],
+                    ),
+                    const Spacer(),
+                    Text(
+                      role.label,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      role.description,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: Colors.white.withOpacity(0.7),
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    _roleIcon(),
 
               const SizedBox(width: 14),
 
@@ -371,24 +425,35 @@ class _RoleCard extends StatelessWidget {
                 ),
               ),
 
-              if (isSelected)
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.tealMint,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: Colors.white,
-                  ),
+                    if (isSelected) _selectedMark(),
+                  ],
                 ),
-            ],
-          ),
         ),
       ),
     );
   }
+
+  Widget _roleIcon() => Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isSelected ? Colors.white : Colors.white.withOpacity(0.14),
+        ),
+        child: Icon(
+          role.icon,
+          size: 24,
+          color: isSelected ? AppTheme.teal : Colors.white.withOpacity(0.85),
+        ),
+      );
+
+  Widget _selectedMark() => Container(
+        width: 26,
+        height: 26,
+        decoration: const BoxDecoration(
+          color: AppTheme.tealMint,
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(Icons.check_rounded, size: 16, color: Colors.white),
+      );
 }

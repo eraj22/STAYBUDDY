@@ -253,6 +253,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
     final action = isActive ? 'Disable' : 'Enable';
     final confirmed = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) => AlertDialog(
         title: Text('$action warden?'),
         content: Text(

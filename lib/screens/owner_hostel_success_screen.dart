@@ -27,6 +27,7 @@ class OwnerHostelSuccessScreen extends StatefulWidget {
   final String hostelType;
   final String city;
   final String address;
+  final String area;
 
   const OwnerHostelSuccessScreen({
     super.key,
@@ -36,6 +37,7 @@ class OwnerHostelSuccessScreen extends StatefulWidget {
     required this.hostelType,
     required this.city,
     required this.address,
+    this.area = '',
   });
 
   @override
@@ -248,12 +250,14 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                     size: 14,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Registration Complete',
-                    style: GoogleFonts.dmSans(
-                      color: _successGreen,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
+                  Flexible(
+                    child: Text(
+                      'Submitted for Review',
+                      style: GoogleFonts.dmSans(
+                        color: _successGreen,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ],
@@ -273,7 +277,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             // Heading
             // -----------------------------------------------------------------
             Text(
-              'Hostel Listed!',
+              'Hostel Submitted!',
               textAlign: TextAlign.center,
               style: GoogleFonts.playfairDisplay(
                 color: Colors.white,
@@ -286,7 +290,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             const SizedBox(height: 8),
 
             Text(
-              'Your hostel registration has been completed successfully.',
+              'StayBuddy will verify your hostel before students can see it. Track approval in Verification Status on your dashboard.',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
                 color: Colors.white.withOpacity(0.58),
@@ -332,11 +336,14 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                   children: [
                     const Icon(Icons.dashboard_rounded, size: 18),
                     const SizedBox(width: 9),
-                    Text(
-                      'Go to Owner Dashboard',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                    Flexible(
+                      child: Text(
+                        'Go to Owner Dashboard',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -368,11 +375,14 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                   children: [
                     const Icon(Icons.add_business_rounded, size: 17),
                     const SizedBox(width: 8),
-                    Text(
-                      'Add Another Hostel',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        'Add Another Hostel',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dmSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -618,12 +628,14 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
               size: 15,
             ),
             const SizedBox(width: 7),
-            Text(
-              'Your hostel is ready',
-              style: GoogleFonts.dmSans(
-                color: Colors.white,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
+            Flexible(
+              child: Text(
+                'Waiting for admin approval',
+                style: GoogleFonts.dmSans(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -631,33 +643,35 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
 
         const SizedBox(height: 10),
 
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: _achievementCard(
-                icon: Icons.map_rounded,
-                label: 'On Map',
-                sub: 'Students can find it',
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _achievementCard(
+                  icon: Icons.map_rounded,
+                  label: 'On Map',
+                  sub: 'Visible after approval',
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _achievementCard(
-                icon: Icons.visibility_rounded,
-                label: 'Visible',
-                sub: 'Profile is discoverable',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _achievementCard(
+                  icon: Icons.visibility_rounded,
+                  label: 'Visible',
+                  sub: 'Profile is discoverable',
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _achievementCard(
-                icon: Icons.verified_user_rounded,
-                label: 'Registered',
-                sub: 'Setup is complete',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _achievementCard(
+                  icon: Icons.verified_user_rounded,
+                  label: 'Registered',
+                  sub: 'Setup is complete',
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );

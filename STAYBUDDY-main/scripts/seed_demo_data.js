@@ -9,9 +9,8 @@ const DEMO_CHAT_SESSION_ID = "10000000-0000-4000-8000-000000000001";
 const DEMO_ATTENDANCE_KEY = "staybuddy-demo-attendance-key";
 const DEMO_ACCOUNTS = Object.freeze([
   { key: "owner", name: "Ayesha Khan", email: "ayesha.owner@staybuddy.test", password: "DemoOwner123!", phone: "0300-0000001" },
-  { key: "warden", name: "Sana Malik", email: "sana.warden@staybuddy.test", password: "DemoWarden123!", phone: "0300-0000002" },
+  { key: "warden", name: "Sana Malik", email: "sana.warden@staybuddy.local", password: "DemoWarden123!", phone: "0300-0000002" },
   { key: "student", name: "Hira Ali", email: "hira.student@staybuddy.test", password: "DemoStudent123!", phone: "0300-0000003" },
-  { key: "parent", name: "Farah Ali", email: "farah.parent@staybuddy.test", password: "DemoParent123!", phone: "0300-0000004" },
 ]);
 
 const REQUIRED_TABLES = [
@@ -424,21 +423,6 @@ async function seedDemoData(pool, options = {}) {
          roommate_profile_sharing=true,
          updated_at=NOW()`,
       [users.student.id]
-    );
-    await client.query(
-      `INSERT INTO parent_student_links (
-         parent_user_id,student_user_id,invited_by_student_id,
-         invitation_token_hash,status,expires_at,accepted_at
-       ) VALUES ($1,$2,$2,$3,'active',NOW() + INTERVAL '365 days',NOW())
-       ON CONFLICT (parent_user_id,student_user_id) WHERE status IN ('pending','active')
-       DO UPDATE SET status='active',accepted_at=NOW(),revoked_at=NULL,
-         expires_at=EXCLUDED.expires_at
-       RETURNING id`,
-      [
-        users.parent.id,
-        users.student.id,
-        crypto.createHash("sha256").update("staybuddy-demo-parent-link-hira").digest("hex"),
-      ]
     );
     await client.query(
       `INSERT INTO warden_profiles (
@@ -923,7 +907,6 @@ async function seedDemoData(pool, options = {}) {
         ownerUserId: users.owner.id,
         wardenUserId: users.warden.id,
         studentUserId: users.student.id,
-        parentUserId: users.parent.id,
         hostelOneId: hostelOne.id,
         hostelTwoId: hostelTwo.id,
         roomOneId: roomOne.id,
@@ -966,13 +949,16 @@ async function main() {
   pool.on("connect", (client) => client.query("SET search_path TO public"));
   try {
     const result = await seedDemoData(pool);
+    const { seedExtendedDemoData } = require("./seed_demo_extended");
+    const extended = await seedExtendedDemoData(pool, result, { documentStorage: createLocalDocumentStorage() });
     console.log("StayBuddy fictional demo data is ready.");
     console.log(`Database: ${process.env.DB_NAME}`);
     console.log("Records:", result.summary);
     console.log("Demo logins:");
-    for (const account of result.accounts) {
+    for (const account of [...result.accounts, ...extended.accounts]) {
       console.log(`  ${account.key}: ${account.email} / ${account.password}`);
     }
+    console.log("Extended records:", extended.summary);
     console.log(`Attendance simulator key: ${DEMO_ATTENDANCE_KEY}`);
     console.log("No paid API was called. AI requests remain inside the local Compose network.");
   } finally {

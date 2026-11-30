@@ -120,6 +120,17 @@ function registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isV
       await client.query("BEGIN");
       const result = await client.query("INSERT INTO parent_staff_meeting_requests (parent_user_id,student_user_id,hostel_id,requested_staff_user_id,scheduled_for,duration_minutes,mode,topic,details) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *", [req.user.id, studentId, hostelId, staffId, scheduledFor, duration, mode, topic, details || null]);
       await client.query("INSERT INTO parent_staff_meeting_events (meeting_id,event_type,actor_user_id) VALUES ($1,'requested',$2)", [result.rows[0].id, req.user.id]);
+      // Tell the requested staff member, or every warden of the hostel when none was chosen.
+      const recipients = staffId
+        ? [{ user_id: staffId }]
+        : (await client.query("SELECT warden_user_id AS user_id FROM warden_assignments WHERE hostel_id=$1", [hostelId])).rows;
+      const names = await client.query("SELECT (SELECT name FROM users WHERE id=$1) AS parent_name,(SELECT name FROM users WHERE id=$2) AS student_name", [req.user.id, studentId]);
+      const when = new Date(scheduledFor).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
+      for (const r of recipients) {
+        await createNotification(client, r.user_id, "meeting_request", "New parent meeting request",
+          `${names.rows[0].parent_name || "A parent"} (parent of ${names.rows[0].student_name || "a resident"}) asked for a ${mode === "voice" ? "voice call" : "meeting"} on ${when}: ${topic}`,
+          { meeting_id: result.rows[0].id, student_id: studentId, hostel_id: hostelId }, "communication_updates");
+      }
       await client.query("COMMIT");
       res.status(201).json({ meeting: result.rows[0] });
     } catch (error) {

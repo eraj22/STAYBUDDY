@@ -184,33 +184,38 @@ class _SignupScreenState extends State<SignupScreen>
                 const SizedBox(height: 28),
 
                 // Bottom sheet
-                AnimatedBuilder(
-                  animation: _controller,
-                  builder: (_, child) => Transform.translate(
-                    offset: Offset(0, _slide.value),
-                    child: Opacity(opacity: _fade.value, child: child),
-                  ),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          const Color(0xFF064A4D).withOpacity(0.92),
-                          const Color(0xFF02282B).withOpacity(0.94),
-                        ],
+                Center(
+                  child: SizedBox(
+                    width: ResponsiveShell.isWebPreview(context)
+                        ? 720
+                        : double.infinity,
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (_, child) => Transform.translate(
+                        offset: Offset(0, _slide.value),
+                        child: Opacity(opacity: _fade.value, child: child),
                       ),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(
-                        color: AppTheme.tealMint.withOpacity(0.25),
-                      ),
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              const Color(0xFF064A4D).withOpacity(0.92),
+                              const Color(0xFF02282B).withOpacity(0.94),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: AppTheme.tealMint.withOpacity(0.25),
+                          ),
+                        ),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                           Center(
                             child: Container(
                               width: 40,
@@ -330,7 +335,9 @@ class _SignupScreenState extends State<SignupScreen>
                               ),
                             ],
                           ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),

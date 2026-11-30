@@ -7,9 +7,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>We use your camera to scan the hostel gate QR code for attendance.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>StayBuddy uses your microphone when you choose voice commands.</string>
+	<string>We use the microphone only when you choose to ask about your child's hostel information by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>StayBuddy converts your English voice commands into app actions.</string>
+	<string>We convert your spoken question into text so StayBuddy can answer it.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>We use your location to recommend nearby hostels.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

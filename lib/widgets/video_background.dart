@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import 'responsive_shell.dart';
+
 class VideoBackground extends StatefulWidget {
   final String assetPath;
   final Widget child;
@@ -75,7 +77,10 @@ class _VideoBackgroundState extends State<VideoBackground> {
 
     // If a card margin is given, inset the content and clip it into a
     // rounded rectangle sitting on top of the full-bleed video below.
-    if (widget.cardMargin != null) {
+    // The rounded inset is useful inside the simulated phone frame. In web
+    // preview the page canvas itself should reach every edge of the browser
+    // content area, so keep the video and page content full-bleed there.
+    if (widget.cardMargin != null && !ResponsiveShell.isWebPreview(context)) {
       content = Padding(
         padding: widget.cardMargin!,
         child: ClipRRect(
@@ -128,7 +133,8 @@ class _VideoBackgroundState extends State<VideoBackground> {
         if (widget.tintColor != null && widget.tintOpacity > 0)
           Positioned.fill(
             child: Container(
-              color: widget.tintColor!.withValues(alpha: widget.tintOpacity),
+              color: widget.tintColor!
+                  .withValues(alpha: widget.tintOpacity * 0.78),
             ),
           ),
 
@@ -136,7 +142,7 @@ class _VideoBackgroundState extends State<VideoBackground> {
         if (widget.overlayOpacity > 0)
           Positioned.fill(
             child: Container(
-              color: Colors.black.withOpacity(widget.overlayOpacity),
+              color: Colors.black.withOpacity(widget.overlayOpacity * 0.78),
             ),
           ),
 

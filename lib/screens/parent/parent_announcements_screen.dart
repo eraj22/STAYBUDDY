@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../api.dart';
 
 class ParentAnnouncementsScreen extends StatefulWidget {
   const ParentAnnouncementsScreen({super.key});
@@ -15,26 +16,16 @@ class _ParentAnnouncementsScreenState
   late VideoPlayerController _videoController;
 
   static const Color background = Color(0xFF063E40);
-  static const Color darkTeal = Color(0xFF074F51);
   static const Color teal = Color(0xFF0A6B6E);
   static const Color mint = Color(0xFF5DCAA5);
-  static const Color green = Color(0xFF35EE96);
-  static const Color warning = Color(0xFFFFD166);
-  static const Color red = Color(0xFFFF6B6B);
 
-  String _selectedFilter = 'All';
-
-  final List<String> _filters = const [
-    'All',
-    'General',
-    'Fees',
-    'Maintenance',
-    'Important',
-  ];
+  List<Map<String, dynamic>> _announcements = const [];
+  int? _studentId;
 
   @override
   void initState() {
     super.initState();
+    _loadAnnouncements();
 
     _videoController = VideoPlayerController.asset(
       'assets/images/background.mp4',
@@ -49,6 +40,20 @@ class _ParentAnnouncementsScreenState
 
         setState(() {});
       });
+  }
+
+  Future<void> _loadAnnouncements() async {
+    try {
+      final children = await Api().getParentChildren();
+      if (children.isEmpty || children.first is! Map) return;
+      final studentId = int.tryParse((children.first as Map)['id']?.toString() ?? '');
+      if (studentId == null) return;
+      _studentId = studentId;
+      final rows = await Api().getParentChildAnnouncements(studentId);
+      if (mounted) setState(() => _announcements = rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList());
+    } catch (_) {
+      if (mounted) setState(() => _announcements = const []);
+    }
   }
 
   @override
@@ -98,79 +103,21 @@ class _ParentAnnouncementsScreenState
                             const SizedBox(height: 20),
 
                             _sectionTitle(
-                              'Categories',
-                              'Filter hostel announcements',
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            _buildFilters(),
-
-                            const SizedBox(height: 22),
-
-                            _sectionTitle(
                               'Latest Announcements',
                               'Updates shared by hostel administration',
                             ),
 
                             const SizedBox(height: 12),
 
-                            if (_shows('General'))
-                              _announcementCard(
-                              icon: Icons.restaurant_menu_rounded,
-                              iconColor: warning,
-                              category: 'General',
-                              title: 'Updated Mess Timing',
-                              description:
-                                  'Dinner timing has been changed to 7:30 PM - 9:30 PM from today.',
-                              date: 'Today • 4:30 PM',
-                              important: false,
-                            ),
-
-                            if (_shows('General'))
-                              const SizedBox(height: 12),
-
-                            if (_shows('Fees', important: true))
-                              _announcementCard(
-                              icon: Icons.payments_outlined,
-                              iconColor: mint,
-                              category: 'Fees',
-                              title: 'Monthly Fee Reminder',
-                              description:
-                                  'Parents are requested to ensure the hostel fee is cleared before the due date.',
-                              date: 'Today • 11:15 AM',
-                              important: true,
-                            ),
-
-                            if (_shows('Fees', important: true))
-                              const SizedBox(height: 12),
-
-                            if (_shows('Maintenance'))
-                              _announcementCard(
-                              icon: Icons.build_outlined,
-                              iconColor: const Color(0xFFB7A8FF),
-                              category: 'Maintenance',
-                              title: 'Water Supply Maintenance',
-                              description:
-                                  'Water supply may remain unavailable from 2:00 PM to 4:00 PM due to maintenance work.',
-                              date: '25 Aug 2026 • 6:20 PM',
-                              important: false,
-                            ),
-
-                            if (_shows('Maintenance'))
-                              const SizedBox(height: 12),
-
-                            if (_shows('Important', important: true))
-                              _announcementCard(
-                              icon: Icons.shield_outlined,
-                              iconColor: red,
-                              category: 'Important',
-                              title: 'Updated Visitor Policy',
-                              description:
-                                  'All visitors must register at the reception desk before entering the hostel premises.',
-                              date: '24 Aug 2026 • 2:10 PM',
-                              important: true,
-                            ),
+                            if (_announcements.isNotEmpty) _liveAnnouncementList(),
+                            if (_announcements.isEmpty)
+                              Text(
+                                'No hostel announcements have been posted yet.',
+                                style: GoogleFonts.dmSans(
+                                  color: Colors.white60,
+                                  fontSize: 12,
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -361,71 +308,96 @@ class _ParentAnnouncementsScreenState
     );
   }
 
-  Widget _buildFilters() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Row(
-        children: _filters.map((filter) {
-          final bool selected =
-              _selectedFilter == filter;
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 9),
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedFilter = filter;
-                });
-              },
-              borderRadius: BorderRadius.circular(30),
-              child: AnimatedContainer(
-                duration: const Duration(
-                  milliseconds: 200,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? teal.withOpacity(.20)
-                      : darkTeal.withOpacity(.65),
-                  borderRadius:
-                      BorderRadius.circular(30),
-                  border: Border.all(
-                    color: selected
-                        ? mint.withOpacity(.5)
-                        : mint.withOpacity(.10),
-                  ),
-                ),
-                child: Text(
-                  filter,
-                  style: GoogleFonts.dmSans(
-                    color: selected
-                        ? mint
-                        : Colors.white54,
-                    fontSize: 11,
-                    fontWeight: selected
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                  ),
-                ),
-              ),
+  Widget _liveAnnouncementList() => Column(
+    children: _announcements.map((item) {
+      final created = DateTime.tryParse(
+        item['created_at']?.toString() ?? '',
+      )?.toLocal();
+      final acknowledged = item['acknowledged_at'] != null;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _announcementCard(
+              icon: Icons.campaign_outlined,
+              iconColor: mint,
+              category: 'Hostel update',
+              title: item['title']?.toString() ?? 'Hostel announcement',
+              description: item['body']?.toString() ?? '',
+              date: _announcementTimestamp(created),
             ),
-          );
-        }).toList(),
-      ),
-    );
+            // P-9: acknowledge an announcement.
+            acknowledged
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 6),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.done_all_rounded, size: 16, color: mint),
+                      const SizedBox(width: 4),
+                      Text('Acknowledged', style: TextStyle(color: mint, fontSize: 12, fontWeight: FontWeight.w700)),
+                    ]),
+                  )
+                : TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: mint),
+                    onPressed: () => _acknowledge(item),
+                    icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                    label: const Text('Acknowledge'),
+                  ),
+          ],
+        ),
+      );
+    }).toList(),
+  );
+
+  Future<void> _acknowledge(Map<String, dynamic> item) async {
+    final id = int.tryParse('${item['id']}');
+    final studentId = _studentId;
+    if (id == null || studentId == null) return;
+    try {
+      await Api().acknowledgeAnnouncement(id, studentId);
+      if (!mounted) return;
+      setState(() {
+        _announcements = _announcements
+            .map((a) => a['id'] == item['id'] ? {...a, 'acknowledged_at': DateTime.now().toIso8601String()} : a)
+            .toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Announcement acknowledged.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    }
   }
 
-  bool _shows(
-    String category, {
-    bool important = false,
-  }) {
-    return _selectedFilter == 'All' ||
-        _selectedFilter == category ||
-        (_selectedFilter == 'Important' && important);
+  String _announcementTimestamp(DateTime? date) {
+    if (date == null) return 'Date and time unavailable';
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final minute = date.minute.toString().padLeft(2, '0');
+    final period = date.hour >= 12 ? 'PM' : 'AM';
+    return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]} '
+        '${date.year} • $hour:$minute $period';
   }
 
   Widget _announcementCard({
@@ -435,7 +407,6 @@ class _ParentAnnouncementsScreenState
     required String title,
     required String description,
     required String date,
-    required bool important,
   }) {
     return Container(
       width: double.infinity,
@@ -444,9 +415,7 @@ class _ParentAnnouncementsScreenState
         color: Colors.black.withOpacity(.32),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: important
-              ? warning.withOpacity(.24)
-              : mint.withOpacity(.10),
+          color: mint.withOpacity(.10),
         ),
       ),
       child: Column(
@@ -487,11 +456,6 @@ class _ParentAnnouncementsScreenState
                           category,
                           iconColor,
                         ),
-                        if (important)
-                          _categoryChip(
-                            'Important',
-                            warning,
-                          ),
                       ],
                     ),
 
@@ -545,31 +509,12 @@ class _ParentAnnouncementsScreenState
               Expanded(
                 child: Text(
                   date,
-                  maxLines: 1,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  softWrap: true,
                   style: GoogleFonts.dmSans(
                     color: Colors.white38,
                     fontSize: 10,
                   ),
                 ),
-              ),
-
-              Text(
-                'Read More',
-                style: GoogleFonts.dmSans(
-                  color: mint,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-
-              const SizedBox(width: 3),
-
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: mint,
-                size: 18,
               ),
             ],
           ),

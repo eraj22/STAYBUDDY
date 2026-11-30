@@ -63,7 +63,7 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
 
   app.get("/api/student/attendance/parent-permissions", requireAuth, requireRole("student"), async (req, res) => {
     const result = await pool.query(`SELECT l.parent_user_id AS parent_id,u.name AS parent_name,
-      COALESCE(p.allowed,false) AS notifications_allowed,p.updated_at
+      COALESCE(p.allowed,true) AS notifications_allowed,p.updated_at
       FROM parent_student_links l JOIN users u ON u.id=l.parent_user_id
       LEFT JOIN student_attendance_notification_permissions p ON p.parent_student_link_id=l.id
       WHERE l.student_user_id=$1 AND l.status='active' ORDER BY u.name,l.id`, [req.user.id]);
@@ -268,6 +268,16 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
     );
     const summary = residents.rows.reduce((acc, row) => { acc.total += 1; if (row.direction === "in") acc.inside += 1; else if (row.direction === "out") acc.outside += 1; else acc.unknown += 1; return acc; }, { total: 0, inside: 0, outside: 0, unknown: 0 });
     const exceptions = await pool.query("SELECT COUNT(*)::int AS open FROM attendance_exceptions WHERE hostel_id=$1 AND status='open'", [hostelId]);
+    // Filters must reflect the hostel layout, not merely the rooms that happen
+    // to have a currently assigned student.
+    const locations = await pool.query(
+      `SELECT DISTINCT COALESCE(NULLIF(TRIM(floor_label),''),'Ground Floor') AS floor_label,
+              room_number
+         FROM rooms
+        WHERE hostel_id=$1
+        ORDER BY floor_label, room_number`,
+      [hostelId],
+    );
     const recentEvents = await pool.query(
       `SELECT e.id,e.student_user_id,u.name AS student_name,
          COALESCE(c.corrected_direction,e.direction) AS direction,
@@ -321,7 +331,7 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
       absent: Math.max(0, residents.rows.length - residentDailyAttendance.length),
       percentage: residents.rows.length === 0 ? 0 : Math.round((residentDailyAttendance.length / residents.rows.length) * 100),
     };
-    res.json({ hostel_id: hostelId, selected_date: selectedDate, summary: { ...summary, open_exceptions: exceptions.rows[0].open }, daily_summary: dailySummary, residents: residents.rows, daily_attendance: residentDailyAttendance, recent_events: recentEvents.rows });
+    res.json({ hostel_id: hostelId, selected_date: selectedDate, summary: { ...summary, open_exceptions: exceptions.rows[0].open }, locations: locations.rows, daily_summary: dailySummary, residents: residents.rows, daily_attendance: residentDailyAttendance, recent_events: recentEvents.rows });
   });
 
   app.get("/api/warden/attendance/analytics", requireAuth, requireRole("warden"), async (req, res) => {
