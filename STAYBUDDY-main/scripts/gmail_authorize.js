@@ -26,7 +26,7 @@ if (!client?.client_id || !client?.client_secret) {
 function setRailwayVariable(name, value, deploy = false) {
   const args = ["variable", "set", "--service", "api", ...(deploy ? [] : ["--skip-deploys"]), "--stdin", name];
   const result = spawnSync("railway.cmd", args, {
-    input: value, encoding: "utf8", shell: true,
+    input: value, encoding: "utf8", shell: true, windowsHide: true,
   });
   if (result.status !== 0) throw new Error(`Could not save ${name} to Railway: ${(result.stderr || result.stdout || "").trim()}`);
 }
@@ -43,6 +43,9 @@ const server = http.createServer(async (req, res) => {
       body: new URLSearchParams({ code, client_id: client.client_id, client_secret: client.client_secret, redirect_uri: redirect, grant_type: "authorization_code" }),
     });
     const tokens = await tokenResponse.json();
+    if (!String(tokens.scope || "").includes("gmail.send")) {
+      throw new Error('Google did not grant "Send email on your behalf". Run this again and tick that checkbox on the Google screen (or choose "Select all").');
+    }
     if (!tokens.refresh_token) throw new Error(`Google did not return a refresh token (${tokens.error_description || tokens.error || "no details"}). Remove StayBuddy's access at https://myaccount.google.com/permissions and run this again.`);
 
     const profile = await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${tokens.access_token}` } })).json();
