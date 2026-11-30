@@ -310,7 +310,7 @@ async function buildLiveContext(pool,user,plan,message="") {
   else if(user?.role === "owner" && plan.intent !== "general_knowledge" &&
     (plan.intent !== "general_support" || /\b(my|owned|owner|hostel)\b/i.test(message)))
     context.push(...await buildOwnerContext(pool,user.id,plan.intent));
-  else if(user && (plan.needs_personal_data || (plan.intent !== "general_knowledge" && /(my|mine|me|i|meri|mera|mujhe)/i.test(message)))) context.push(...(user.role==="parent"
+  else if(user && (plan.needs_personal_data || (plan.intent !== "general_knowledge" && /\b(my|mine|me|i|meri|mera|mujhe)\b/i.test(message)))) context.push(...(user.role==="parent"
     ? await buildParentContext(pool,user.id,plan.intent)
     : user.role==="student" ? await buildStudentContext(pool,user.id,plan.intent) : []));
   if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
@@ -426,11 +426,19 @@ function citation(chunk) {
 async function replyFor(pool,user,message,history,previous,body,signal) {
   const started=Date.now(), appContext=reasoning.safeAppContext(body.app_context);
   const modelProvider=body.provider||'ollama';
-  const plan=await reasoning.understand(message,history,previous,appContext,body.language,modelProvider,signal);
+  let plan=await reasoning.understand(message,history,previous,appContext,body.language,modelProvider,signal);
   if(signal?.aborted) throw signal.reason;
+  // "What is my room?", "do I owe rent?", "meri booking..." are about the user's own
+  // records even when the planner labels them as general knowledge.
+  if(user && /\b(my|mine|me|i|meri|mera|mere|mujhe|hamara)\b/i.test(message)
+    && /(room|bed|rent|fee|booking|hostel|complaint|attendance|warden|payment|invoice|penalt|curfew|mess|bill|due|kamra|kiraya)/i.test(message)) {
+    // The planner's result is read-only, so build an adjusted copy.
+    plan={...plan,intent:plan.intent==='general_knowledge'?'general_support':plan.intent,needs_personal_data:true};
+  }
   let chunks=await retrieveKnowledge(pool,plan.query,user?.role||"all",4,plan.intent);
   if(plan.provider==='faq_router') chunks=chunks.filter(c=>(reasoning.CATEGORIES[plan.intent]||[]).includes(c.category));
   const liveContext=await buildLiveContext(pool,user,plan,message);
+  if(process.env.CHAT_DEBUG==='1') console.log('chat context:',plan.intent,plan.needs_personal_data,liveContext.map(c=>`${c.type}:${(c.records||[]).length}`).join(','));
   if(signal?.aborted) throw signal.reason;
   const generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext,appContext,modelProvider,signal});
   if(signal?.aborted) throw signal.reason;
