@@ -79,13 +79,21 @@ app.post("/api/payments/webhook/stripe", express.raw({ type: "application/json" 
 app.use(express.json({ limit: "16mb" }));
 
 // Connect PostgreSQL
-const pool = new Pool({
-  host:     process.env.DB_HOST,
-  user:     process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  port:     Number(process.env.DB_PORT),
-});
+// Hosted databases (Railway, Neon, Render...) give one DATABASE_URL; local
+// development uses the separate DB_* settings. Set DB_SSL=true when the
+// provider requires SSL from outside its private network.
+const pool = new Pool(process.env.DATABASE_URL
+  ? {
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : undefined,
+    }
+  : {
+      host:     process.env.DB_HOST,
+      user:     process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+      database: process.env.DB_NAME,
+      port:     Number(process.env.DB_PORT),
+    });
 
 // Set search_path on every new connection
 pool.on("connect", (client) => {

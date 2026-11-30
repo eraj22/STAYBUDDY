@@ -5,3 +5,9 @@ node_modules
 **/__pycache__
 **/*.pyc
 STAYBUDDY-main
+# Optional Python/ML services are not needed by the Node API; keep only the
+# complaint CSV that complaint_csv_model.js trains from at startup.
+ml-notebooks/*
+!ml-notebooks/ml_ai_complaint/
+ai-complaint-system
+tests
