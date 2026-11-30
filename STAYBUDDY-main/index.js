@@ -111,13 +111,8 @@ pool.connect((err, client, release) => {
 });
 
 // â”€â”€ Email transporter (Gmail App Password) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+// Brevo's HTTPS API when BREVO_API_KEY is set (hosts that block SMTP), else Gmail SMTP.
+const transporter = require("./email_sender").createMailer();
 
 // In-memory OTP store: email -> { otp, expiresAt }
 const otpStore = new Map();
