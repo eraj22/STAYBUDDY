@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const path = require("node:path");
 const reasoning = require("./chat_reasoning");
 const { registerChatSupportRoutes } = require("./chat_support_routes");
+const roleAssistant = require("./role_assistant");
 
 function cleanText(value, maximum = 4000) {
   return String(value || "").trim().slice(0, maximum);
@@ -78,12 +79,12 @@ async function retrieveKnowledge(pool, query, role, limit = 6, intent = "general
   return result.rows;
 }
 
-async function buildStudentContext(pool, userId, intent) {
+async function buildStudentContext(pool, userId, intent, message = "") {
   const context = [];
   // A compact summary of the student's own stay so personal questions such as
   // "what is my room?" or "do I owe rent?" can be answered for any intent.
   const stay = await pool.query(
-    `SELECT h.name AS hostel_name,h.city,r.floor_label,r.room_number,b.bed_number,b.status AS booking_status,b.check_in,b.check_out,
+    `SELECT h.id AS hostel_id,h.name AS hostel_name,h.city,r.floor_label,r.room_number,b.bed_number,b.status AS booking_status,b.check_in,b.check_out,
             (SELECT COALESCE(SUM(GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0)),0)
                FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id
               WHERE a.student_user_id=b.user_id AND i.status NOT IN ('paid','cancelled','void')) AS outstanding_rent_pkr,
@@ -134,6 +135,7 @@ async function buildStudentContext(pool, userId, intent) {
     );
     context.push({ type: "attendance", records: attendance.rows });
   }
+  context.push(...await roleAssistant.studentExtraContext(pool, userId, message, intent));
   return context;
 }
 
@@ -221,7 +223,7 @@ async function buildWardenContext(pool, userId, intent) {
   return context;
 }
 
-async function buildOwnerContext(pool, userId, intent) {
+async function buildOwnerContext(pool, userId, intent, message = "") {
   const owned = await pool.query(`SELECT h.id,h.name,h.city,h.available_capacity,
       COALESCE(s.enabled,false) AS attendance_policy_enabled,s.earliest_exit_time,s.curfew_time
     FROM hostel_owners ho JOIN hostels h ON h.id=ho.hostel_id
@@ -268,6 +270,9 @@ async function buildOwnerContext(pool, userId, intent) {
       WHERE h.id=ANY($1::int[]) GROUP BY h.id,h.name,b.status ORDER BY h.id,b.status`, [hostelIds]);
     context.push({ type: "owner_booking_summary", records: summary.rows });
   }
+  // Owner-only details: verification status, pending bookings, rooms/beds,
+  // students, wardens, unpaid rent and complaints (only what the message asks about).
+  context.push(...await roleAssistant.ownerExtraContext(pool, hostelIds, message, intent));
   return context;
 }
 
@@ -307,12 +312,14 @@ async function buildLiveContext(pool,user,plan,message="") {
   if(user?.role === "warden" && plan.intent !== "general_knowledge" &&
     (plan.intent !== "general_support" || /\b(my|assigned|warden|hostel|appeal)\b/i.test(message)))
     context.push(...await buildWardenContext(pool,user.id,plan.intent));
-  else if(user?.role === "owner" && plan.intent !== "general_knowledge" &&
-    (plan.intent !== "general_support" || /\b(my|owned|owner|hostel)\b/i.test(message)))
-    context.push(...await buildOwnerContext(pool,user.id,plan.intent));
+  else if(user?.role === "owner" &&
+    (!["general_knowledge","general_support"].includes(plan.intent) || roleAssistant.isOwnerOperational(message)))
+    context.push(...await buildOwnerContext(pool,user.id,plan.intent,message));
+  else if(user?.role === "student" && /\b(complain\w*|report|sos|emergency|unsafe|danger|help me|favou?rites?|save|saved|penalt\w*|fines?|room change|change (my )?(room|bed)|rent|dues?)\b/i.test(message))
+    context.push(...await buildStudentContext(pool,user.id,plan.intent,message));
   else if(user && (plan.needs_personal_data || (plan.intent !== "general_knowledge" && /\b(my|mine|me|i|meri|mera|mujhe)\b/i.test(message)))) context.push(...(user.role==="parent"
     ? await buildParentContext(pool,user.id,plan.intent)
-    : user.role==="student" ? await buildStudentContext(pool,user.id,plan.intent) : []));
+    : user.role==="student" ? await buildStudentContext(pool,user.id,plan.intent,message) : []));
   if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
   if(!user && plan.needs_personal_data) context.push({type:"access",records:[],note:"Guest: sign in for account information."});
   return context;
@@ -379,6 +386,8 @@ function personalActionSuggestions(user, plan, message, liveContext) {
       label: `${enable ? "Enable" : "Disable"} attendance policy for ${hostel.name}`,
       method: "PUT", path: `/api/staff/hostels/${hostel.id}/attendance-policy`, body: { enabled: enable }, requires_confirmation: true });
   }
+  if (user.role === "owner") actions.push(...roleAssistant.ownerActions(message, liveContext));
+  if (user.role === "student") actions.push(...roleAssistant.studentActions(message, plan, liveContext));
   return actions;
 }
 
@@ -440,7 +449,15 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   const liveContext=await buildLiveContext(pool,user,plan,message);
   if(process.env.CHAT_DEBUG==='1') console.log('chat context:',plan.intent,plan.needs_personal_data,liveContext.map(c=>`${c.type}:${(c.records||[]).length}`).join(','));
   if(signal?.aborted) throw signal.reason;
-  const generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext,appContext,modelProvider,signal});
+  // Work out the confirm-first actions before answering, so the answer can
+  // point to them instead of saying "I can't do that".
+  const personalActions=personalActionSuggestions(user,plan,message,liveContext);
+  const offered=personalActions.filter(a=>a.type==="api").map(a=>a.label);
+  const screens=personalActions.filter(a=>a.type==="navigate").map(a=>a.label);
+  const answerContext=offered.length||screens.length?[...liveContext,{type:"assistant_buttons_shown_to_user",
+    records:[...offered.map(label=>({action_button:label})),...screens.map(label=>({open_screen_button:label}))],
+    note:"The app shows these as buttons under your answer. Action buttons run only after the user taps them and confirms. Never say you cannot do these; briefly say the user can tap the button and will be asked to confirm. Do not list manual steps for them."}]:liveContext;
+  const generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext:answerContext,appContext,modelProvider,signal});
   if(signal?.aborted) throw signal.reason;
   const hostels=liveContext.find(c=>c.type==="hostel_search");
   const samplePriceNote=hostels?.records.find(h=>h.price_note)?.price_note;
@@ -450,14 +467,24 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
     generated.reply += `\n\n${samplePriceNote}`;
   }
   const used=new Set(generated.used.map(String));
-  const actions=[...actionSuggestions(plan.intent,user?.role||"guest"),...personalActionSuggestions(user,plan,message,liveContext)];
+  const actions=[...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions];
   if(generated.escalation||plan.discrepancy) {
     if(!actions.some(a=>a.type==="escalate")) actions.push({type:"escalate",target:"human_support",label:"Ask human support",requires_confirmation:true});
   }
   for(const h of hostels?.records||[]) actions.push({type:"navigate",target:"hostel_details",label:h.name,hostel_id:h.id});
-  if(user?.role==="student") for(const c of liveContext.find(s=>s.type==="complaints")?.records||[]) {
+  // Comment buttons only for the complaint the student names, or else their two latest open ones.
+  const namedComplaint=(String(message).match(/complaint\s*#?\s*(\d+)/i)||[])[1];
+  const commentable=(liveContext.find(s=>s.type==="complaints")?.records||[])
+    .filter(c=>namedComplaint?String(c.id)===namedComplaint:!["resolved","closed"].includes(c.status)).slice(0,2);
+  if(user?.role==="student") for(const c of commentable) {
     actions.push({type:"api",id:actionId("complaint_comment",c.id),target:"complaint_comment",label:"Add a comment to complaint "+c.id,method:"POST",
       path:"/api/chat/complaints/"+c.id+"/comments",required_fields:["message"],requires_confirmation:true});
+  }
+  // Tell the user the assistant can act for them, and that nothing happens without a confirmation.
+  if(actions.some(a=>a.type==="api") && !generated.unavailable) {
+    generated.reply += plan.language==="ur"
+      ? "\n\nمیں یہ کام آپ کے لیے کر سکتا ہوں: نیچے بٹن دبائیں، پہلے آپ سے تصدیق لی جائے گی۔"
+      : "\n\nI can do this for you: tap a button below and I'll ask you to confirm before anything happens.";
   }
   const metadata={provider:generated.provider,llm_model:generated.model,service_unavailable:generated.unavailable,
     grounded:generated.grounded,answer_kind:generated.answer_kind,uncertain:generated.uncertain,confidence:null,
@@ -497,8 +524,10 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
     res.status(201).json({ session: result.rows[0], quick_options: req.user.role === "warden"
       ? ["My assigned hostel", "Attendance and pending appeals", "Booking queue", "Complaint queue", "Fee receipt review", "Human support"]
       : req.user.role === "owner"
-        ? ["My hostels", "Current resident attendance", "Fee summary", "Booking summary", "Enable attendance policy", "Human support"]
-      : ["Find hostels", "Booking help", "Fee information", "Track complaint", "Attendance help", "Human support"] });
+        ? ["Pending booking requests", "Free beds in my hostels", "Unpaid rent this month", "Open complaints", "My wardens", "Verification status"]
+      : req.user.role === "student"
+        ? ["Find hostels near FAST Islamabad", "My rent and penalties", "Report a problem in my room", "Track my complaints", "My saved hostels", "Request a room change"]
+        : ["Find hostels", "Booking help", "Fee information", "Track complaint", "Attendance help", "Human support"] });
   });
 
   app.get("/api/chat/sessions", requireAuth, requireChatRole, async (req, res) => {

@@ -12,6 +12,19 @@ import '../widgets/feature_ui.dart' show showSnack, promptText, errorText, asInt
 import '../widgets/voice_input_sheet.dart';
 import 'hostel_detail_screen.dart';
 import 'my_bookings_screen.dart';
+import 'owner/complaints/owner_complaints_screen.dart';
+import 'owner/credentials/owner_credentials_screen.dart';
+import 'owner/fees/owner_fees_screen.dart';
+import 'owner/rooms/owner_rooms_screen.dart';
+import 'owner/students/owner_students_screen.dart';
+import 'owner/verification/owner_verification_screen.dart';
+import 'owner/wardens/add_warden_screen.dart';
+import 'owner/wardens/owner_wardens_screen.dart';
+import 'student_bed_availability_screen.dart';
+import 'student_features/favourites_screen.dart';
+import 'student_features/student_complaints_screen.dart';
+import 'student_features/student_emergency_screen.dart';
+import 'student_features/student_search_screen.dart';
 
 /// The authenticated StayBuddy AI assistant. The backend supplies the RAG
 /// answer and only role-authorized account information for the current user.
@@ -298,18 +311,99 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   Future<void> _performAction(Map<String, dynamic> action) async {
     final actionBody = action['body'] is Map ? Map<String, dynamic>.from(action['body'] as Map) : <String, dynamic>{};
+    final prefill = action['prefill'] is Map ? Map<String, dynamic>.from(action['prefill'] as Map) : const <String, dynamic>{};
     for (final requiredField in List<String>.from(action['required_fields'] as List? ?? const [])) {
-      final answer = await _prompt('Enter ${requiredField.replaceAll('_', ' ')}');
+      final answer = await _prompt(_fieldLabel(requiredField), initial: prefill[requiredField]?.toString());
       if (answer == null || answer.trim().isEmpty) return;
       actionBody[requiredField] = answer.trim();
     }
-    if (!await _confirm('Confirm: ${action['label'] ?? 'this action'}?')) return;
+    final label = action['label']?.toString() ?? 'do this';
+    final what = label.isEmpty ? label : '${label[0].toLowerCase()}${label.substring(1)}';
+    if (!await _confirm('Do you want me to $what?', urgent: action['urgent'] == true)) return;
     try {
-      await _api.executeAssistantAction({...action, 'body': actionBody});
-      _showSuccess('Action completed.');
+      final result = await _api.executeAssistantAction({...action, 'body': actionBody});
+      if (!mounted) return;
+      final password = result['temporary_password']?.toString();
+      final done = action['success_message']?.toString() ?? 'Done.';
+      if (password != null && password.isNotEmpty) {
+        await _showResult(done, 'Hostel access password for ${result['student_name'] ?? 'the student'}:', password,
+            'Share it with the student privately. They use it in My Bookings to pick a bed.');
+      } else {
+        _showSuccess(done);
+      }
     } catch (error) {
       _showError(_messageFor(error));
     }
+  }
+
+  String _fieldLabel(String field) => switch (field) {
+        'description' => 'Describe the problem',
+        'message' => 'Your reply',
+        _ => 'Enter ${field.replaceAll('_', ' ')}',
+      };
+
+  Future<void> _showResult(String title, String label, String value, String hint) => showDialog<void>(
+        context: context,
+        useRootNavigator: false,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label),
+            const SizedBox(height: 8),
+            SelectableText(value, style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.tealMint)),
+            const SizedBox(height: 8),
+            Text(hint, style: const TextStyle(fontSize: 12)),
+          ]),
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
+      );
+
+  /// Opens the screen a "navigate" suggestion points to. Returns false for
+  /// targets this role can't open from chat (the button is then hidden).
+  bool _canOpen(Map<String, dynamic> action) => _screenFor(action) != null;
+
+  Widget? _screenFor(Map<String, dynamic> action) {
+    final hostelName = action['hostel_name']?.toString() ?? '';
+    final hostelId = asInt(action['hostel_id']);
+    switch (action['target']?.toString()) {
+      case 'owner_credentials':
+      case 'owner_bookings':
+        return _role == 'owner' ? OwnerCredentialsScreen(hostelName: hostelName) : null;
+      case 'owner_rooms':
+        return _role == 'owner' ? OwnerRoomsScreen(hostelName: hostelName) : null;
+      case 'owner_students':
+        return _role == 'owner' ? OwnerStudentsScreen(hostelName: hostelName) : null;
+      case 'owner_wardens':
+        return _role == 'owner' ? OwnerWardensScreen(hostelName: hostelName) : null;
+      case 'owner_add_warden':
+        if (_role != 'owner') return null;
+        return hostelId != null ? AddWardenScreen(hostelId: hostelId, hostelName: hostelName) : OwnerWardensScreen(hostelName: hostelName);
+      case 'owner_fees':
+        return _role == 'owner' ? OwnerFeesScreen(hostelName: hostelName) : null;
+      case 'owner_complaints':
+        return _role == 'owner' ? OwnerComplaintsScreen(hostelName: hostelName) : null;
+      case 'owner_verification':
+        return _role == 'owner' ? const OwnerVerificationScreen() : null;
+      case 'hostel_search':
+        return _role == 'student' ? const StudentSearchScreen() : null;
+      case 'hostel_details':
+        return hostelId == null ? null : HostelDetailScreen(id: hostelId);
+      case 'my_bookings':
+        return _role == 'student' ? const MyBookingsScreen() : null;
+      case 'complaints':
+        return _role == 'student' ? const StudentComplaintsScreen() : null;
+      case 'favourites':
+        return _role == 'student' ? const FavouritesScreen() : null;
+      case 'room_change':
+        return _role == 'student' && hostelId != null ? StudentBedAvailabilityScreen(hostelId: hostelId, hostelName: hostelName) : null;
+      default:
+        return null;
+    }
+  }
+
+  void _open(Map<String, dynamic> action) {
+    final screen = _screenFor(action);
+    if (screen != null) Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
   Future<void> _feedback(int id, bool helpful) async {
@@ -321,17 +415,21 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     }
   }
 
-  Future<bool> _confirm(String text) async => await showDialog<bool>(
+  Future<bool> _confirm(String text, {bool urgent = false}) async => await showDialog<bool>(
     context: context,
     useRootNavigator: false,
-    builder: (context) => AlertDialog(title: const Text('Confirm action'), content: Text(text), actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirm')),
+    builder: (context) => AlertDialog(title: const Text('Please confirm'), content: Text(text), actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No, cancel')),
+      FilledButton(
+        style: urgent ? FilledButton.styleFrom(backgroundColor: Colors.red.shade700) : null,
+        onPressed: () => Navigator.pop(context, true),
+        child: const Text('Yes, do it'),
+      ),
     ]),
   ) ?? false;
 
-  Future<String?> _prompt(String label) async {
-    final controller = TextEditingController();
+  Future<String?> _prompt(String label, {String? initial}) async {
+    final controller = TextEditingController(text: initial ?? '');
     final value = await showDialog<String>(
       context: context,
       useRootNavigator: false,
@@ -397,6 +495,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ])),
         ]),
         actions: [
+          if (_role == 'student')
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: FilledButton(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudentEmergencyScreen())),
+                style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(0, 34)),
+                child: const Text('SOS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+              ),
+            ),
           TextButton(
             onPressed: () => setState(() => _language = _language == 'en' ? 'ur' : 'en'),
             style: TextButton.styleFrom(foregroundColor: Colors.white),
@@ -603,7 +710,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   Widget _bubble(Map<String, dynamic> message) {
     final assistant = message['role'] == 'assistant';
     final metadata = message['metadata'] is Map ? Map<String, dynamic>.from(message['metadata'] as Map) : <String, dynamic>{};
-    final actions = (metadata['actions'] as List? ?? const []).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).where((item) => item['type'] == 'api').toList();
+    final allActions = (metadata['actions'] as List? ?? const []).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    final actions = allActions.where((item) => item['type'] == 'api').toList();
+    final seenTargets = <String>{};
+    final screens = allActions
+        .where((item) => item['type'] == 'navigate' && _canOpen(item) && seenTargets.add('${item['target']}:${item['hostel_id'] ?? ''}'))
+        .take(4)
+        .toList();
     final id = int.tryParse(message['id']?.toString() ?? '');
     return Align(
       alignment: assistant ? Alignment.centerLeft : Alignment.centerRight,
@@ -640,7 +753,22 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           Text(message['content']?.toString() ?? '', style: GoogleFonts.dmSans(height: 1.5, fontSize: 13, color: Colors.white)),
           if (assistant && actions.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: actions.map((action) => OutlinedButton.icon(onPressed: () => _performAction(action), icon: const Icon(Icons.verified_user_outlined, size: 16), label: Text(action['label']?.toString() ?? 'Confirm action'))).toList()),
+            Wrap(spacing: 8, runSpacing: 8, children: actions.map((action) => OutlinedButton.icon(
+              onPressed: () => _performAction(action),
+              style: action['urgent'] == true
+                  ? OutlinedButton.styleFrom(foregroundColor: Colors.white, backgroundColor: Colors.red.shade700, side: BorderSide.none)
+                  : OutlinedButton.styleFrom(foregroundColor: Colors.white, backgroundColor: AppTheme.teal.withOpacity(.55), side: const BorderSide(color: AppTheme.tealMint)),
+              icon: Icon(action['urgent'] == true ? Icons.sos_rounded : Icons.verified_user_outlined, size: 16),
+              label: Text(action['label']?.toString() ?? 'Confirm action'),
+            )).toList()),
+          ],
+          if (assistant && screens.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: screens.map((action) => ActionChip(
+              avatar: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: Text(action['label']?.toString() ?? 'Open'),
+              onPressed: () => _open(action),
+            )).toList()),
           ],
           if (assistant && message['pending'] != true) ...[
             Builder(builder: (_) {

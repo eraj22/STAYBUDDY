@@ -224,7 +224,11 @@ class Api {
     final body = action['body'] is Map
         ? Map<String, dynamic>.from(action['body'] as Map)
         : <String, dynamic>{};
-    final headers = await _authHeaders();
+    final headers = {...await _authHeaders()};
+    // Actions that create records (complaint, SOS) carry a one-time key so a
+    // double tap or retry never creates a duplicate.
+    final idempotencyKey = action['idempotency_key']?.toString();
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) headers['Idempotency-Key'] = idempotencyKey;
     final uri = Uri.parse('$_base$path');
     late final http_raw.Response response;
     switch (method) {
