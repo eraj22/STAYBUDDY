@@ -67,10 +67,75 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
   bool _refreshing = false;
 
+  /// All hostels owned by this owner. When there is more than one, the hostel
+  /// card offers a switcher; every owner screen follows the chosen hostel.
+  List<Map<String, dynamic>> _ownedHostels = const [];
+
   @override
   void initState() {
     super.initState();
     _loadDashboard();
+    _loadOwnedHostels();
+  }
+
+  Future<void> _loadOwnedHostels() async {
+    try {
+      final rows = await Api().getOwnerHostels();
+      if (!mounted) return;
+      setState(() => _ownedHostels = rows.whereType<Map>().map((h) => Map<String, dynamic>.from(h)).toList());
+    } catch (_) {
+      // The switcher is optional; the dashboard still works without it.
+    }
+  }
+
+  Future<void> _switchHostel() async {
+    final current = widget.hostelName.trim().toLowerCase();
+    final chosen = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: const Color(0xFF0B3B3C),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+              child: Text('Your hostels (${_ownedHostels.length})',
+                  style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
+            for (final hostel in _ownedHostels)
+              ListTile(
+                leading: const Icon(Icons.apartment_rounded, color: Colors.white),
+                title: Text('${hostel['name'] ?? 'Hostel'}', style: const TextStyle(color: Colors.white)),
+                subtitle: Text(
+                  '${hostel['area'] ?? hostel['city'] ?? ''} · ${hostel['hostel_type'] ?? ''}',
+                  style: TextStyle(color: Colors.white.withOpacity(0.65)),
+                ),
+                trailing: '${hostel['name']}'.trim().toLowerCase() == current
+                    ? const Icon(Icons.check_circle_rounded, color: AppTheme.tealMint)
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, hostel),
+              ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    if ('${chosen['name']}'.trim().toLowerCase() == current) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OwnerDashboardScreen(
+          ownerName: widget.ownerName,
+          ownerEmail: widget.ownerEmail,
+          hostelName: chosen['name']?.toString() ?? 'My Hostel',
+          hostelType: chosen['hostel_type']?.toString() ?? '',
+          city: chosen['city']?.toString() ?? '',
+          address: chosen['address']?.toString() ?? '',
+        ),
+      ),
+    );
   }
 
   int _asInt(dynamic value) {
@@ -979,6 +1044,35 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               ),
 
               const SizedBox(width: 10),
+
+              if (_ownedHostels.length > 1) ...[
+                Tooltip(
+                  message: 'Switch hostel',
+                  child: InkWell(
+                    onTap: _switchHostel,
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 15),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_ownedHostels.length} hostels',
+                            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
 
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
