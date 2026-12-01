@@ -13,6 +13,8 @@ import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_hostel_success_screen.dart';
+import '../widgets/step_next_arrow.dart';
+import '../utils/file_upload.dart';
 
 // =============================================================================
 // COLORS
@@ -296,6 +298,30 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
   XFile? _commonImage;
   XFile? _walkthroughVideo;
 
+  /// Verification documents for the StayBuddy admin (only the admin sees them).
+  /// Key = document type sent to the server (linked to the admin checklist).
+  static const _docSpecs = <(String, String, String, IconData, bool)>[
+    ('owner_cnic', 'Owner CNIC', 'Front and back of your CNIC (PDF, JPG or PNG)', Icons.badge_rounded, true),
+    ('ownership_proof', 'Ownership deed or lease agreement', 'Proof that you own or lease the property', Icons.description_rounded, true),
+    ('fire_safety_certificate', 'Fire safety certificate / photos', 'Extinguishers, exits or a certificate', Icons.local_fire_department_rounded, false),
+    ('building_approval', 'Building / electrical approval', 'Any building or electrical safety document', Icons.domain_verification_rounded, false),
+  ];
+  final Map<String, PickedUpload> _docs = {};
+
+  Future<void> _pickDocument(String type, String label) async {
+    try {
+      final file = await pickPdfOrImage(title: 'Choose $label');
+      if (file == null || !mounted) return;
+      setState(() {
+        _docs[type] = file;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   String? _error;
 
   late final AnimationController _anim;
@@ -343,6 +369,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
       imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 1600,
     );
 
     if (file == null || !mounted) {
@@ -362,6 +390,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
       imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 1600,
     );
 
     if (file == null || !mounted) {
@@ -381,6 +411,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
       imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 1600,
     );
 
     if (file == null || !mounted) {
@@ -429,6 +461,13 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
 
       return;
     }
+    final missingDocs = _docSpecs.where((d) => d.$5 && !_docs.containsKey(d.$1)).map((d) => d.$2).toList();
+    if (missingDocs.isNotEmpty) {
+      setState(() {
+        _error = 'Please upload: ${missingDocs.join(' and ')}. The StayBuddy admin needs them to verify your hostel.';
+      });
+      return;
+    }
 
     setState(() {
       _error = null;
@@ -452,14 +491,25 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
     }
 
     final selectedMedia = <Map<String, dynamic>>[];
-    for (final entry in [
-      (_exteriorImage, 'Hostel exterior'),
-      (_roomImage, 'Room'),
-      (_commonImage, 'Common area'),
-    ]) {
-      final item = await toMedia(entry.$1, entry.$2);
-      if (item != null) selectedMedia.add(item);
+    try {
+      for (final entry in [
+        (_exteriorImage, 'Hostel exterior'),
+        (_roomImage, 'Room'),
+        (_commonImage, 'Common area'),
+      ]) {
+        final item = await toMedia(entry.$1, entry.$2);
+        if (item != null) selectedMedia.add(item);
+      }
+    } catch (error) {
+      // Previously this error was swallowed and the button appeared to do nothing.
+      if (!mounted) return;
+      setState(() {
+        _error = '${error.toString().replaceFirst('Exception: ', '')} '
+            'Choose a smaller photo (a JPG photo instead of a screenshot usually works).';
+      });
+      return;
     }
+    if (!mounted) return;
 
     saveDraftNow();
     Navigator.push(
@@ -504,6 +554,10 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
           fineDetails: widget.fineDetails,
           additionalRules: widget.additionalRules,
           media: selectedMedia,
+          verificationDocuments: [
+            for (final spec in _docSpecs)
+              if (_docs[spec.$1] != null) (spec.$1, spec.$2, _docs[spec.$1]!),
+          ],
         ),
       ),
     );
@@ -591,6 +645,8 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              const StepNextArrow(),
             ],
           ),
 
@@ -751,7 +807,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
             _uploadCard(
               icon: Icons.home_rounded,
               title: 'Hostel Exterior',
-              subtitle: 'Main building front view',
+              subtitle: 'Main building front view · photo, max 1.5 MB',
               uploaded: _hasExterior,
               requiredFile: true,
               fileName: _exteriorImage?.name,
@@ -770,7 +826,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
             _uploadCard(
               icon: Icons.bed_rounded,
               title: 'Room Photos',
-              subtitle: 'Interior room view',
+              subtitle: 'Interior room view · photo, max 1.5 MB',
               uploaded: _hasRoom,
               fileName: _roomImage?.name,
               onTap: _pickRoom,
@@ -788,7 +844,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
             _uploadCard(
               icon: Icons.weekend_rounded,
               title: 'Common Areas',
-              subtitle: 'Lounge, dining and corridors',
+              subtitle: 'Lounge, dining and corridors · photo, max 1.5 MB',
               uploaded: _hasCommon,
               fileName: _commonImage?.name,
               onTap: _pickCommon,
@@ -820,6 +876,34 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               },
             ),
 
+            const SizedBox(height: 22),
+
+            Text(
+              'Verification documents',
+              style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Only the StayBuddy admin sees these. PDF, JPG or PNG, up to 5 MB each.',
+              style: GoogleFonts.dmSans(color: Colors.white.withOpacity(0.70), fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+
+            for (final spec in _docSpecs) ...[
+              _uploadCard(
+                icon: spec.$4,
+                title: spec.$2,
+                subtitle: spec.$3,
+                uploaded: _docs.containsKey(spec.$1),
+                optional: !spec.$5,
+                requiredFile: spec.$5,
+                fileName: _docs[spec.$1]?.name,
+                onTap: () => _pickDocument(spec.$1, spec.$2),
+                onRemove: () => setState(() => _docs.remove(spec.$1)),
+              ),
+              const SizedBox(height: 10),
+            ],
+
             if (_error != null) ...[
               const SizedBox(height: 14),
               _errorBox(_error!),
@@ -831,7 +915,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                onPressed: _next,
+                onPressed: StepNav.register(context, _next),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.teal,
                   foregroundColor: Colors.white,
@@ -1123,6 +1207,9 @@ class OwnerStepReview extends StatefulWidget {
   final List<String> additionalRules;
   final List<Map<String, dynamic>> media;
 
+  /// Verification documents chosen on step 9: (type, label, file).
+  final List<(String, String, PickedUpload)> verificationDocuments;
+
   const OwnerStepReview({
     super.key,
     required this.ownerEmail,
@@ -1163,6 +1250,7 @@ class OwnerStepReview extends StatefulWidget {
     required this.fineDetails,
     required this.additionalRules,
     this.media = const [],
+    this.verificationDocuments = const [],
   });
 
   @override
@@ -1356,7 +1444,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
         );
         return;
       }
-      await Api().registerHostel(
+      final registered = await Api().registerHostel(
         name: widget.hostelName,
         hostelType: widget.hostelType,
         city: widget.city,
@@ -1409,6 +1497,35 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
         rooms: OwnerRoomSetupDraft.rooms,
         media: widget.media,
       );
+
+      // Attach the verification documents to the new application so the
+      // admin sees them as soon as the hostel is submitted.
+      final hostelData = registered['hostel'];
+      final applicationId = hostelData is Map ? hostelData['verification_application_id'] : null;
+      final failedDocs = <String>[];
+      if (applicationId != null) {
+        for (final (type, label, file) in widget.verificationDocuments) {
+          try {
+            await Api().postJson('/api/owner/verification-applications/$applicationId/documents', {
+              'document_type': type,
+              'filename': file.name,
+              'content_type': file.contentType,
+              'content_base64': file.base64,
+            });
+          } catch (_) {
+            failedDocs.add(label);
+          }
+        }
+      } else if (widget.verificationDocuments.isNotEmpty) {
+        failedDocs.addAll(widget.verificationDocuments.map((d) => d.$2));
+      }
+      if (failedDocs.isNotEmpty && mounted) {
+        _showToast(
+          'Hostel submitted, but these documents could not be uploaded: ${failedDocs.join(', ')}. '
+          'Add them from Verification Status in your dashboard menu.',
+          error: true,
+        );
+      }
 
       await OwnerRegistrationDraft.clear(widget.ownerEmail);
       OwnerAttendanceBoundaryDraft.clear();

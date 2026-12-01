@@ -1545,6 +1545,21 @@ registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt
 registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification });
 // Caste is no longer collected for roommate matching; clear any stored values.
 pool.query("UPDATE student_room_preferences SET caste_preference=NULL WHERE caste_preference IS NOT NULL").catch(() => {});
+// A hostel is visible to students only after the admin approves it: every
+// "published" hostel must also be verified. Fix any old rows, then let the
+// database enforce the rule so no code path can publish an unapproved hostel.
+(async () => {
+  try {
+    await pool.query("UPDATE hostels SET publication_status='submitted', updated_at=NOW() WHERE publication_status='published' AND verified=false");
+    await pool.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='hostels_published_requires_verified') THEN
+        ALTER TABLE hostels ADD CONSTRAINT hostels_published_requires_verified CHECK (publication_status <> 'published' OR verified);
+      END IF;
+    END $$;`);
+  } catch (error) {
+    console.error("Hostel publish rule setup failed:", error.message);
+  }
+})();
 registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, hashPassword });
 registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt });
 registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });

@@ -59,7 +59,7 @@ class _FavouritesScreenState extends State<FavouritesScreen> {
   Future<void> _moveToList(Map<String, dynamic> fav, List<Map<String, dynamic>> lists) async {
     final favId = asInt(fav['favorite_id'])!;
     final currentLists = lists.where((l) => _api.listOf(l['items']).any((i) => asInt(i['favorite_id']) == favId)).map((l) => asInt(l['id'])).toSet();
-    final chosen = await showModalBottomSheet<int>(
+    final chosen = await showFeatureSheet<int>(
       context: context,
       backgroundColor: FX.sheet,
       builder: (ctx) => ListView(

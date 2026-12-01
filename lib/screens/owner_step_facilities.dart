@@ -8,6 +8,7 @@ import '../models/owner_room_setup_draft.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_steps_mess_safety_rules.dart';
+import '../widgets/step_next_arrow.dart';
 
 class OwnerStepFacilities extends StatefulWidget {
   final OwnerSectionEdit? edit;
@@ -796,6 +797,10 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                   ],
                 ),
               ),
+            if (widget.edit == null) ...[
+              const SizedBox(width: 8),
+              const StepNextArrow(),
+            ],
           ],
         ),
 
@@ -1479,6 +1484,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
   // ===========================================================================
 
   Widget _buildNextButton() {
+    StepNav.register(context, _next);
     return SizedBox(
       width: double.infinity,
       height: 50,

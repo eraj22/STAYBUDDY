@@ -56,26 +56,21 @@ class StayBuddyStudentApp extends StatelessWidget {
       title: "StayBuddy",
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      // The app Navigator and ScaffoldMessenger live inside the phone frame.
-      // Their overlays (dialogs, sheets, menus and SnackBars) therefore can
-      // never expand to the surrounding desktop browser canvas.
-      home: ResponsiveShell(
-        child: ScaffoldMessenger(
-          key: appMessengerKey,
-          child: Navigator(
-            key: appNavigatorKey,
-            initialRoute: Routes.splash,
-            onGenerateRoute: (settings) {
-              final routeBuilder = appRoutes[settings.name];
-              if (routeBuilder == null) return null;
-              return MaterialPageRoute<void>(
-                settings: settings,
-                builder: routeBuilder,
-              );
-            },
-          ),
-        ),
-      ),
+      // The app's root Navigator is placed inside the phone frame via
+      // [builder], so every overlay (dialogs, date pickers, sheets, menus and
+      // SnackBars) opens inside the frame instead of across the whole browser.
+      navigatorKey: appNavigatorKey,
+      scaffoldMessengerKey: appMessengerKey,
+      initialRoute: Routes.splash,
+      onGenerateRoute: (settings) {
+        final routeBuilder = appRoutes[settings.name];
+        if (routeBuilder == null) return null;
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: routeBuilder,
+        );
+      },
+      builder: (context, child) => ResponsiveShell(child: child ?? const SizedBox.shrink()),
     );
   }
 }

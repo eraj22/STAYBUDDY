@@ -8,6 +8,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 
 import 'owner_step_images.dart';
+import '../widgets/step_next_arrow.dart';
 
 // =============================================================================
 // COLORS
@@ -172,6 +173,10 @@ class _StepHeader extends StatelessWidget {
                   ),
                 ),
               ),
+            if (!editing) ...[
+              const SizedBox(width: 8),
+              const StepNextArrow(),
+            ],
           ],
         ),
 
@@ -694,16 +699,20 @@ Widget _nextBtn(
   Widget next, {
   bool Function()? canContinue,
 }) {
+  void go() {
+    if (canContinue != null && !canContinue()) return;
+    FocusScope.of(context).unfocus();
+
+    Navigator.push(context, MaterialPageRoute(builder: (_) => next));
+  }
+
+  // The header's → arrow runs exactly the same action.
+  StepNav.register(context, go);
   return SizedBox(
     width: double.infinity,
     height: 50,
     child: ElevatedButton(
-      onPressed: () {
-        if (canContinue != null && !canContinue()) return;
-        FocusScope.of(context).unfocus();
-
-        Navigator.push(context, MaterialPageRoute(builder: (_) => next));
-      },
+      onPressed: go,
       style: ElevatedButton.styleFrom(
         backgroundColor: AppTheme.teal,
         foregroundColor: Colors.white,
@@ -1838,13 +1847,17 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
           if (_attendance) ...[
             _label('Attendance methods', icon: Icons.how_to_reg_rounded),
             const Text(
-              'Select all methods used at your hostel.',
+              'Select all methods used at your hostel. Only QR-Based check-in is '
+              'tracked inside StayBuddy (gate scans, curfew checks and alerts to '
+              'parents); the other methods are shown on your profile for information.',
               style: TextStyle(color: Colors.white70, fontSize: 12),
             ),
             const SizedBox(height: 8),
             ..._attendanceOptions.entries.map(
               (entry) => _check(
-                entry.key,
+                entry.key == 'QR-Based (StayBuddy)'
+                    ? entry.key
+                    : '${entry.key} (information only)',
                 _attendanceMethods.contains(entry.key),
                 (enabled) => setState(() {
                   final methods = _attendanceMethods;
@@ -1858,6 +1871,31 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
                 icon: entry.value,
               ),
             ),
+            if (!_attendanceMethods.contains('QR-Based (StayBuddy)'))
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0x33FFCA70),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0x66FFCA70)),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded, color: Color(0xFFFFCA70), size: 18),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Without QR-Based (StayBuddy), StayBuddy cannot record gate '
+                        'check-ins, check curfew, or alert parents about late or '
+                        'missed returns.',
+                        style: TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 12),
           ],
 

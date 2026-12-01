@@ -14,7 +14,9 @@ function normalizeProfilePatch(body, { isValidHostelPhone, isValidHostelEmail })
     if (key==='longitude' && Math.abs(Number(value))>180) throw fail('Invalid longitude.');
     if (key==='contact_phone' && !isValidHostelPhone(value)) throw fail('Hostel phone must be 03XXXXXXXXX or +923XXXXXXXXX.');
     if (key==='contact_email' && !isValidHostelEmail(value)) throw fail('Enter a valid hostel email address.');
-    if (key==='publication_status' && !['draft','submitted','published','suspended'].includes(value)) throw fail('Invalid hostel status.');
+    // Owners can only pause (suspended) or resume (published) a hostel; going
+    // live for the first time is decided by the admin's approval.
+    if (key==='publication_status' && !['published','suspended'].includes(value)) throw fail('Invalid hostel status.');
     if (json.has(key) && (key==='mess_info' ? !value || typeof value!=='object' || Array.isArray(value) : !Array.isArray(value))) throw fail(`${key} has an invalid format.`);
     if (key==='media' && (value.length>6 || value.some(item=>!item || typeof item!=='object' || (typeof item.data_url==='string' && item.data_url.length>14000000)))) throw fail('Use up to 6 photos or videos. Photos must be 1.5 MB or smaller; videos must be 10 MB or smaller.');
     return [key, json.has(key)?JSON.stringify(value):numeric.has(key)?value==null?null:Number(value):value==null?null:String(value).trim()];
@@ -39,9 +41,12 @@ function registerOwnerProfileRoutes(app, deps) {
       const patch=normalizeProfilePatch(req.body,deps);
       client=await pool.connect();
       await client.query('BEGIN');
-      const owned=await client.query(`SELECT h.id FROM hostels h WHERE h.id=$1 AND EXISTS
+      const owned=await client.query(`SELECT h.id,h.verified FROM hostels h WHERE h.id=$1 AND EXISTS
         (SELECT 1 FROM hostel_owners ho WHERE ho.hostel_id=h.id AND ho.owner_user_id=$2) FOR UPDATE OF h`,[id,req.user.id]);
       if(!owned.rowCount)throw fail('Hostel not found.',404);
+      const statusChange=patch.entries.find(([key])=>key==='publication_status');
+      if(statusChange && !owned.rows[0].verified)
+        throw fail('This hostel is waiting for StayBuddy verification. It will be published automatically once the admin approves it.',409);
       const assignments=patch.entries.map(([key],i)=>key==='mess_info'
         ? `mess_info=COALESCE(mess_info,'{}'::jsonb)||$${i+1}::jsonb`
         : `${key}=$${i+1}${patch.json.has(key)?'::jsonb':''}`);

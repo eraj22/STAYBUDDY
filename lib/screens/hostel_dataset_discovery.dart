@@ -623,7 +623,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
       if (res.statusCode != 200) {
         setState(() {
           _loadingSuggestions = false;
-          _suggestions = [];
+          _suggestions = _campusMatches(query);
         });
         return;
       }
@@ -631,7 +631,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
       if (data is! List) {
         setState(() {
           _loadingSuggestions = false;
-          _suggestions = [];
+          _suggestions = _campusMatches(query);
         });
         return;
       }
@@ -653,12 +653,12 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
       }
       setState(() {
         _loadingSuggestions = false;
-        _suggestions = list;
+        _suggestions = [..._campusMatches(query), ...list];
       });
     } catch (_) {
       setState(() {
         _loadingSuggestions = false;
-        _suggestions = [];
+        _suggestions = _campusMatches(query);
       });
     }
   }
@@ -711,6 +711,66 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
     if (_hostelRatingFilterOn) c++;
     if (_reviewsFilterOn) c++;
     return c;
+  }
+
+  /// "Reset all filters": every filter back to its default, the searched
+  /// place cleared and the map back on the student's own location.
+  Future<void> _resetAllFilters() async {
+    setState(() {
+      _radiusKm = 10;
+      _genderFilter = GenderFilter.all;
+      _budgetFilterOn = false;
+      _budgetMin = 15000;
+      _budgetMax = 35000;
+      _includeUnknownPrice = true;
+      _selectedAmenities.clear();
+      _requireElectricityIncluded = false;
+      _requireMealsIncluded = false;
+      _foodTypeFilter = FoodTypeFilter.all;
+      _foodRatingFilterOn = false;
+      _minFoodRating = 3.0;
+      _selectedRoomTypes.clear();
+      _hostelRatingFilterOn = false;
+      _minHostelRating = 3.5;
+      _reviewsFilterOn = false;
+      _minReviews = 20;
+      _ignoreNextTextChange = true;
+      _searchController.clear();
+      _searchMarker = null;
+      _currentCenter = LatLng(widget.initialLat, widget.initialLng);
+    });
+    _hideSuggestions();
+    _mapController.move(_currentCenter, _zoom);
+    _applyFilters();
+    if (_locationEnabled) await _goToMyLocation();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('All filters cleared')));
+    }
+  }
+
+  bool get _canReset => _countActiveFilters() > 0 || _radiusKm != 10 || _searchMarker != null;
+
+  /// University campuses with exact locations, offered first in place search
+  /// (e.g. typing "fast" shows FAST-NUCES Islamabad even from Lahore).
+  static final _campusSuggestions = <(List<String>, PlaceSuggestion)>[
+    (['fast', 'nuces'], PlaceSuggestion(title: 'FAST-NUCES Islamabad', subtitle: 'H-11/4, Islamabad (campus)', point: const LatLng(33.6561, 72.9875))),
+    (['nust'], PlaceSuggestion(title: 'NUST', subtitle: 'H-12, Islamabad (campus)', point: const LatLng(33.6425, 72.9898))),
+    (['comsats'], PlaceSuggestion(title: 'COMSATS Islamabad', subtitle: 'Park Road, Islamabad (campus)', point: const LatLng(33.6518, 73.1566))),
+    (['quaid', 'qau'], PlaceSuggestion(title: 'Quaid-i-Azam University', subtitle: 'Islamabad (campus)', point: const LatLng(33.7470, 73.1385))),
+    (['islamic', 'iiu'], PlaceSuggestion(title: 'International Islamic University', subtitle: 'H-10, Islamabad (campus)', point: const LatLng(33.6597, 73.0236))),
+    (['air uni'], PlaceSuggestion(title: 'Air University', subtitle: 'E-9, Islamabad (campus)', point: const LatLng(33.7139, 73.0253))),
+    (['bahria'], PlaceSuggestion(title: 'Bahria University', subtitle: 'E-8, Islamabad (campus)', point: const LatLng(33.7155, 73.0325))),
+  ];
+
+  List<PlaceSuggestion> _campusMatches(String query) {
+    final q = query.toLowerCase();
+    // Campuses here are in Islamabad: don't suggest them for e.g. "FAST Lahore".
+    const otherCities = ['lahore', 'karachi', 'peshawar', 'rawalpindi', 'multan', 'faisalabad', 'quetta', 'chiniot'];
+    if (otherCities.any(q.contains)) return const [];
+    return [
+      for (final c in _campusSuggestions)
+        if (c.$1.any((k) => q.contains(k) || (q.length >= 3 && k.startsWith(q)))) c.$2,
+    ];
   }
 
   // ─── Bottom Sheets ────────────────────────────────────────────────────────
@@ -1581,6 +1641,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                     onRoomType: _openRoomTypeSheet,
                     onRating: _openRatingSheet,
                     ratingActive: _hostelRatingFilterOn || _reviewsFilterOn,
+                    onReset: _canReset ? _resetAllFilters : null,
                   ),
                 ),
               ),
@@ -2373,6 +2434,8 @@ class _MapFab extends StatelessWidget {
 
 class _BottomPanel extends StatelessWidget {
   final int hostelCount, activeFilterCount, amenityCount, roomTypeCount;
+  /// Shown as a "Reset all" chip when any filter or a searched place is active.
+  final VoidCallback? onReset;
   final double radiusKm;
   final bool foodActive, ratingActive;
   final VoidCallback onDistance,
@@ -2402,6 +2465,7 @@ class _BottomPanel extends StatelessWidget {
     required this.onFood,
     required this.onRoomType,
     required this.onRating,
+    this.onReset,
   });
 
   @override
@@ -2510,6 +2574,13 @@ class _BottomPanel extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
+                if (onReset != null)
+                  _FilterChip(
+                    label: 'Reset all',
+                    icon: Icons.restart_alt_rounded,
+                    onTap: onReset!,
+                    active: true,
+                  ),
                 _FilterChip(
                   label: 'Distance',
                   icon: Icons.route_rounded,

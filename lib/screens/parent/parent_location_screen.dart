@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:video_player/video_player.dart';
+import '../../widgets/static_background.dart';
 
 import '../../api.dart';
 
@@ -36,15 +37,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     super.initState();
     _loadChildren();
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _loadLocation());
-    _videoController = VideoPlayerController.asset('assets/images/background.mp4')
-      ..initialize().then((_) {
-        if (!mounted) return;
-        _videoController
-          ..setLooping(true)
-          ..setVolume(0)
-          ..play();
-        setState(() {});
-      });
+    _videoController = VideoPlayerController.asset('assets/images/background.mp4'); // background video replaced by a static image
   }
 
   @override
@@ -183,7 +176,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
   }
 
   Widget _buildBackground() {
-    if (!_videoController.value.isInitialized) return const Positioned.fill(child: ColoredBox(color: _background));
+    if (!_videoController.value.isInitialized) return const Positioned.fill(child: AppStaticBackground());
     return Positioned.fill(child: FittedBox(
       fit: BoxFit.cover,
       child: SizedBox(width: _videoController.value.size.width, height: _videoController.value.size.height, child: VideoPlayer(_videoController)),

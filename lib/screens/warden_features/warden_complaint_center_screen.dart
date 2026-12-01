@@ -279,7 +279,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
 
   Future<int?> _pickOtherComplaint(String title) {
     final others = widget.allComplaints.where((c) => asInt(c['id']) != _id && (c['status'] == 'open' || c['status'] == 'in_progress')).toList();
-    return showModalBottomSheet<int>(
+    return showFeatureSheet<int>(
       context: context,
       backgroundColor: FX.sheet,
       builder: (ctx) => ListView(

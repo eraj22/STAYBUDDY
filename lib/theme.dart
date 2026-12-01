@@ -8,6 +8,8 @@ class AppTheme {
   static const tealDeep = Color(0xFF063E40);
   static const tealLight = Color(0xFF1D9E75);
   static const tealMint = Color(0xFF5DCAA5);
+  /// Background of dialogs, pickers and pop-ups (dark teal).
+  static const dialogBg = Color(0xFF063B3D);
 
   // Neutral warm palette
   static const bg = Color(0xFFF5F3EE);         // warm cream
@@ -112,6 +114,55 @@ class AppTheme {
         titleTextStyle: GoogleFonts.dmSans(
           fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white,
         ),
+      ),
+      // Pop-ups and pickers use the app's dark teal style everywhere, so every
+      // dialog (including date/time pickers) matches the rest of the app.
+      dialogTheme: DialogThemeData(
+        backgroundColor: dialogBg,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: Color(0x668AD7BF)),
+        ),
+        titleTextStyle: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
+        contentTextStyle: GoogleFonts.dmSans(fontSize: 14, color: const Color(0xFFD0E8E5)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: tealMint),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: dialogBg,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: dialogBg,
+        headerForegroundColor: Colors.white,
+        dividerColor: const Color(0x338AD7BF),
+        weekdayStyle: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4)),
+        dayForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF00302E) : (s.contains(WidgetState.disabled) ? Colors.white30 : Colors.white)),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? tealMint : Colors.transparent),
+        todayForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF00302E) : tealMint),
+        todayBackgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? tealMint : Colors.transparent),
+        todayBorder: const BorderSide(color: tealMint),
+        yearForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF00302E) : Colors.white),
+        yearBackgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? tealMint : Colors.transparent),
+        subHeaderForegroundColor: Colors.white,
+        cancelButtonStyle: TextButton.styleFrom(foregroundColor: const Color(0xFFB7D8D4)),
+        confirmButtonStyle: TextButton.styleFrom(foregroundColor: tealMint),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: dialogBg,
+        hourMinuteColor: const Color(0x44001C1B),
+        hourMinuteTextColor: Colors.white,
+        dayPeriodTextColor: Colors.white,
+        dialBackgroundColor: const Color(0x44001C1B),
+        dialHandColor: tealMint,
+        dialTextColor: Colors.white,
+        entryModeIconColor: tealMint,
+        helpTextStyle: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontWeight: FontWeight.w600),
+        cancelButtonStyle: TextButton.styleFrom(foregroundColor: const Color(0xFFB7D8D4)),
+        confirmButtonStyle: TextButton.styleFrom(foregroundColor: tealMint),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: bgSecondary,

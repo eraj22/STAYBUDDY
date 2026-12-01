@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_step_facilities.dart';
+import '../widgets/step_next_arrow.dart';
 
 class OwnerHostelRoomsScreen extends StatefulWidget {
   final String ownerEmail;
@@ -423,6 +424,8 @@ class _OwnerHostelRoomsScreenState
                 ),
               ),
             ),
+            const SizedBox(width: 8),
+            const StepNextArrow(),
           ],
         ),
 
@@ -1558,6 +1561,7 @@ class _OwnerHostelRoomsScreenState
   // ===========================================================================
 
   Widget _buildNextButton() {
+    StepNav.register(context, _next);
     return SizedBox(
       width: double.infinity,
       height: 50,

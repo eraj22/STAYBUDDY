@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../widgets/static_background.dart';
 
 import '../../api.dart';
 import '../../widgets/chat_composer.dart';
@@ -42,12 +43,7 @@ class _ParentConversationScreenState extends State<ParentConversationScreen> {
   void initState() {
     super.initState();
     _withWarden = widget.withWarden;
-    _videoController = VideoPlayerController.asset('assets/images/background.mp4')
-      ..initialize().then((_) {
-        if (!mounted) return;
-        _videoController..setLooping(true)..setVolume(0)..play();
-        setState(() {});
-      });
+    _videoController = VideoPlayerController.asset('assets/images/background.mp4'); // background video replaced by a static image
     _loadConversation(scrollToEnd: true);
     _refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) => _loadConversation());
   }
@@ -211,7 +207,7 @@ class _ParentConversationScreenState extends State<ParentConversationScreen> {
     resizeToAvoidBottomInset: true,
     backgroundColor: _background,
     body: Stack(children: [
-      if (_videoController.value.isInitialized) Positioned.fill(child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: _videoController.value.size.width, height: _videoController.value.size.height, child: VideoPlayer(_videoController)))) else const Positioned.fill(child: ColoredBox(color: _background)),
+      if (_videoController.value.isInitialized) Positioned.fill(child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: _videoController.value.size.width, height: _videoController.value.size.height, child: VideoPlayer(_videoController)))) else const Positioned.fill(child: AppStaticBackground()),
       Positioned.fill(child: ColoredBox(color: Colors.black.withOpacity(.46))),
       SafeArea(
         child: LayoutBuilder(builder: (context, constraints) {

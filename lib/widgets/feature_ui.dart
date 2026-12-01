@@ -35,6 +35,32 @@ class FX {
   static const dangerTint = Color(0x33FF7B7B);
 }
 
+/// Opens a bottom sheet in the dark feature style. A sheet opened from a
+/// screen's State `context` sits above that screen's dark [Theme], so a plain
+/// `showModalBottomSheet` would draw dark (unreadable) text on the dark sheet.
+Future<T?> showFeatureSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Color? backgroundColor,
+  bool isScrollControlled = false,
+  ShapeBorder? shape,
+  bool? showDragHandle,
+  bool useSafeArea = false,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: backgroundColor ?? FX.sheet,
+    isScrollControlled: isScrollControlled,
+    shape: shape,
+    showDragHandle: showDragHandle,
+    useSafeArea: useSafeArea,
+    builder: (ctx) => Theme(
+      data: featureTheme(ctx),
+      child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: Builder(builder: builder)),
+    ),
+  );
+}
+
 /// Dark theme applied inside every feature screen so Material widgets
 /// (inputs, chips, dialogs, sheets, menus, pickers) match the original look.
 ThemeData featureTheme(BuildContext context) {

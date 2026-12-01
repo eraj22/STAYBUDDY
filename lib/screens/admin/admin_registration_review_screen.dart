@@ -107,6 +107,114 @@ class _AdminRegistrationReviewScreenState extends State<AdminRegistrationReviewS
     await _act(() => _api.adminReviewDocument(asInt(doc['id'])!, status, note), 'Document ${status == 'accepted' ? 'accepted' : 'rejected'}');
   }
 
+  /// Monthly rent per room type, e.g. "Rent · 1 Seater: PKR 25,000".
+  List<Widget> _rentRows(Map<String, dynamic> rooms) {
+    final types = (rooms['by_type'] is List ? rooms['by_type'] as List : const [])
+        .whereType<Map>()
+        .toList();
+    String pkr(dynamic v) {
+      final n = num.tryParse('${v ?? ''}');
+      if (n == null) return '—';
+      final digits = n.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+      return 'PKR $digits';
+    }
+    if (types.isEmpty) return [const KeyValueRow('Rent', 'No rooms added yet')];
+    return [
+      for (final t in types)
+        KeyValueRow(
+          'Rent · ${t['room_type'] ?? 'Room'}',
+          t['min_rent'] == t['max_rent'] ? pkr(t['min_rent']) : '${pkr(t['min_rent'])} – ${pkr(t['max_rent'])}',
+        ),
+    ];
+  }
+
+  /// Hostel phone/email, or the owner's when the hostel has none.
+  String _contactText(Map<String, dynamic> hostel, Map<String, dynamic> owner) {
+    String pick(dynamic a, dynamic b) => (a?.toString().trim().isNotEmpty ?? false) ? a.toString() : (b?.toString() ?? '');
+    final phone = pick(hostel['contact_phone'], owner['phone']);
+    final email = pick(hostel['contact_email'], owner['email']);
+    final parts = [phone, email].where((p) => p.trim().isNotEmpty).toList();
+    return parts.isEmpty ? 'Not provided' : parts.join('  ·  ');
+  }
+
+  /// Turns "Key: value" lines from the registration summary into neat rows.
+  List<Widget> _descriptionRows(String description) {
+    final widgets = <Widget>[];
+    for (final raw in description.split(RegExp(r'\r?\n'))) {
+      final line = raw.trim();
+      if (line.isEmpty) continue;
+      final i = line.indexOf(': ');
+      if (i > 0 && i < 40) {
+        widgets.add(KeyValueRow(line.substring(0, i), line.substring(i + 2)));
+      } else {
+        widgets.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Text(line, style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub)),
+        ));
+      }
+    }
+    return widgets;
+  }
+
+  /// Document types (uploaded by the owner) that support each checklist item.
+  static const _checklistDocTypes = <String, List<String>>{
+    'owner_identity': ['owner_identity', 'owner_cnic', 'cnic'],
+    'ownership_proof': ['ownership_proof', 'ownership_deed', 'lease', 'lease_agreement'],
+    'fire_safety': ['fire_safety', 'fire_safety_certificate'],
+    'building_safety': ['building_safety', 'building_approval'],
+    'sanitation': ['sanitation', 'sanitation_photos'],
+  };
+
+  /// Shows the owner's documents for one checklist item so the admin can
+  /// open them before choosing Pass, Fail or Waive.
+  Future<void> _openChecklistEvidence(Map<String, dynamic> item, List<Map<String, dynamic>> docs) async {
+    final code = item['item_code']?.toString() ?? '';
+    final types = _checklistDocTypes[code] ?? const <String>[];
+    final related = docs.where((d) => types.contains(d['document_type']?.toString())).toList();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(item['label']?.toString() ?? 'Checklist item'),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (code == 'photos_match')
+                const Text('Compare the listing photos, rooms, rent and map location above with the documents and inspection.')
+              else if (related.isEmpty) ...[
+                const Text('The owner has not uploaded a document for this item yet.'),
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _requestInfo();
+                  },
+                  icon: const Icon(Icons.help_outline_rounded, size: 18),
+                  label: const Text('Request more info'),
+                ),
+              ] else
+                ...related.map((d) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        d['content_type'].toString().contains('pdf') ? Icons.picture_as_pdf_rounded : Icons.image_rounded,
+                        color: FX.accent,
+                      ),
+                      title: Text(d['original_filename']?.toString() ?? titleCase(d['document_type']),
+                          style: const TextStyle(color: Colors.white)),
+                      subtitle: Text('Document ${d['verification_status'] ?? 'pending'}',
+                          style: const TextStyle(color: FX.sub)),
+                      trailing: TextButton(onPressed: () => _openDocument(d), child: const Text('Open')),
+                    )),
+            ],
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
   Future<void> _reviewChecklist(Map<String, dynamic> item, String status) async {
     String note = 'Verified by admin';
     if (status != 'passed') {
@@ -201,17 +309,19 @@ class _AdminRegistrationReviewScreenState extends State<AdminRegistrationReviewS
         FeatureCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             KeyValueRow('Type', titleCase(hostel['hostel_type'])),
-            KeyValueRow('Near', hostel['university']?.toString() ?? '—'),
+            KeyValueRow('Near', (hostel['university']?.toString().trim().isNotEmpty ?? false) ? hostel['university'].toString() : 'Not specified'),
             KeyValueRow('Area', hostel['area']?.toString() ?? '—'),
             KeyValueRow('Capacity', '${hostel['total_capacity'] ?? '—'} beds'),
             KeyValueRow('Rooms on file', '${rooms['rooms'] ?? 0} rooms, ${rooms['beds'] ?? 0} beds'),
-            KeyValueRow('Rent', 'Single ${hostel['single_room_price'] ?? '—'} • Shared ${hostel['double_room_price'] ?? '—'} PKR'),
+            ..._rentRows(rooms),
             KeyValueRow('Map location', hostel['latitude'] == null ? 'Not set' : '${hostel['latitude']}, ${hostel['longitude']}'),
-            KeyValueRow('Contact', '${hostel['contact_phone'] ?? '—'}  ${hostel['contact_email'] ?? ''}'),
+            KeyValueRow('Contact', _contactText(hostel, owner)),
             KeyValueRow('Submitted', fmtDate(app['submitted_at'] ?? app['created_at'], time: true)),
             if ((hostel['description'] ?? '').toString().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(hostel['description'].toString(), style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub)),
+              const SizedBox(height: 10),
+              Text('More details', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              ..._descriptionRows(hostel['description'].toString()),
             ],
             if (amenities.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -259,7 +369,17 @@ class _AdminRegistrationReviewScreenState extends State<AdminRegistrationReviewS
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Text(c['label']?.toString() ?? '', style: GoogleFonts.dmSans(fontWeight: FontWeight.w600))),
-                  StatusChip(c['status']?.toString() ?? 'open'),
+                  // Not reviewed yet: a real "Open" button that shows the owner's
+                  // documents for this item. After review: the result label.
+                  if ((c['status']?.toString() ?? 'open') == 'open')
+                    OutlinedButton.icon(
+                      onPressed: () => _openChecklistEvidence(c, docs.whereType<Map>().map((d) => Map<String, dynamic>.from(d)).toList()),
+                      icon: const Icon(Icons.folder_open_rounded, size: 16),
+                      label: const Text('Open'),
+                      style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    )
+                  else
+                    StatusChip(c['status'].toString()),
                 ]),
                 if ((c['review_note'] ?? '').toString().isNotEmpty)
                   Text(c['review_note'].toString(), style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub)),

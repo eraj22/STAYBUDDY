@@ -34,7 +34,8 @@ function registerVerificationRoutes({ app, pool, requireAuth, requireRole, isVal
   app.post("/api/owner/verification-applications/:id/documents", requireAuth, requireRole("owner"), async (req,res)=>{
     const id=Number(req.params.id),{document_type,filename,content_type,content_base64}=req.body;
     const appResult=await ownApplication(req.user.id,id); if(!appResult.rowCount) return res.status(404).json({error:"Application not found"});
-    if(!["draft","more_information_requested","conditionally_approved"].includes(appResult.rows[0].status)) return res.status(409).json({error:"Documents can be added only to a draft, information-requested, or conditionally-approved application"});
+    // Owners can add documents at registration and any time while the hostel is being reviewed.
+    if(!["draft","submitted","under_review","inspection_scheduled","more_information_requested","conditionally_approved"].includes(appResult.rows[0].status)) return res.status(409).json({error:"Documents can no longer be added: this application has already been decided"});
     if(typeof document_type!=="string"||!document_type.trim()||document_type.length>80||typeof filename!=="string"||!filename.trim()||filename.length>255||!ALLOWED_CONTENT_TYPES.has(content_type)||!validBase64(content_base64)) return res.status(400).json({error:"document_type, filename, an allowed content_type, and valid base64 content are required"});
     const bytes=Buffer.from(content_base64,"base64");
     if(!bytes.length||bytes.length>MAX_DOCUMENT_BYTES) return res.status(413).json({error:"Document must be between 1 byte and 5 MiB"});

@@ -16,7 +16,7 @@ Future<String?> showVoiceInputSheet(
   String localeId = 'en_US',
   String confirmLabel = 'Search',
 }) {
-  return showModalBottomSheet<String>(
+  return showFeatureSheet<String>(
     context: context,
     isScrollControlled: true,
     backgroundColor: FX.sheet,

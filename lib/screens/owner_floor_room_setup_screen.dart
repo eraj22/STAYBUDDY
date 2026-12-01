@@ -9,6 +9,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/room_capacity_dialog.dart';
 import '../widgets/video_background.dart';
 import 'owner_step_facilities.dart';
+import '../widgets/step_next_arrow.dart';
 
 class OwnerFloorRoomSetupScreen extends StatefulWidget {
   final String ownerEmail;
@@ -390,6 +391,10 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
           ),
           const Spacer(),
           _pill(widget.onSave == null ? 'Step 5 of 9' : 'Edit rooms & beds'),
+          if (widget.onSave == null) ...[
+            const SizedBox(width: 8),
+            const StepNextArrow(),
+          ],
         ],
       ),
       const SizedBox(height: 16),
@@ -480,7 +485,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
           width: double.infinity,
           height: 52,
           child: ElevatedButton(
-            onPressed: _saving ? null : _next,
+            onPressed: StepNav.register(context, _saving ? null : _next),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.teal,
               foregroundColor: Colors.white,

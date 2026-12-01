@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:video_player/video_player.dart';
 
 import 'responsive_shell.dart';
+import 'static_background.dart';
 
 class VideoBackground extends StatefulWidget {
   final String assetPath;
@@ -50,26 +50,8 @@ class VideoBackground extends StatefulWidget {
 }
 
 class _VideoBackgroundState extends State<VideoBackground> {
-  late final VideoPlayerController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = VideoPlayerController.asset(widget.assetPath)
-      ..setLooping(true)
-      ..setVolume(0)
-      ..initialize().then((_) {
-        if (!mounted) return;
-        setState(() {});
-        _controller.play();
-      });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  // The background is now a static image (see AppStaticBackground); the
+  // [assetPath] parameter is kept so existing screens need no changes.
 
   @override
   Widget build(BuildContext context) {
@@ -97,36 +79,8 @@ class _VideoBackgroundState extends State<VideoBackground> {
         // always covers 100% of the screen edge-to-edge — no black
         // strip at the top or bottom, regardless of the video's own
         // aspect ratio vs the phone's aspect ratio.
-        Positioned.fill(
-          child: _controller.value.isInitialized
-              ? LayoutBuilder(
-                  builder: (context, constraints) {
-                    final videoW = _controller.value.size.width;
-                    final videoH = _controller.value.size.height;
-                    final boxW = constraints.maxWidth;
-                    final boxH = constraints.maxHeight;
-
-                    // Cover = scale so BOTH dimensions meet or exceed
-                    // the container — this is what guarantees zero gap.
-                    final scale = (boxW / videoW) > (boxH / videoH)
-                        ? boxW / videoW
-                        : boxH / videoH;
-
-                    return ClipRect(
-                      child: OverflowBox(
-                        maxWidth: double.infinity,
-                        maxHeight: double.infinity,
-                        child: SizedBox(
-                          width: videoW * scale,
-                          height: videoH * scale,
-                          child: VideoPlayer(_controller),
-                        ),
-                      ),
-                    );
-                  },
-                )
-              : Container(color: const Color(0xFF0A3D3F)),
-        ),
+        // Static background image (the same on every screen).
+        const Positioned.fill(child: AppStaticBackground()),
 
         // Brand tint is kept separate from the shade: the animation remains
         // visible but never becomes washed out by a light video frame.

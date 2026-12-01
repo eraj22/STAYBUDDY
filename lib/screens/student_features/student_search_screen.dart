@@ -51,6 +51,26 @@ class SearchFilters {
 
 enum SearchMode { nearby, university, city, text }
 
+/// A university campus with its exact location.
+class _Campus {
+  final String name;
+  final String city;
+  final double lat;
+  final double lng;
+  final List<String> match;
+  const _Campus(this.name, this.city, this.lat, this.lng, this.match);
+
+  static const _otherCities = ['lahore', 'karachi', 'peshawar', 'rawalpindi', 'multan', 'faisalabad', 'quetta', 'chiniot'];
+
+  bool matches(String text) {
+    final t = text.toLowerCase();
+    // "FAST-NUCES Lahore" must not match the Islamabad campus.
+    final own = city.toLowerCase();
+    if (_otherCities.any((c) => c != own && t.contains(c))) return false;
+    return match.any(t.contains);
+  }
+}
+
 /// UC1-UC6 + UC10: list-based hostel search with GPS (offline cache, auto
 /// radius expansion, manual location correction), university quick cards,
 /// recent searches, availability alerts, live filters with presets, AI match
@@ -68,13 +88,29 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
   static const _presetKey = 'student_filter_presets_v1';
   static const _amenityOptions = ['wifi', 'laundry', 'security guard', 'generator', 'mess', 'study room', 'cctv', 'air conditioning'];
   static const _cityPresets = <String, List<double>>{
+    'Islamabad (FAST H-11)': [33.6560, 72.9876],
+    'Islamabad (NUST H-12)': [33.6425, 72.9898],
     'Lahore (Johar Town)': [31.4697, 74.2728],
     'Lahore (FAST-NUCES)': [31.4815, 74.3030],
-    'Islamabad (NUST H-12)': [33.6425, 72.9898],
-    'Islamabad (FAST H-11)': [33.6560, 72.9876],
     'Rawalpindi (Saddar)': [33.5973, 73.0479],
     'Karachi (Gulshan)': [24.9180, 67.0971],
   };
+
+  /// Campus locations. Choosing one of these searches around the campus
+  /// itself (hostels sorted by distance from it), wherever the student is.
+  /// `match` words are compared with the university names owners entered.
+  static const _campuses = <_Campus>[
+    _Campus('FAST-NUCES Islamabad (H-11/4)', 'Islamabad', 33.6561, 72.9875, ['fast', 'nuces']),
+    _Campus('NUST (H-12)', 'Islamabad', 33.6425, 72.9898, ['nust']),
+    _Campus('COMSATS Islamabad (Park Road)', 'Islamabad', 33.6518, 73.1566, ['comsats']),
+    _Campus('Quaid-i-Azam University', 'Islamabad', 33.7470, 73.1385, ['quaid', 'qau']),
+    _Campus('International Islamic University (H-10)', 'Islamabad', 33.6597, 73.0236, ['islamic', 'iiu']),
+    _Campus('Air University (E-9)', 'Islamabad', 33.7139, 73.0253, ['air university']),
+    _Campus('Bahria University (E-8)', 'Islamabad', 33.7155, 73.0325, ['bahria']),
+  ];
+
+  /// Radius used around a chosen campus or place.
+  static const _placeRadiusKm = 10.0;
 
   final _api = Api();
   final _searchCtrl = TextEditingController();
@@ -163,13 +199,39 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
 
   // ---- searching ------------------------------------------------------------
 
+  /// The campus for a university name, if we know where it is.
+  static _Campus? _campusFor(String? name) {
+    if (name == null || name.trim().isEmpty) return null;
+    for (final c in _campuses) {
+      if (c.name == name || c.matches(name)) return c;
+    }
+    return null;
+  }
+
+  /// Where distances are measured from: the student's (or chosen) location in
+  /// "Near me" mode, or the campus itself in university mode.
+  (double, double)? get _center {
+    if (_mode == SearchMode.nearby && _lat != null && _lng != null) return (_lat!, _lng!);
+    if (_mode == SearchMode.university) {
+      final c = _campusFor(_university);
+      if (c != null) return (c.lat, c.lng);
+    }
+    return null;
+  }
+
+  /// True when the university search is centred on a known campus location.
+  bool get _campusSearch => _mode == SearchMode.university && _campusFor(_university) != null;
+
   Future<List<Map<String, dynamic>>> _query(SearchFilters f, {double? radius}) {
     final text = _searchCtrl.text.trim();
+    final center = _center;
     return _api.searchHostels(
-      latitude: _mode == SearchMode.nearby ? _lat : null,
-      longitude: _mode == SearchMode.nearby ? _lng : null,
-      radiusKm: radius ?? _radiusKm,
-      university: _mode == SearchMode.university ? _university : null,
+      latitude: center?.$1,
+      longitude: center?.$2,
+      radiusKm: radius ?? (_campusSearch ? _placeRadiusKm : _radiusKm),
+      // With a campus location, search by distance from the campus instead of
+      // the university name owners typed (so nearby hostels aren't missed).
+      university: _mode == SearchMode.university && !_campusSearch ? _university : null,
       city: _mode == SearchMode.city ? _city : null,
       searchText: _mode == SearchMode.text && text.isNotEmpty ? text : null,
       minPrice: f.minPrice,
@@ -177,9 +239,34 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
       hostelType: f.hostelType,
       roomType: f.roomType,
       amenities: f.amenities.toList(),
-      sort: f.sort == 'distance' && _mode != SearchMode.nearby ? 'recommended' : f.sort,
+      sort: f.sort == 'distance' && center == null ? 'recommended' : f.sort,
     );
   }
+
+  /// Clears every filter, the chosen place/university/city and the search
+  /// text, and goes back to hostels near the student's current location.
+  Future<void> _resetAll() async {
+    setState(() {
+      _filters = SearchFilters();
+      _searchCtrl.clear();
+      _university = null;
+      _city = null;
+      _mode = SearchMode.nearby;
+      _radiusKm = 5;
+    });
+    await _locate();
+    await _search(record: false);
+    if (mounted) showSnack(context, 'All filters cleared');
+  }
+
+  bool get _hasAnythingToReset =>
+      _filters.activeCount > 0 ||
+      _filters.sort != 'recommended' ||
+      _mode != SearchMode.nearby ||
+      (_manualLocation && !_locationLabel.endsWith('(GPS unavailable)')) ||
+      _searchCtrl.text.trim().isNotEmpty ||
+      _university != null ||
+      _city != null;
 
   Future<void> _search({bool record = true}) async {
     setState(() {
@@ -192,11 +279,15 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
       if (rows.isEmpty && _mode == SearchMode.nearby && _radiusKm < 10) {
         rows = await _query(_filters, radius: 10);
         if (rows.isNotEmpty) _radiusExpanded = true;
+      } else if (rows.isEmpty && _campusSearch) {
+        rows = await _query(_filters, radius: 20);
+        if (rows.isNotEmpty) _radiusExpanded = true;
       }
       Map<int, Map<String, dynamic>> scores = {};
       try {
         final ids = rows.map((h) => asInt(h['id'])).whereType<int>().toList();
-        if (ids.isNotEmpty) scores = await _api.matchScores(ids, latitude: _mode == SearchMode.nearby ? _lat : null, longitude: _mode == SearchMode.nearby ? _lng : null);
+        final center = _center;
+        if (ids.isNotEmpty) scores = await _api.matchScores(ids, latitude: center?.$1, longitude: center?.$2);
       } catch (_) {}
       if (_filters.sort == 'recommended' && scores.isNotEmpty) {
         rows.sort((a, b) => (asInt(scores[asInt(b['id'])]?['match_percent']) ?? 0).compareTo(asInt(scores[asInt(a['id'])]?['match_percent']) ?? 0));
@@ -271,7 +362,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
   // ---- location correction (UC1) ----------------------------------------------
 
   Future<void> _correctLocation() async {
-    final choice = await showModalBottomSheet<(String, double, double)>(
+    final choice = await showFeatureSheet<(String, double, double)>(
       context: context,
       backgroundColor: FX.sheet,
       isScrollControlled: true,
@@ -283,24 +374,33 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
           padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
           child: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Location seems wrong?', style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w800)),
-              Text('Pick where you want to search from.', style: GoogleFonts.dmSans(color: FX.sub)),
+              Text('Search near a place', style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text('Use your current location, or pick a campus or area. Hostels are then shown by distance from that place, wherever you are now.',
+                  style: GoogleFonts.dmSans(color: FX.sub)),
               const SizedBox(height: 10),
               ListTile(
                 leading: const Icon(Icons.my_location_rounded, color: FX.accent),
-                title: const Text('Try GPS again'),
+                title: const Text('My current location (GPS)'),
                 onTap: () => Navigator.pop(ctx, ('gps', 0.0, 0.0)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                child: Text('University campuses', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: FX.sub)),
+              ),
+              ..._campuses.map((c) => ListTile(
+                    leading: const Icon(Icons.school_outlined, color: FX.accent),
+                    title: Text(c.name),
+                    subtitle: Text(c.city),
+                    onTap: () => Navigator.pop(ctx, (c.name, c.lat, c.lng)),
+                  )),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                child: Text('Areas', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: FX.sub)),
               ),
               ..._cityPresets.entries.map((e) => ListTile(
                     leading: const Icon(Icons.place_outlined),
                     title: Text(e.key),
                     onTap: () => Navigator.pop(ctx, (e.key, e.value[0], e.value[1])),
-                  )),
-              ..._universities.where((u) => u['latitude'] != null).map((u) => ListTile(
-                    leading: const Icon(Icons.school_outlined),
-                    title: Text('${u['university']}'),
-                    subtitle: Text('${u['city'] ?? ''}'),
-                    onTap: () => Navigator.pop(ctx, ('${u['university']}', asDouble(u['latitude'])!, asDouble(u['longitude'])!)),
                   )),
               const Divider(),
               Text('Or enter coordinates', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
@@ -338,7 +438,9 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
     }
     setState(() {
       _mode = SearchMode.nearby;
-      _radiusKm = 5;
+      // A chosen campus/area: wider circle, nearest first.
+      _radiusKm = _manualLocation ? _placeRadiusKm : 5;
+      if (_manualLocation && _filters.sort == 'recommended') _filters.sort = 'distance';
     });
     await _search();
   }
@@ -385,7 +487,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
 
   Future<void> _openFilters() async {
     final draft = _filters.copy();
-    final applied = await showModalBottomSheet<SearchFilters>(
+    final applied = await showFeatureSheet<SearchFilters>(
       context: context,
       isScrollControlled: true,
       backgroundColor: FX.sheet,
@@ -422,7 +524,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
       showSnack(context, 'No saved presets yet. Set filters and tap Save preset.');
       return;
     }
-    final chosen = await showModalBottomSheet<Map<String, dynamic>>(
+    final chosen = await showFeatureSheet<Map<String, dynamic>>(
       context: context,
       backgroundColor: FX.sheet,
       builder: (ctx) => ListView(
@@ -553,12 +655,13 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
             const SizedBox(height: 10),
             _modeChips(),
             if (_mode == SearchMode.nearby) _locationRow(),
+            if (_mode == SearchMode.university) _campusRow(),
             if (_universities.isNotEmpty) _universityCards(),
             if (_recent.isNotEmpty) _recentSearches(),
             _filterRow(),
             if (_offline) _offlineBanner(),
             if (_radiusExpanded)
-              _banner(Icons.zoom_out_map_rounded, 'No hostels within 5 km, so we expanded the search to 10 km.', FX.warn),
+              _banner(Icons.zoom_out_map_rounded, _campusSearch ? 'No hostels within 10 km of the campus, so we expanded the search to 20 km.' : 'No hostels within 5 km, so we expanded the search to 10 km.', FX.warn),
             const SizedBox(height: 4),
             ..._resultsSection(),
           ],
@@ -573,7 +676,17 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
       textInputAction: TextInputAction.search,
       onSubmitted: (v) {
         if (v.trim().isEmpty) return;
-        setState(() => _mode = SearchMode.text);
+        // Typing a campus (e.g. "FAST Islamabad") searches around that campus.
+        final campus = _campusFor(v.trim());
+        setState(() {
+          if (campus != null) {
+            _mode = SearchMode.university;
+            _university = campus.name;
+            if (_filters.sort == 'recommended') _filters.sort = 'distance';
+          } else {
+            _mode = SearchMode.text;
+          }
+        });
         _search();
       },
       decoration: InputDecoration(
@@ -593,10 +706,11 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
             selected: _mode == m,
             selectedColor: FX.accent.withValues(alpha: 0.18),
             onSelected: (_) async {
-              if (m == SearchMode.university && _university == null) {
+              if (m == SearchMode.university && (_university == null || _mode == SearchMode.university)) {
                 final u = await _pickUniversity();
                 if (u == null) return;
                 _university = u;
+                if (_campusFor(u) != null && _filters.sort == 'recommended') _filters.sort = 'distance';
               }
               if (m == SearchMode.city && _city == null) {
                 if (!mounted) return;
@@ -620,7 +734,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
   }
 
   Future<String?> _pickUniversity() {
-    return showModalBottomSheet<String>(
+    return showFeatureSheet<String>(
       context: context,
       backgroundColor: FX.sheet,
       builder: (ctx) => ListView(
@@ -628,7 +742,14 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           Padding(padding: const EdgeInsets.all(8), child: Text('Choose a university', style: GoogleFonts.dmSans(fontSize: 17, fontWeight: FontWeight.w800))),
-          ..._universities.map((u) => ListTile(
+          ..._campuses.map((c) => ListTile(
+                leading: const Icon(Icons.school_rounded, color: FX.accent),
+                title: Text(c.name),
+                subtitle: Text('${c.city} • hostels nearest the campus first'),
+                onTap: () => Navigator.pop(ctx, c.name),
+              )),
+          // Other universities owners entered that we don't have a campus location for yet.
+          ..._universities.where((u) => _campusFor('${u['university']}') == null).map((u) => ListTile(
                 leading: const Icon(Icons.school_rounded, color: FX.accent),
                 title: Text('${u['university']}'),
                 subtitle: Text('${u['city'] ?? ''} • ${u['hostel_count']} hostels'),
@@ -657,7 +778,40 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
           child: Text('$_locationLabel • within ${_radiusExpanded ? 10 : _radiusKm.round()} km',
               style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub), overflow: TextOverflow.ellipsis),
         ),
-        TextButton(onPressed: _correctLocation, child: const Text('Location wrong?')),
+        TextButton(onPressed: _correctLocation, child: const Text('Change place')),
+      ]),
+    );
+  }
+
+  Widget _campusRow() {
+    final campus = _campusFor(_university);
+    final radius = _radiusExpanded ? 20 : _placeRadiusKm.round();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        const Icon(Icons.school_rounded, size: 18, color: FX.accent),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            campus != null
+                ? 'Within $radius km of ${campus.name}, nearest first'
+                : 'Hostels listing ${_university ?? 'this university'}',
+            style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        TextButton(
+          onPressed: () async {
+            final u = await _pickUniversity();
+            if (u == null) return;
+            setState(() {
+              _university = u;
+              if (_campusFor(u) != null && _filters.sort == 'recommended') _filters.sort = 'distance';
+            });
+            _search();
+          },
+          child: const Text('Change'),
+        ),
       ]),
     );
   }
@@ -675,6 +829,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
                     setState(() {
                       _university = '${u['university']}';
                       _mode = SearchMode.university;
+                      if (_campusFor(_university) != null && _filters.sort == 'recommended') _filters.sort = 'distance';
                     });
                     _search();
                   },
@@ -778,7 +933,8 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
     }
     return Padding(
       padding: const EdgeInsets.only(top: 10),
-      child: Row(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
         FilledButton.tonalIcon(
           onPressed: _openFilters,
           icon: const Icon(Icons.tune_rounded, size: 18),
@@ -801,6 +957,16 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
             PopupMenuItem(value: 'rating', child: Text('Top rated')),
           ],
         ),
+        ]),
+        if (_hasAnythingToReset)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _resetAll,
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: const Text('Reset all filters'),
+            ),
+          ),
       ]),
     );
   }

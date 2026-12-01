@@ -187,7 +187,7 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
     try {
       const r = await pool.query(`SELECT h.university, MIN(h.city) AS city, COUNT(*)::int AS hostel_count,
           AVG(h.latitude)::float AS latitude, AVG(h.longitude)::float AS longitude
-        FROM hostels h WHERE h.publication_status='published' AND COALESCE(h.university,'')<>''
+        FROM hostels h WHERE h.verified=true AND h.publication_status='published' AND COALESCE(h.university,'')<>''
         GROUP BY h.university ORDER BY COUNT(*) DESC, h.university LIMIT 12`);
       res.json({ universities: r.rows });
     } catch (error) {

@@ -50,7 +50,7 @@ class MatchBadge extends StatelessWidget {
 
 /// "Why recommended?" sheet showing the AI match breakdown (UC5 / UC9).
 Future<void> showWhyRecommended(BuildContext context, Map<String, dynamic> hostel, Map<String, dynamic>? score) {
-  return showModalBottomSheet(
+  return showFeatureSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: FX.sheet,

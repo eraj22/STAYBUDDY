@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
+import '../../widgets/static_background.dart';
 import '../../api.dart';
 
 class ParentAttendanceScreen extends StatefulWidget {
@@ -31,17 +32,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
 
     _videoController = VideoPlayerController.asset(
       'assets/images/background.mp4',
-    )
-      ..initialize().then((_) {
-        if (!mounted) return;
-
-        _videoController
-          ..setLooping(true)
-          ..setVolume(0)
-          ..play();
-
-        setState(() {});
-      });
+    ); // background video replaced by a static image
   }
 
   Future<void> _loadAttendance() async {
@@ -155,11 +146,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
 
   Widget _buildBackground() {
     if (!_videoController.value.isInitialized) {
-      return const Positioned.fill(
-        child: ColoredBox(
-          color: background,
-        ),
-      );
+      return const Positioned.fill(child: AppStaticBackground());
     }
 
     return Positioned.fill(

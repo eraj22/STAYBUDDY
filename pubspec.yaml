@@ -81,6 +81,7 @@ flutter:
   assets:
     - assets/images/logo.png
     - assets/images/background.mp4
+    - assets/images/app_background.jpg
     - assets/images/RS_bg.jpg
     - assets/images/SplashInterface.png
     - assets/images/WelcomeInterface.png

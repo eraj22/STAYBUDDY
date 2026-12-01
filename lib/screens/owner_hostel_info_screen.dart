@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_hostel_map_screen.dart';
+import '../widgets/step_next_arrow.dart';
 
 class OwnerHostelInfoScreen extends StatefulWidget {
   final String ownerEmail;
@@ -64,6 +65,12 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
     if (d.containsKey('_selectedArea')) {
       _selectedArea = d['_selectedArea'] as String?;
     }
+    // StayBuddy currently operates in Islamabad only.
+    if (!_availableCities.contains(_selectedCity)) {
+      _selectedCity = _availableCities.first;
+      _selectedArea = null;
+      _cityCtrl.text = _selectedCity!;
+    }
   }
 
   @override
@@ -84,6 +91,12 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   String? _selectedArea;
   String? _error;
 
+  /// Cities owners can register in right now. StayBuddy is launching in
+  /// Islamabad; add cities here (with their areas in [_cityAreas]) to expand.
+  static const List<String> _availableCities = ['Islamabad'];
+
+  /// Full list kept for the planned expansion to other cities.
+  // ignore: unused_field
   static const List<String> _pakistanCities = [
     'Abbottabad',
     'Attock',
@@ -315,6 +328,10 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   @override
   void initState() {
     super.initState();
+    if (!_availableCities.contains(_selectedCity)) {
+      _selectedCity = _availableCities.first;
+      _cityCtrl.text = _selectedCity!;
+    }
 
     _anim = AnimationController(
       vsync: this,
@@ -461,7 +478,13 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildBackButton(),
+          Row(
+            children: [
+              _buildBackButton(),
+              const Spacer(),
+              const StepNextArrow(),
+            ],
+          ),
 
           const SizedBox(height: 16),
 
@@ -587,7 +610,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
             value: _selectedCity,
             hint: 'Choose city',
             icon: Icons.location_city_outlined,
-            items: _pakistanCities,
+            items: _availableCities,
             onChanged: (city) {
               setState(() {
                 _selectedCity = city;
@@ -1166,6 +1189,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   // ===========================================================================
 
   Widget _buildNextButton() {
+    StepNav.register(context, _next);
     return SizedBox(
       width: double.infinity,
       height: 50,

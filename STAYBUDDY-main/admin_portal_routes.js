@@ -129,11 +129,15 @@ function registerAdminPortalRoutes({ app, pool, requireAuth, requireRole, isVali
       pool.query("SELECT * FROM hostel_inspections WHERE application_id=$1 ORDER BY scheduled_for", [id]),
       pool.query("SELECT e.*, u.name AS actor_name FROM hostel_verification_events e LEFT JOIN users u ON u.id=e.actor_user_id WHERE e.application_id=$1 ORDER BY e.created_at DESC, e.id DESC", [id]),
     ]);
+    // Rent per room type (e.g. "1 Seater: 25000"), for the admin's review.
+    const roomRents = application.hostel_id
+      ? (await pool.query("SELECT room_type, MIN(monthly_rent) AS min_rent, MAX(monthly_rent) AS max_rent, COUNT(*)::int AS rooms FROM rooms WHERE hostel_id=$1 GROUP BY room_type ORDER BY MIN(capacity), room_type", [application.hostel_id])).rows
+      : [];
     return {
       application,
       owner: owner.rows[0] || null,
       hostel: hostel.rows[0] || null,
-      room_summary: rooms.rows[0] || {},
+      room_summary: { ...(rooms.rows[0] || {}), by_type: roomRents },
       documents: documents.rows,
       checklist: checklist.rows,
       information_requests: requests.rows,

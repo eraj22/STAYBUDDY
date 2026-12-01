@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../models/owner_attendance_boundary_draft.dart';
 import 'owner_floor_room_setup_screen.dart';
+import '../widgets/step_next_arrow.dart';
 
 class OwnerHostelMapScreen extends StatefulWidget {
   final String ownerEmail;
@@ -858,6 +859,10 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
               },
             ),
 
+            const SizedBox(width: 8),
+
+            const StepNextArrow(size: 47),
+
             const SizedBox(width: 10),
 
             Expanded(
@@ -1395,7 +1400,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
               width: double.infinity,
               height: 49,
               child: ElevatedButton(
-                onPressed: _saving ? null : _next,
+                onPressed: StepNav.register(context, _saving ? null : _next),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _pinSet
                       ? AppTheme.teal
