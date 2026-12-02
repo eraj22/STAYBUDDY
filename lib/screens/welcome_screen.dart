@@ -181,7 +181,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Text(
-            'Discover verified hostels near your university with real-time availability and AI-powered recommendations.',
+            'Discover hostels near your university with real-time availability and AI-powered recommendations.',
             style: GoogleFonts.dmSans(
               fontSize: 16,
               height: 1.55,
@@ -194,7 +194,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
           spacing: 9,
           runSpacing: 9,
           children: [
-            _FeaturePill(icon: Icons.verified_rounded, label: 'Verified'),
+            _FeaturePill(icon: Icons.bed_rounded, label: 'Live beds'),
             _FeaturePill(icon: Icons.location_on_rounded, label: 'Nearby'),
             _FeaturePill(icon: Icons.star_rounded, label: 'AI Picks'),
           ],
@@ -468,7 +468,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             ),
             SizedBox(height: context.hp(10)),
             Text(
-              'Discover verified hostels near your university with real-time availability and AI-powered recommendations.',
+              'Discover hostels near your university with real-time availability and AI-powered recommendations.',
               style: GoogleFonts.dmSans(
                 fontSize: context.sp(13),
                 color: AppTheme.textMuted,
@@ -481,7 +481,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
               spacing: 8,
               runSpacing: 8,
               children: const [
-                _FeaturePill(icon: Icons.verified_rounded, label: 'Verified'),
+                _FeaturePill(icon: Icons.bed_rounded, label: 'Live beds'),
                 _FeaturePill(icon: Icons.location_on_rounded, label: 'Nearby'),
                 _FeaturePill(icon: Icons.star_rounded, label: 'AI Picks'),
               ],

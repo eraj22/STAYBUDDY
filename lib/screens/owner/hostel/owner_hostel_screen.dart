@@ -47,7 +47,6 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   int _occupiedBeds = 44;
 
   bool _isActive = true;
-  bool _verified = true;
   int? _hostelId;
 
   late final AnimationController _anim;
@@ -177,7 +176,6 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
         _address = hostel['address']?.toString() ?? widget.address;
         _phone = hostel['contact_phone']?.toString() ?? '';
         _email = hostel['contact_email']?.toString() ?? '';
-        _verified = hostel['verified'] == true;
         // A saved owner hostel stays operational for bookings. Publication is
         // only a discovery/listing concern, not an "inactive hostel" state.
         final listingState =
@@ -501,13 +499,6 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    if (_verified)
-                      _headerChip(
-                        icon: Icons.verified_rounded,
-                        text: 'Verified',
-                        color: AppTheme.tealMint,
-                      ),
-
                     _headerChip(
                       icon: _isActive
                           ? Icons.check_circle_rounded

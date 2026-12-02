@@ -290,7 +290,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             const SizedBox(height: 8),
 
             Text(
-              'StayBuddy will verify your hostel before students can see it. Track approval in Verification Status on your dashboard.',
+              'Your hostel is live: students can now find it in search and on the map.',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
                 color: Colors.white.withOpacity(0.58),
@@ -630,7 +630,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             const SizedBox(width: 7),
             Flexible(
               child: Text(
-                'Waiting for admin approval',
+                'Your hostel is live',
                 style: GoogleFonts.dmSans(
                   color: Colors.white,
                   fontSize: 11.5,
@@ -651,7 +651,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                 child: _achievementCard(
                   icon: Icons.map_rounded,
                   label: 'On Map',
-                  sub: 'Visible after approval',
+                  sub: 'Shown on the student map',
                 ),
               ),
               const SizedBox(width: 8),

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../widgets/feature_ui.dart';
 
-/// Swipeable photo carousel used on hostel details (UC9) and admin review.
+/// Swipeable photo carousel used on hostel details (UC9).
 class PhotoCarousel extends StatefulWidget {
   final List<String> urls;
   final double height;

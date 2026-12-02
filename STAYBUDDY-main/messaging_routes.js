@@ -522,25 +522,5 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
     if (Number(m.sender_user_id) === Number(req.user.id)) return res.status(409).json({ error: "Sender cannot mark their own message read" });
     const r = await pool.query("UPDATE conversation_messages SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 RETURNING *", [m.id]); res.json({ message: r.rows[0] });
   });
-  app.post("/api/conversation-messages/:id/reports", requireAuth, async (req, res) => {
-    const id = Number(req.params.id), reason = String(req.body.reason || ""), details = String(req.body.details || "").trim();
-    if (!isValidInt(id) || !["harassment", "spam", "safety", "other"].includes(reason) || details.length > 2000) return res.status(400).json({ error: "Valid reason and details up to 2000 characters are required" });
-    const message = await messageForParticipant(id, req.user);
-    if (!message) return res.status(404).json({ error: "Message not found" });
-    if (Number(message.sender_user_id) === Number(req.user.id)) return res.status(409).json({ error: "Senders cannot report their own messages" });
-    try { const r = await pool.query("INSERT INTO conversation_message_reports (message_id,reporter_user_id,reason,details) VALUES ($1,$2,$3,$4) RETURNING *", [id, req.user.id, reason, details || null]); res.status(201).json({ report: r.rows[0] }); }
-    catch (error) { if (error.code === "23505") return res.status(409).json({ error: "You have already reported this message" }); res.status(500).json({ error: "Failed to report message" }); }
-  });
-  app.get("/api/admin/message-reports", requireAuth, requireRole("admin"), async (req, res) => {
-    const status = req.query.status || null;
-    if (status && !["open", "reviewed", "dismissed"].includes(status)) return res.status(400).json({ error: "Invalid report status" });
-    const r = await pool.query("SELECT r.*,m.body,m.conversation_id,m.sender_user_id FROM conversation_message_reports r JOIN conversation_messages m ON m.id=r.message_id WHERE ($1::varchar IS NULL OR r.status=$1) ORDER BY r.created_at DESC", [status]); res.json({ reports: r.rows });
-  });
-  app.patch("/api/admin/message-reports/:id", requireAuth, requireRole("admin"), async (req, res) => {
-    const id = Number(req.params.id), status = String(req.body.status || ""), note = String(req.body.review_note || "").trim();
-    if (!isValidInt(id) || !["reviewed", "dismissed"].includes(status) || !note || note.length > 2000) return res.status(400).json({ error: "Valid status and review_note are required" });
-    const r = await pool.query("UPDATE conversation_message_reports SET status=$1,review_note=$2,reviewed_by_user_id=$3,reviewed_at=NOW() WHERE id=$4 AND status='open' RETURNING *", [status, note, req.user.id, id]);
-    if (!r.rowCount) return res.status(404).json({ error: "Open report not found" }); res.json({ report: r.rows[0] });
-  });
 }
 module.exports = { registerMessagingRoutes };

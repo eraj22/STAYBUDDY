@@ -29,7 +29,7 @@ const ownerTopics = message => ({
   wardens: has(message, /\b(warden|wardens|staff)\b/i),
   fees: has(message, /\b(rent|fee|fees|unpaid|due|dues|invoice|invoices|payment|payments|paid|remind\w*|defaulter\w*)\b/i),
   complaints: has(message, /\b(complaint|complaints|issue|issues|problem|problems|reply|respond)\b/i),
-  verification: has(message, /\b(verif\w*|approv\w*|publish\w*|listing|listed|visible|status|registration)\b/i),
+  listing: has(message, /\b(publish\w*|listing|listed|visible|live|paused|status)\b/i),
 });
 
 /** True when an owner's message is about their own operations. */
@@ -42,11 +42,10 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
   const context = [];
   if (!hostelIds.length) return context;
 
-  const status = await pool.query(`SELECT h.id AS hostel_id,h.name AS hostel_name,h.verified,h.publication_status,
-      (SELECT a.status FROM hostel_registration_applications a WHERE a.hostel_id=h.id ORDER BY a.id DESC LIMIT 1) AS verification_application_status
+  const status = await pool.query(`SELECT h.id AS hostel_id,h.name AS hostel_name,h.publication_status
     FROM hostels h WHERE h.id=ANY($1::int[]) ORDER BY h.id`, [hostelIds]);
   context.push({ type: "owner_hostel_status", records: status.rows,
-    note: "Students can see a hostel only when it is verified by StayBuddy and published." });
+    note: "A hostel is visible to students when its status is published (live). The owner can pause it (suspended) or make it live again from Hostel Profile." });
 
   if (t.bookings || intent === "booking") {
     const pending = await pool.query(`SELECT b.id AS booking_id,u.name AS student_name,h.id AS hostel_id,h.name AS hostel_name,
@@ -156,7 +155,7 @@ function ownerActions(message, liveContext) {
       success_message: `Reminder sent to ${i.student_name}.` });
   }
 
-  // Screens that need a form or a review (adding a warden, rooms, verification)
+  // Screens that need a form (adding a warden, rooms)
   // open directly instead of being filled in by chat.
   const nav = (target, label) => ({ type: "navigate", target, label, hostel_name: hostelName, hostel_id: firstHostel?.id });
   if (has(t, /\b(add|new|hire|create)\b.*\bwardens?\b|\bwardens?\b.*\b(add|new)\b/i)) actions.push(nav("owner_add_warden", "Add a warden"));
@@ -166,7 +165,6 @@ function ownerActions(message, liveContext) {
   if (has(t, /\b(booking|bookings|request|requests|access|credential)\b/i)) actions.push(nav("owner_credentials", "Open booking requests"));
   if (has(t, /\b(rent|fee|fees|unpaid|invoice|payment)\b/i)) actions.push(nav("owner_fees", "Open rent & fees"));
   if (has(t, /\b(complaint|complaints)\b/i)) actions.push(nav("owner_complaints", "Open complaints"));
-  if (has(t, /\b(verif\w*|registration|document|documents)\b/i)) actions.push(nav("owner_verification", "Open verification status"));
   return actions;
 }
 

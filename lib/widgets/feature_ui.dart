@@ -1,5 +1,5 @@
 // Shared building blocks for the feature screens added to complete the
-// StayBuddy use cases (admin, student discovery, warden tools, parent tools).
+// StayBuddy use cases (student discovery, warden tools, parent tools).
 // They reproduce the original app's look: the moving teal video background,
 // a white back-arrow title row, a centred column and dark translucent "glass"
 // cards with mint accents (see e.g. StudentPenaltiesScreen / hostel hub).

@@ -505,7 +505,6 @@ async function seedWorld(client, { users, ids }) {
     [student.id, "hostel_availability", "Saved hostel available", "Margalla View Girls Hostel has a free bed."],
     [warden.id, "complaint_owner_escalated", "Complaint escalated", "Broken back-gate lock escalated to the owner."],
     [owner.id, "complaint_owner_escalated", "Complaint escalated", "A warden escalated an urgent security complaint."],
-    [users.admin.id, "university_request", "University addition requested", "A student asked to add LUMS (Lahore)."],
   ];
   for (const [userId, type, title, body] of notes) {
     await client.query("INSERT INTO notifications (user_id,type,title,body,data) SELECT $1::int,$2::varchar,$3::varchar,$4::text,'{\"demo\":\"world\"}'::jsonb WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE user_id=$1::int AND title=$3::varchar AND body=$4::text)", [userId, type, title, body]);

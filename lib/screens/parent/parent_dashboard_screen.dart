@@ -15,7 +15,7 @@ import 'parent_fees_screen.dart';
 import 'parent_attendance_screen.dart';
 import 'parent_location_screen.dart';
 import '../chatbot_screen.dart';
-import 'parent_admin_chat_screen.dart';
+import 'parent_warden_chat_screen.dart';
 import 'parent_child_chat_screen.dart';
 import 'parent_announcements_screen.dart';
 import 'parent_emergency_screen.dart';
@@ -235,7 +235,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                     icon: Icons.support_agent_rounded,
                     title: 'Hostel warden',
                     subtitle: 'Contact the hostel team',
-                    onTap: () => _openScreen(const ParentAdminChatScreen()),
+                    onTap: () => _openScreen(const ParentWardenChatScreen()),
                   ),
                 ],
               ),
@@ -469,7 +469,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       if (RegExp(r'(child details).*(open|show)|open (the )?child details').hasMatch(text)) return const ParentChildDetailsScreen();
       if (RegExp(r'(announcements|hostel notices).*(open|show)|open (the )?(announcements|hostel notices)').hasMatch(text)) return const ParentAnnouncementsScreen();
       if (RegExp(r'(emergency alerts).*(open|show)|open (the )?emergency alerts').hasMatch(text)) return const ParentEmergencyScreen();
-      if (RegExp(r'(chat with (the )?warden).*(open|show)|open (the )?chat with (the )?warden').hasMatch(text)) return const ParentAdminChatScreen();
+      if (RegExp(r'(chat with (the )?warden).*(open|show)|open (the )?chat with (the )?warden').hasMatch(text)) return const ParentWardenChatScreen();
       if (RegExp(r'(chat with (my )?child).*(open|show)|open (the )?chat with (my )?child').hasMatch(text)) return const ParentChildChatScreen();
       if (RegExp(r'(notifications).*(open|show)|open (the )?notifications').hasMatch(text)) return const ParentNotificationsScreen();
       if (RegExp(r'(profile).*(open|show)|open (the )?profile').hasMatch(text)) return const ParentProfileScreen();
@@ -540,7 +540,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         return const ParentEmergencyScreen();
       }
       if (RegExp(r'(chat with warden.*(open|open karo)|open chat with warden)').hasMatch(text)) {
-        return const ParentAdminChatScreen();
+        return const ParentWardenChatScreen();
       }
       if (RegExp(r'(chat with child.*(open|open karo)|open chat with child)').hasMatch(text)) {
         return const ParentChildChatScreen();

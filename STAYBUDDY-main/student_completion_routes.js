@@ -205,8 +205,6 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
     try {
       await client.query("BEGIN");
       const r = await client.query("INSERT INTO university_addition_requests (student_user_id,university_name,city,note) VALUES ($1,$2,$3,$4) RETURNING *", [req.user.id, name, city, note]);
-      const admins = await client.query("SELECT id FROM users WHERE role='admin' AND account_status='active'");
-      for (const a of admins.rows) await createNotification(client, a.id, "university_request", "University addition requested", `A student asked to add ${name}${city ? ` (${city})` : ""}.`, { request_id: r.rows[0].id }, "communication_updates");
       await client.query("COMMIT");
       res.status(201).json({ request: r.rows[0] });
     } catch (error) {
@@ -230,7 +228,7 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
       `SELECT c.*, h.name AS hostel_name, s.name AS student_name, rm.room_number
          FROM complaints c JOIN hostels h ON h.id=c.hostel_id JOIN users s ON s.id=c.user_id LEFT JOIN rooms rm ON rm.id=c.room_id
         WHERE c.id=$1 AND (
-          c.user_id=$2 OR $3='admin'
+          c.user_id=$2
           OR ($3='warden' AND EXISTS (SELECT 1 FROM warden_assignments wa WHERE wa.hostel_id=c.hostel_id AND wa.warden_user_id=$2))
           OR ($3='owner' AND EXISTS (SELECT 1 FROM hostel_owners ho WHERE ho.hostel_id=c.hostel_id AND ho.owner_user_id=$2))
           OR ($3='parent' AND EXISTS (SELECT 1 FROM parent_student_links pl WHERE pl.parent_user_id=$2 AND pl.student_user_id=c.user_id AND pl.status='active')))`,
@@ -354,7 +352,7 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
     const incident = await pool.query(
       `SELECT e.*, s.name AS student_name, s.phone AS student_phone, h.name AS hostel_name, rm.room_number
          FROM emergency_incidents e JOIN users s ON s.id=e.student_user_id JOIN hostels h ON h.id=e.hostel_id LEFT JOIN rooms rm ON rm.id=e.room_id
-        WHERE e.id=$1 AND (e.student_user_id=$2 OR $3='admin'
+        WHERE e.id=$1 AND (e.student_user_id=$2
           OR ($3='warden' AND EXISTS (SELECT 1 FROM warden_assignments wa WHERE wa.hostel_id=e.hostel_id AND wa.warden_user_id=$2))
           OR ($3='owner' AND EXISTS (SELECT 1 FROM hostel_owners ho WHERE ho.hostel_id=e.hostel_id AND ho.owner_user_id=$2))
           OR ($3='parent' AND EXISTS (SELECT 1 FROM parent_student_links pl WHERE pl.parent_user_id=$2 AND pl.student_user_id=e.student_user_id AND pl.status='active')))`,

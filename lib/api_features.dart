@@ -2,7 +2,7 @@ part of 'api.dart';
 
 // =============================================================================
 // FEATURE API EXTENSION
-// New endpoints for the admin portal, student discovery gaps, warden tools and
+// New endpoints for student discovery gaps, warden tools and
 // parent features live here so api.dart stays manageable. These methods reuse
 // the private helpers (_base, _authHeaders, _parse) of [Api].
 // =============================================================================
@@ -90,59 +90,6 @@ extension FeatureApi on Api {
     return <String, dynamic>{};
   }
 
-  // ---------------------------------------------------------------------------
-  // ADMIN PORTAL (A-1)
-  // ---------------------------------------------------------------------------
-
-  Future<Map<String, dynamic>> adminDashboard() async => mapOf(await getJson('/api/admin/dashboard'));
-
-  Future<List<Map<String, dynamic>>> adminRegistrations({String? status, bool pendingOnly = false, String sort = 'oldest'}) async =>
-      listOf(await getJson('/api/admin/registrations', query: {'status': status, 'pending': pendingOnly ? 'true' : null, 'sort': sort}), 'applications');
-
-  Future<Map<String, dynamic>> adminRegistration(int id) async => mapOf(await getJson('/api/admin/registrations/$id'));
-
-  Future<void> adminReviewChecklistItem(int applicationId, int itemId, String status, String note) =>
-      patchJson('/api/admin/verification-applications/$applicationId/checklist-items/$itemId/review', {'status': status, 'review_note': note});
-
-  Future<void> adminReviewDocument(int documentId, String status, String note) =>
-      patchJson('/api/admin/verification-documents/$documentId/review', {'status': status, 'review_note': note});
-
-  Future<Uint8List> downloadVerificationDocument(int documentId) => getBytes('/api/verification-documents/$documentId/download');
-
-  Future<void> adminDecide(int applicationId, String status, {String? reason}) =>
-      patchJson('/api/admin/verification-applications/$applicationId/decision', {'status': status, if (reason != null && reason.isNotEmpty) 'reason': reason});
-
-  Future<void> adminAddCondition(int applicationId, String requirement, DateTime dueAt) =>
-      postJson('/api/admin/verification-applications/$applicationId/conditions', {'requirement': requirement, 'due_at': dueAt.toUtc().toIso8601String()});
-
-  Future<void> adminRequestInformation(int applicationId, String details, DateTime dueAt) =>
-      postJson('/api/admin/verification-applications/$applicationId/request-information', {'details': details, 'due_at': dueAt.toUtc().toIso8601String()});
-
-  Future<void> adminScheduleInspection(int applicationId, {required String priority, required DateTime scheduledFor, List<String> scope = const []}) =>
-      postJson('/api/admin/verification-applications/$applicationId/inspections', {'priority': priority, 'scheduled_for': scheduledFor.toUtc().toIso8601String(), 'scope': scope});
-
-  Future<void> adminAddNote(int applicationId, String note) => postJson('/api/admin/verification-applications/$applicationId/notes', {'note': note});
-
-  Future<List<Map<String, dynamic>>> adminChatEscalations({String? status}) async =>
-      listOf(await getJson('/api/admin/chat/escalations', query: {'status': status}), 'escalations');
-
-  Future<List<Map<String, dynamic>>> adminEscalationMessages(int id) async =>
-      listOf(await getJson('/api/admin/chat/escalations/$id/messages'), 'messages');
-
-  Future<void> adminReplyEscalation(int id, String message) => postJson('/api/admin/chat/escalations/$id/messages', {'message': message});
-
-  Future<void> adminUpdateEscalation(int id, String status, {String? note}) =>
-      patchJson('/api/admin/chat/escalations/$id', {'status': status, if (note != null && note.isNotEmpty) 'resolution_note': note});
-
-  Future<List<Map<String, dynamic>>> adminMessageReports({String? status}) async =>
-      listOf(await getJson('/api/admin/message-reports', query: {'status': status}), 'reports');
-
-  Future<void> adminReviewMessageReport(int id, String status, String note) =>
-      patchJson('/api/admin/message-reports/$id', {'status': status, 'review_note': note});
-
-  Future<List<Map<String, dynamic>>> adminChatbotReports() async => listOf(await getJson('/api/admin/chat/reports'), 'reports');
-
-  Future<void> adminResolveChatbotReport(int id, String note) => patchJson('/api/admin/chat/reports/$id', {'resolution_note': note});
   // ---------------------------------------------------------------------------
   // STUDENT DISCOVERY (UC1-UC10)
   // ---------------------------------------------------------------------------
@@ -296,10 +243,6 @@ extension FeatureApi on Api {
 
   Future<void> uploadComplaintEvidence(int complaintId, {required String filename, required String contentType, required String base64}) =>
       postJson('/api/complaints/$complaintId/evidence', {'filename': filename, 'content_type': contentType, 'content_base64': base64});
-
-  // Chat escalation (UC13)
-  Future<Map<String, dynamic>> escalateChatSession(String sessionId, String reason) async =>
-      mapOf(await postJson('/api/chat/sessions/$sessionId/escalate', {'reason': reason}));
 
   // Emergencies (UC14, warden, P-11)
   Future<List<Map<String, dynamic>>> emergencies() async => listOf(await getJson('/api/emergencies'), 'incidents');

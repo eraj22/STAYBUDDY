@@ -19,7 +19,6 @@ function actionSuggestions(intent, role) {
       fees: [{ type: "navigate", target: "warden_fee_receipts", label: "Review fee receipts" }],
       complaint_status: [{ type: "navigate", target: "warden_complaints", label: "Review complaints" }],
       attendance: [{ type: "navigate", target: "warden_attendance", label: "Open hostel attendance" }],
-      human_support: [{ type: "escalate", target: "human_support", label: "Escalate this chat" }],
     };
     return staffActions[intent] || [];
   }
@@ -29,7 +28,6 @@ function actionSuggestions(intent, role) {
       fees: [{ type: "navigate", target: "owner_fees", label: "Review fee operations" }],
       complaint_status: [{ type: "navigate", target: "owner_complaints", label: "Review complaints" }],
       attendance: [{ type: "navigate", target: "owner_attendance", label: "Open attendance settings" }],
-      human_support: [{ type: "escalate", target: "human_support", label: "Escalate this chat" }],
     };
     return ownerActions[intent] || [];
   }
@@ -40,7 +38,6 @@ function actionSuggestions(intent, role) {
     complaint_status: [{ type: "navigate", target: "complaints", label: "View complaints" }],
     attendance: [{ type: "navigate", target: role === "parent" ? "child_attendance" : "attendance_qr", label: "Open attendance" }],
     cancellation: [{ type: "navigate", target: "my_bookings", label: "Review booking" }],
-    human_support: [{ type: "escalate", target: "human_support", label: "Escalate this chat" }],
   };
   let result = actions[intent] || [];
   if (role === "parent") result = result.filter(a => !["my_bookings","complaints","attendance_qr"].includes(a.target));
@@ -270,7 +267,7 @@ async function buildOwnerContext(pool, userId, intent, message = "") {
       WHERE h.id=ANY($1::int[]) GROUP BY h.id,h.name,b.status ORDER BY h.id,b.status`, [hostelIds]);
     context.push({ type: "owner_booking_summary", records: summary.rows });
   }
-  // Owner-only details: verification status, pending bookings, rooms/beds,
+  // Owner-only details: hostel live/paused status, pending bookings, rooms/beds,
   // students, wardens, unpaid rent and complaints (only what the message asks about).
   context.push(...await roleAssistant.ownerExtraContext(pool, hostelIds, message, intent));
   return context;
@@ -396,11 +393,11 @@ function fallbackAnswer(chunks, liveContext, language) {
   if (language === "ur") {
     if (facts.length) return `آپ کے موجودہ اکاؤنٹ سے یہ معلومات ملیں:\n${facts.slice(0, 6).map((fact) => `• ${fact}`).join("\n")}\n\nمزید رہنمائی کے لیے نیچے دیے گئے مستند حوالہ جات دیکھیں۔`;
     if (chunks.length) return `دستیاب مستند معلومات کے مطابق:\n${chunks.slice(0, 2).map((chunk) => `• ${chunk.content}`).join("\n")}`;
-    return "مجھے موجودہ معلومات میں اس سوال کا قابل اعتماد جواب نہیں ملا۔ براہ کرم انسانی مدد کے لیے چیٹ منتقل کریں۔";
+    return "مجھے موجودہ معلومات میں اس سوال کا قابل اعتماد جواب نہیں ملا۔ براہ کرم سوال دوسرے انداز سے پوچھیں۔";
   }
   if (facts.length) return `Here is the current information from your authorized account:\n${facts.slice(0, 6).map((fact) => `• ${fact}`).join("\n")}\n\n${chunks[0]?.content || "Use the suggested action to continue."}`;
   if (chunks.length) return chunks.slice(0, 2).map((chunk) => chunk.content).join("\n\n");
-  return "I could not find a reliable answer in the current knowledge base. Please escalate this chat to human support.";
+  return "I could not find a reliable answer to that. Please try asking in a different way.";
 }
 
 async function generateAnswer({ query, history, role, language, intent, chunks, liveContext, appContext, modelProvider, signal }) {
@@ -468,9 +465,6 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   }
   const used=new Set(generated.used.map(String));
   const actions=[...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions];
-  if(generated.escalation||plan.discrepancy) {
-    if(!actions.some(a=>a.type==="escalate")) actions.push({type:"escalate",target:"human_support",label:"Ask human support",requires_confirmation:true});
-  }
   for(const h of hostels?.records||[]) actions.push({type:"navigate",target:"hostel_details",label:h.name,hostel_id:h.id});
   // Comment buttons only for the complaint the student names, or else their two latest open ones.
   const namedComplaint=(String(message).match(/complaint\s*#?\s*(\d+)/i)||[])[1];
@@ -524,7 +518,7 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
     res.status(201).json({ session: result.rows[0], quick_options: req.user.role === "warden"
       ? ["My assigned hostel", "Attendance and pending appeals", "Booking queue", "Complaint queue", "Fee receipt review", "Human support"]
       : req.user.role === "owner"
-        ? ["Pending booking requests", "Free beds in my hostels", "Unpaid rent this month", "Open complaints", "My wardens", "Verification status"]
+        ? ["Pending booking requests", "Free beds in my hostels", "Unpaid rent this month", "Open complaints", "My wardens", "Is my hostel live?"]
       : req.user.role === "student"
         ? ["Find hostels near FAST Islamabad", "My rent and penalties", "Report a problem in my room", "Track my complaints", "My saved hostels", "Request a room change"]
         : ["Find hostels", "Booking help", "Fee information", "Track complaint", "Attendance help", "Human support"] });
@@ -567,11 +561,6 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
       if (!owned.rowCount) {
         await client.query("ROLLBACK");
         return res.status(404).json({ error: "Chat session not found" });
-      }
-      const handoff = await client.query("SELECT 1 FROM chatbot_support_escalations WHERE session_id=$1 AND status IN ('open','in_progress') LIMIT 1", [req.params.id]);
-      if (handoff.rowCount) {
-        await client.query("ROLLBACK");
-        return res.status(409).json({ error: "Resolve or close the human support request before deleting this chat" });
       }
       // Retrieval events use ON DELETE SET NULL; remove this chat's query text as well.
       await client.query("DELETE FROM chatbot_retrieval_events WHERE session_id=$1", [req.params.id]);
@@ -620,13 +609,8 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
       const historyResult=await client.query("SELECT role,content,metadata FROM chat_messages WHERE session_id=$1 ORDER BY created_at DESC,id DESC LIMIT 20",[req.params.id]);
       const history=historyResult.rows.reverse();
       const previous=history.filter(h=>h.role==="assistant").at(-1)?.metadata?.conversation_plan||{};
-      const pending=await client.query("SELECT id,status FROM chatbot_support_escalations WHERE session_id=$1 AND status IN ('open','in_progress') ORDER BY id DESC LIMIT 1",[req.params.id]);
       const userMessage=original||(await client.query("INSERT INTO chat_messages(session_id,role,content,request_id) VALUES($1,'user',$2,$3) RETURNING *",[req.params.id,message,requestId])).rows[0];
       if (!original) createdUserMessageId=userMessage.id;
-      if(pending.rowCount) {
-        await client.query("UPDATE chat_sessions SET updated_at=NOW() WHERE id=$1",[req.params.id]);
-        return res.status(202).json({user_message:userMessage,handoff_status:pending.rows[0].status,escalation_id:pending.rows[0].id,request_id:requestId});
-      }
       const {generated,metadata,plan,chunks}=await replyFor(client,req.user,message,history,previous,req.body,controller.signal);
       if (controller.signal.aborted) throw controller.signal.reason;
       metadata.conversation_plan=plan;
@@ -639,7 +623,6 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
           THEN left($2,160) ELSE title END WHERE id=$1`,[req.params.id,message]);
       await client.query(`INSERT INTO chatbot_retrieval_events(session_id,user_id,query_text,detected_intent,language,retrieved_chunk_ids,live_context_types,provider,grounded,confidence,escalation_recommended)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULL,$10)`,[req.params.id,req.user.id,message,plan.intent,plan.language,chunks.map(c=>c.chunk_id),metadata.live_context_types,generated.provider,metadata.grounded,metadata.escalation_recommended]);
-      if(plan.discrepancy) await client.query("INSERT INTO chatbot_discrepancies(session_id,user_id,message_id,description) VALUES($1,$2,$3,$4)",[req.params.id,req.user.id,userMessage.id,message]);
       if (controller.signal.aborted) throw controller.signal.reason;
       await client.query("COMMIT");
       completedTurn=true;
@@ -668,25 +651,6 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
     res.json({ feedback: feedback.rows[0] });
   });
 
-  app.post("/api/chat/sessions/:id/escalate", requireAuth, requireChatRole, async (req, res) => {
-    if (!validSessionId(req.params.id)) return res.status(404).json({ error: "Chat session not found" });
-    const reason = cleanText(req.body?.reason, 1000);
-    if (!reason) return res.status(400).json({ error: "An escalation reason is required" });
-    const client = await pool.connect();
-    try {
-    await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [req.params.id]);
-    const session = await client.query("SELECT * FROM chat_sessions WHERE id=$1 AND user_id=$2", [req.params.id, req.user.id]);
-    if (!session.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Chat session not found" }); }
-    const existing = await client.query("SELECT * FROM chatbot_support_escalations WHERE session_id=$1 AND status IN ('open','in_progress') ORDER BY id DESC LIMIT 1", [req.params.id]);
-    if (existing.rowCount) { await client.query("COMMIT"); return res.json({ escalation: existing.rows[0], replayed: true }); }
-    const messages = await client.query("SELECT id,role,content,metadata,created_at FROM chat_messages WHERE session_id=$1 ORDER BY id DESC LIMIT 200", [req.params.id]);
-    const escalation = await client.query("INSERT INTO chatbot_support_escalations (session_id,user_id,reason,conversation_snapshot) VALUES ($1,$2,$3,$4::jsonb) RETURNING *", [req.params.id, req.user.id, reason, JSON.stringify({ session: session.rows[0], messages: messages.rows.reverse() })]);
-    await client.query("COMMIT");
-    res.status(201).json({ escalation: escalation.rows[0] });
-    } catch(error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
-  });
-
   const guestBuckets = new Map();
   app.post("/api/chat/public/query", async (req, res) => {
     const controller = new AbortController();
@@ -708,44 +672,6 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
     res.json({reply:generated.reply,...metadata,personal_data_accessed:false});
   });
 
-  app.get("/api/admin/chat/knowledge", requireAuth, requireRole("admin"), async (_req, res) => {
-    const result = await pool.query(`SELECT d.*,COALESCE(jsonb_agg(jsonb_build_object('id',c.id,'chunk_index',c.chunk_index,'content',c.content) ORDER BY c.chunk_index) FILTER(WHERE c.id IS NOT NULL),'[]'::jsonb) AS chunks FROM chatbot_knowledge_documents d LEFT JOIN chatbot_knowledge_chunks c ON c.document_id=d.id GROUP BY d.id ORDER BY d.category,d.title`);
-    res.json({ documents: result.rows });
-  });
-
-  app.post("/api/admin/chat/knowledge", requireAuth, requireRole("admin"), async (req, res) => {
-    const slug = cleanText(req.body?.slug, 120).toLowerCase().replace(/[^a-z0-9-]+/g, "-");
-    const title = cleanText(req.body?.title, 240), category = cleanText(req.body?.category, 80);
-    const audience = Array.isArray(req.body?.audience) ? [...new Set(req.body.audience.map(String))] : ["all"];
-    const chunks = Array.isArray(req.body?.chunks) ? req.body.chunks.map((item) => cleanText(item, 8000)).filter((item) => item.length >= 20) : [];
-    if (!slug || !title || !category || !chunks.length || chunks.length>30 || !audience.length || audience.some((role) => !["all", "student", "parent", "warden"].includes(role)) || (req.body.source_kind && !['platform_policy','hostel_policy','help_article','faq'].includes(req.body.source_kind))) return res.status(400).json({ error: "Valid slug, title, category, audience, source kind, and 1–30 chunks are required" });
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const document = await client.query(`INSERT INTO chatbot_knowledge_documents (slug,title,category,audience,source_kind,source_reference,created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [slug, title, category, audience, req.body.source_kind || "help_article", cleanText(req.body.source_reference, 500) || null, req.user.id]);
-      for (let index = 0; index < chunks.length; index += 1) await client.query("INSERT INTO chatbot_knowledge_chunks (document_id,chunk_index,content) VALUES ($1,$2,$3)", [document.rows[0].id, index, chunks[index]]);
-      await client.query("COMMIT");
-      res.status(201).json({ document: document.rows[0], chunk_count: chunks.length });
-    } catch (error) {
-      await client.query("ROLLBACK");
-      if (error.code === "23505") return res.status(409).json({ error: "Knowledge slug already exists" });
-      res.status(500).json({ error: "Failed to create knowledge document" });
-    } finally { client.release(); }
-  });
-
-  app.get("/api/admin/chat/escalations", requireAuth, requireRole("admin"), async (req, res) => {
-    const status = cleanText(req.query.status, 20);
-    const result = await pool.query("SELECT e.*,u.name AS user_name,u.email AS user_email,u.role AS user_role FROM chatbot_support_escalations e JOIN users u ON u.id=e.user_id WHERE ($1::text='' OR e.status=$1) ORDER BY e.created_at DESC LIMIT 200", [status]);
-    res.json({ escalations: result.rows });
-  });
-
-  app.patch("/api/admin/chat/escalations/:id", requireAuth, requireRole("admin"), async (req, res) => {
-    const id = Number(req.params.id), status = cleanText(req.body?.status, 20), note = cleanText(req.body?.resolution_note, 4000) || null;
-    if (!isValidInt(id) || !["in_progress", "resolved", "closed"].includes(status)) return res.status(400).json({ error: "Valid escalation id and status are required" });
-    const result = await pool.query("UPDATE chatbot_support_escalations SET status=$1::varchar,assigned_to_user_id=$2,resolution_note=COALESCE($3,resolution_note),resolved_at=CASE WHEN $1::varchar IN ('resolved','closed') THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$4 RETURNING *", [status, req.user.id, note, id]);
-    if (!result.rowCount) return res.status(404).json({ error: "Escalation not found" });
-    res.json({ escalation: result.rows[0] });
-  });
 }
 
 module.exports = { registerRagChatRoutes, detectIntent, detectLanguage, retrieveKnowledge, buildHostelContext, generateAnswer, personalActionSuggestions };

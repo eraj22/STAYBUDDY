@@ -7,7 +7,7 @@ function validBase64(value) { return typeof value === "string" && value.length >
 function validSignature(bytes,type){if(type==="application/pdf")return bytes.subarray(0,5).toString("ascii")==="%PDF-";if(type==="image/jpeg")return bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;if(type==="image/png")return bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));return false;}
 function evidenceResponse(row){const {storage_provider,storage_key,checksum,...safe}=row;return safe;}
 function safeDownloadName(value) { return String(value || "complaint-evidence").replace(/[\\/\r\n"]/g, "_"); }
-function isStaff(role) { return role === "owner" || role === "warden" || role === "admin"; }
+function isStaff(role) { return role === "owner" || role === "warden"; }
 
 function registerComplaintRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, documentStorage }) {
   async function complaintForUser(client, user, complaintId, { forUpdate = false } = {}) {
@@ -16,7 +16,6 @@ function registerComplaintRoutes({ app, pool, requireAuth, requireRole, isValidI
     if (!result.rowCount) return null;
     const complaint = result.rows[0];
     if (user.role === "student" && Number(complaint.user_id) === Number(user.id)) return complaint;
-    if (user.role === "admin") return complaint;
     if (user.role === "owner" && await ownerHasHostel(client, user.id, complaint.hostel_id)) return complaint;
     if (user.role === "warden" && await wardenHasHostel(client, user.id, complaint.hostel_id)) return complaint;
     return null;

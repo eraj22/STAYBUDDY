@@ -144,7 +144,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
       // 2. CHECK ROLE
       // -----------------------------------------------------------------------
 
-      if (role != 'owner' && role != 'admin') {
+      if (role != 'owner') {
         await AuthStore.clear().timeout(const Duration(seconds: 3));
 
         if (!mounted) return;

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../routes.dart';
-import 'admin/admin_login_screen.dart';
 import 'login_screen.dart';
 import 'owner_login_screen.dart';
 import 'parent/parent_login_screen.dart';
@@ -64,7 +63,6 @@ class _SplashScreenState extends State<SplashScreen>
               'owner' => const OwnerLoginScreen(resume: true),
               'warden' => const WardenLoginScreen(resume: true),
               'parent' => const ParentLoginScreen(resume: true),
-              'admin' => const AdminLoginScreen(resume: true),
               _ => null,
             };
       if (resume == null) {

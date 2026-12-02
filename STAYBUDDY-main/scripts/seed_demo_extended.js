@@ -5,20 +5,10 @@
 const { hashPassword } = require("../passwords");
 
 const EXTRA_ACCOUNTS = Object.freeze([
-  { key: "admin", role: "admin", name: "Platform Admin", email: "admin@staybuddy.test", password: "DemoAdmin123!", phone: "0300-0000010" },
   { key: "parent", role: "parent", name: "Tariq Ali", email: "tariq.parent@staybuddy.test", password: "DemoParent123!", phone: "0300-0000004" },
   { key: "owner2", role: "owner", name: "Bilal Ahmed", email: "bilal.owner@staybuddy.test", password: "DemoOwner123!", phone: "0300-0000011" },
   { key: "owner3", role: "owner", name: "Nadia Hussain", email: "nadia.owner@staybuddy.test", password: "DemoOwner123!", phone: "0300-0000012" },
 ]);
-
-const CHECKLIST = [
-  ["ownership_proof", "Ownership or lease documents verified"],
-  ["owner_identity", "Owner CNIC / identity verified"],
-  ["fire_safety", "Fire safety equipment and exits present"],
-  ["building_safety", "Building structure and electrical safety acceptable"],
-  ["sanitation", "Washrooms, water and sanitation acceptable"],
-  ["photos_match", "Listing photos and details match the property"],
-];
 
 // Minimal valid PDF used for fictional verification / booking documents.
 function demoPdf(title) {
@@ -101,44 +91,6 @@ async function linkOwner(client, ownerId, hostelId) {
   await client.query("INSERT INTO hostel_owners (owner_user_id,hostel_id) SELECT $1,$2 WHERE NOT EXISTS (SELECT 1 FROM hostel_owners WHERE hostel_id=$2)", [ownerId, hostelId]);
 }
 
-async function ensurePendingApplication(client, documentStorage, createdKeys, { ownerId, hostelId, adminId, status, docs, checklistPassed, notes }) {
-  const existing = await client.query("SELECT id FROM hostel_registration_applications WHERE hostel_id=$1 ORDER BY id LIMIT 1", [hostelId]);
-  if (existing.rowCount) return existing.rows[0].id;
-  const a = await client.query(
-    `INSERT INTO hostel_registration_applications (owner_user_id,hostel_id,status,submission_notes,submitted_at,created_at)
-     VALUES ($1,$2,$3,$4,NOW() - ($5 || ' days')::interval,NOW() - ($5 || ' days')::interval) RETURNING id`,
-    [ownerId, hostelId, status, notes, String(docs.length + 1)],
-  );
-  const id = a.rows[0].id;
-  for (const [index, [code, label]] of CHECKLIST.entries()) {
-    const passed = index < checklistPassed;
-    await client.query(
-      `INSERT INTO hostel_verification_checklist_items (application_id,item_code,label,required,status,review_note,reviewed_by_user_id,reviewed_at,created_by_user_id)
-       VALUES ($1,$2,$3,true,$4,$5,$6,$7,$8)`,
-      [id, code, label, passed ? "passed" : "open", passed ? "Checked from documents" : null, passed ? adminId : null, passed ? new Date() : null, ownerId],
-    );
-  }
-  for (const doc of docs) {
-    const bytes = demoPdf(`${doc.type} for application ${id}`);
-    const key = documentStorage.createKey(id);
-    await documentStorage.save(key, bytes);
-    createdKeys.push(key);
-    await client.query(
-      `INSERT INTO hostel_registration_documents (application_id,document_type,storage_provider,storage_key,original_filename,content_type,byte_size,submitted_by_user_id,verification_status)
-       VALUES ($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8)`,
-      [id, doc.type, documentStorage.provider, key, doc.filename, bytes.length, ownerId, doc.status || "pending"],
-    );
-  }
-  await client.query("INSERT INTO hostel_verification_events (application_id,event_type,actor_user_id,details) VALUES ($1,'submitted',$2,'{\"source\":\"demo_seed\"}'::jsonb)", [id, ownerId]);
-  if (status === "more_information_requested") {
-    await client.query(
-      "INSERT INTO hostel_verification_information_requests (application_id,details,due_at,requested_by_user_id) VALUES ($1,$2,NOW()+INTERVAL '5 days',$3)",
-      [id, "Please upload a clearer copy of the fire safety certificate.", adminId],
-    );
-  }
-  return id;
-}
-
 async function seedExtendedDemoData(pool, base, { documentStorage }) {
   const client = await pool.connect();
   const createdKeys = [];
@@ -149,7 +101,7 @@ async function seedExtendedDemoData(pool, base, { documentStorage }) {
     const { ids } = base;
     const summary = {};
 
-    // ---- Pending hostel verification applications (A-1) -------------------
+    // ---- More owners' hostels (live as soon as they are registered) --------
     const pending = [
       { owner: users.owner2, ext: "DEMO-PENDING-01", name: "Sunrise Boys Hostel", area: "Johar Town", lat: 31.4697, lng: 74.2728, uni: "UCP", status: "submitted", passed: 2,
         docs: [{ type: "ownership_deed", filename: "ownership-deed.pdf" }, { type: "owner_cnic", filename: "owner-cnic.pdf" }, { type: "fire_safety_certificate", filename: "fire-safety.pdf" }] },
@@ -158,27 +110,17 @@ async function seedExtendedDemoData(pool, base, { documentStorage }) {
       { owner: users.owner2, ext: "DEMO-PENDING-03", name: "Scholars Den", area: "Model Town", lat: 31.4834, lng: 74.3262, uni: "UMT", status: "inspection_scheduled", passed: 5,
         docs: [{ type: "ownership_deed", filename: "deed.pdf", status: "accepted" }, { type: "owner_cnic", filename: "cnic.pdf", status: "accepted" }, { type: "building_approval", filename: "lda-approval.pdf" }, { type: "fire_safety_certificate", filename: "fire.pdf" }] },
     ];
-    summary.pending_applications = 0;
+    summary.extra_owner_hostels = 0;
     for (const p of pending) {
       const hostel = await upsertHostelRow(client, {
         externalId: p.ext, name: p.name, address: `Plot ${p.ext.slice(-2)}, ${p.area}`, city: "Lahore", university: p.uni,
         type: p.name.includes("Girls") ? "Girls" : "Boys", area: p.area, lat: p.lat, lng: p.lng, capacity: 40, available: 40,
-        description: `${p.name} is a newly registered hostel in ${p.area}, Lahore awaiting StayBuddy verification.`,
-        verified: false, status: "submitted", amenities: ["wifi", "security guard", "laundry"], media: photos(p.name, 3),
+        description: `${p.name} is a newly registered hostel in ${p.area}, Lahore.`,
+        verified: true, status: "published", amenities: ["wifi", "security guard", "laundry"], media: photos(p.name, 3),
         single: 22000, double: 15000, dorm: 10000, rooms: 12, meal: true,
       });
       await linkOwner(client, p.owner.id, hostel.id);
-      const appId = await ensurePendingApplication(client, documentStorage, createdKeys, {
-        ownerId: p.owner.id, hostelId: hostel.id, adminId: users.admin.id, status: p.status, docs: p.docs, checklistPassed: p.passed,
-        notes: `Registration for ${p.name}`,
-      });
-      if (p.status === "inspection_scheduled") {
-        await client.query(
-          "INSERT INTO hostel_inspections (application_id,priority,scheduled_for,scope,created_by_user_id) SELECT $1,'standard',NOW()+INTERVAL '3 days','[\"fire_safety\",\"sanitation\"]'::jsonb,$2 WHERE NOT EXISTS (SELECT 1 FROM hostel_inspections WHERE application_id=$1)",
-          [appId, users.admin.id],
-        );
-      }
-      summary.pending_applications += 1;
+      summary.extra_owner_hostels += 1;
     }
 
     // ---- Stage 5 world data: hostels, residents, attendance, complaints... ----

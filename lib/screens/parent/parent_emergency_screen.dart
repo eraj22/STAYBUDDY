@@ -10,7 +10,7 @@ import '../../widgets/static_background.dart';
 
 import '../../api.dart';
 import 'parent_location_screen.dart';
-import 'parent_admin_chat_screen.dart';
+import 'parent_warden_chat_screen.dart';
 import 'parent_child_chat_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../warden_features/warden_emergencies_screen.dart' show EmergencyDetailScreen;
@@ -748,7 +748,7 @@ class _ParentEmergencyScreenState
                 icon: Icons.support_agent_rounded,
                 title: 'Message Warden',
                 color: warning,
-                onTap: () => _open(const ParentAdminChatScreen()),
+                onTap: () => _open(const ParentWardenChatScreen()),
               ),
             ),
 

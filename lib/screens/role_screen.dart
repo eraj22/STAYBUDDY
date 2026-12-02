@@ -12,7 +12,6 @@ import '../theme/app_sizes.dart';
 
 import 'warden_login_screen.dart';
 import 'parent/parent_login_screen.dart';
-import 'admin/admin_login_screen.dart';
 
 class RoleScreen extends StatefulWidget {
   const RoleScreen({super.key});
@@ -94,15 +93,6 @@ class _RoleScreenState extends State<RoleScreen>
           context,
           MaterialPageRoute(
             builder: (_) => const ParentLoginScreen(),
-          ),
-        );
-        break;
-
-      case 'Admin':
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const AdminLoginScreen(),
           ),
         );
         break;
@@ -288,7 +278,7 @@ const _roles = [
   _RoleData(
     label: 'Student',
     description:
-        'Find and explore verified hostels near you',
+        'Find and explore hostels near you',
     icon: Icons.school_rounded,
   ),
 
@@ -313,12 +303,6 @@ const _roles = [
     icon: Icons.people_rounded,
   ),
 
-  _RoleData(
-    label: 'Admin',
-    description:
-        'Verify hostels and moderate the platform',
-    icon: Icons.admin_panel_settings_rounded,
-  ),
 ];
 
 class _RoleCard extends StatelessWidget {

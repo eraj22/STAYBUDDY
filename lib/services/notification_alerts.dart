@@ -9,7 +9,7 @@ import 'parent_notification_audio_stub.dart'
     as notification_audio;
 
 /// Plays a sound and shows a banner when a new in-app notification arrives,
-/// for every signed-in role (student, parent, warden, owner, admin).
+/// for every signed-in role (student, parent, warden, owner).
 ///
 /// * Emergency / SOS alerts play a loud siren and show a red banner.
 /// * Every other alert plays a soft chime.

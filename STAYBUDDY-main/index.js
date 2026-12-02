@@ -20,18 +20,15 @@ const { applicationDefault, getApps, initializeApp } = require("firebase-admin/a
 const { getMessaging } = require("firebase-admin/messaging");
 const { registerAttendanceRoutes } = require("./attendance_routes");
 const { registerEmergencyRoutes } = require("./emergency_routes");
-const { registerVerificationRoutes } = require("./verification_routes");
 const { createLocalDocumentStorage } = require("./document_storage");
 const { registerFeeRoutes } = require("./fee_routes");
 const { registerMessagingRoutes } = require("./messaging_routes");
 const { registerComplaintRoutes } = require("./complaint_routes");
-const { registerAdminOperationsRoutes } = require("./admin_operations_routes");
 const { registerLocationSharingRoutes } = require("./location_sharing_routes");
 const { registerPhase3Routes } = require("./phase3_routes");
 const { registerParentPhase3Routes } = require("./parent_phase3_routes");
 const { registerParentServicesRoutes } = require("./parent_services_routes");
 const { registerDiscoveryCompletionRoutes } = require("./discovery_completion_routes");
-const { registerAdminPortalRoutes } = require("./admin_portal_routes");
 const { registerStudentCompletionRoutes } = require("./student_completion_routes");
 const { registerWardenCompletionRoutes } = require("./warden_completion_routes");
 const { registerParentCompletionRoutes } = require("./parent_completion_routes");
@@ -177,8 +174,7 @@ async function ensureOperationalTables() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
-  await pool.query("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'parent', 'owner', 'warden', 'admin'))");
+  // The users role rule is set after admin accounts are removed (see adminCleanup).
   await pool.query(`
     CREATE TABLE IF NOT EXISTS student_profiles (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -1236,14 +1232,6 @@ async function parentHasStudent(client, parentUserId, studentUserId) {
   );
   return result.rowCount === 1;
 }
-const DEFAULT_VERIFICATION_CHECKLIST = [
-  ["ownership_proof", "Ownership or lease documents verified"],
-  ["owner_identity", "Owner CNIC / identity verified"],
-  ["fire_safety", "Fire safety equipment and exits present"],
-  ["building_safety", "Building structure and electrical safety acceptable"],
-  ["sanitation", "Washrooms, water and sanitation acceptable"],
-  ["photos_match", "Listing photos and details match the property"],
-];
 // Best-effort notification to every owner and warden of a hostel.
 async function notifyHostelStaff(hostelId, type, title, body, data, preferenceColumn = "booking_updates") {
   try {
@@ -1532,32 +1520,47 @@ app.delete("/api/notifications/devices", requireAuth, async (req, res) => {
 registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
 registerWardenOperationsRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification, documentStorage: createLocalDocumentStorage() });
 registerEmergencyRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, enqueueOperationalJob, deliveryDedupeKey });
-registerVerificationRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, createNotification, documentStorage: createLocalDocumentStorage() });
 registerFeeRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, enqueueOperationalJob, deliveryDedupeKey, documentStorage: createLocalDocumentStorage() });
 registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage() });
 registerLocationSharingRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification });
 registerComplaintRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification, documentStorage: createLocalDocumentStorage() });
-registerAdminOperationsRoutes({ app, pool, requireAuth, requireRole });
-registerAdminPortalRoutes({ app, pool, requireAuth, requireRole, isValidInt });
 registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification });
 registerWardenCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
 registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt });
 registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification });
 // Caste is no longer collected for roommate matching; clear any stored values.
 pool.query("UPDATE student_room_preferences SET caste_preference=NULL WHERE caste_preference IS NOT NULL").catch(() => {});
-// A hostel is visible to students only after the admin approves it: every
-// "published" hostel must also be verified. Fix any old rows, then let the
-// database enforce the rule so no code path can publish an unapproved hostel.
-(async () => {
+// There is no admin role: a hostel is live as soon as its owner registers it.
+// Publish hostels still waiting for the old admin approval, and remove any
+// admin accounts (their data is detached first) so the role rule can drop 'admin'.
+const adminCleanup = (async () => {
   try {
-    await pool.query("UPDATE hostels SET publication_status='submitted', updated_at=NOW() WHERE publication_status='published' AND verified=false");
-    await pool.query(`DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='hostels_published_requires_verified') THEN
-        ALTER TABLE hostels ADD CONSTRAINT hostels_published_requires_verified CHECK (publication_status <> 'published' OR verified);
-      END IF;
-    END $$;`);
+    await operationalTablesReady;
+    await pool.query("UPDATE hostels SET verified=true, publication_status=CASE WHEN publication_status IN ('draft','submitted') THEN 'published' ELSE publication_status END, updated_at=NOW() WHERE verified=false OR publication_status IN ('draft','submitted')");
+    await pool.query(`DO $$
+      DECLARE fk RECORD; pass INT;
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM users WHERE role='admin') THEN RETURN; END IF;
+        FOR pass IN 1..4 LOOP
+          FOR fk IN SELECT c.conrelid::regclass AS tbl, a.attname AS col, a.attnotnull AS notnull
+                      FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+                     WHERE c.contype='f' AND c.confrelid='users'::regclass AND c.confdeltype IN ('a','r') AND array_length(c.conkey,1)=1 LOOP
+            BEGIN
+              IF fk.notnull THEN
+                EXECUTE format('DELETE FROM %s WHERE %I IN (SELECT id FROM users WHERE role=''admin'')', fk.tbl, fk.col);
+              ELSE
+                EXECUTE format('UPDATE %s SET %I=NULL WHERE %I IN (SELECT id FROM users WHERE role=''admin'')', fk.tbl, fk.col, fk.col);
+              END IF;
+            EXCEPTION WHEN OTHERS THEN NULL;
+            END;
+          END LOOP;
+        END LOOP;
+        DELETE FROM users WHERE role='admin';
+      END $$;`);
+    await pool.query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
+    await pool.query("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'parent', 'owner', 'warden'))");
   } catch (error) {
-    console.error("Hostel publish rule setup failed:", error.message);
+    console.error("Admin removal cleanup failed:", error.message);
   }
 })();
 registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, hashPassword });
@@ -3162,7 +3165,7 @@ app.get("/api/complaints/:id/feedback", requireAuth, async (req, res) => {
     const complaintId = Number(req.params.id);
     if (!isValidInt(complaintId)) return res.status(400).json({ error: "Invalid complaint id" });
     const feedback = await pool.query(`SELECT f.* FROM complaint_resolution_feedback f JOIN complaints c ON c.id=f.complaint_id
-      WHERE f.complaint_id=$1 AND (c.user_id=$2 OR $3='admin' OR EXISTS (SELECT 1 FROM hostel_owners ho WHERE ho.hostel_id=c.hostel_id AND ho.owner_user_id=$2) OR EXISTS (SELECT 1 FROM warden_assignments wa WHERE wa.hostel_id=c.hostel_id AND wa.warden_user_id=$2) OR EXISTS (SELECT 1 FROM parent_student_links pl WHERE pl.parent_user_id=$2 AND pl.student_user_id=c.user_id AND pl.status='active'))`, [complaintId, req.user.id, req.user.role]);
+      WHERE f.complaint_id=$1 AND (c.user_id=$2 OR EXISTS (SELECT 1 FROM hostel_owners ho WHERE ho.hostel_id=c.hostel_id AND ho.owner_user_id=$2) OR EXISTS (SELECT 1 FROM warden_assignments wa WHERE wa.hostel_id=c.hostel_id AND wa.warden_user_id=$2) OR EXISTS (SELECT 1 FROM parent_student_links pl WHERE pl.parent_user_id=$2 AND pl.student_user_id=c.user_id AND pl.status='active'))`, [complaintId, req.user.id, req.user.role]);
     if (!feedback.rowCount) return res.status(404).json({ error: "Resolution feedback not found" });
     res.json({ feedback: feedback.rows[0] });
   } catch (error) { res.status(500).json({ error: "Failed to fetch resolution feedback" }); }
@@ -3462,7 +3465,7 @@ app.post("/api/chat", requireAuth, requireRole("student"), async (req, res) => {
 
 // POST /api/auth/login
 // Body: { email, password }
-// Works for any role in users table (student, warden, admin)
+// Works for any role in users table (student, parent, owner, warden)
 app.post("/api/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -4198,27 +4201,7 @@ app.put("/api/notification-preferences", requireAuth, async (req, res) => {
   } catch (error) { res.status(500).json({ error: "Failed to update notification preferences" }); }
 });
 
-// Parent accounts are created through an administrator, never public role selection.
-app.post("/api/admin/parents", requireAuth, requireRole("admin"), async (req, res) => {
-  try {
-    await operationalTablesReady;
-    const { name, email, password, phone } = req.body;
-    const normalizedEmail = String(email || "").trim().toLowerCase();
-    if (!name || !normalizedEmail || !isPassword(password)) {
-      return res.status(400).json({ error: "name, email, and a password of at least 8 characters are required" });
-    }
-    const exists = await pool.query("SELECT id FROM users WHERE LOWER(email)=LOWER($1)", [normalizedEmail]);
-    if (exists.rowCount > 0) return res.status(409).json({ error: "Email already registered" });
-    const passwordHash = await hashPassword(password);
-    const parent = await pool.query(
-      "INSERT INTO users (name,email,password_hash,role,phone) VALUES ($1,$2,$3,'parent',$4) RETURNING id,name,email,role,phone",
-      [String(name).trim(), normalizedEmail, passwordHash, phone || null]
-    );
-    res.status(201).json({ parent: parent.rows[0] });
-  } catch (error) { res.status(500).json({ error: "Failed to provision parent account" }); }
-});
-
-// A student invites an existing, administrator-provisioned parent account.
+// A student invites an existing parent account.
 app.post("/api/student/parents/invitations", requireAuth, requireRole("student"), async (req, res) => {
   const client = await pool.connect();
   try {
@@ -4722,10 +4705,10 @@ app.post(
           total_capacity, available_capacity, description,
           hostel_type, total_rooms, amenities, room_types_available,
           facilities, rules, mess_info, media, publication_status,
-          floors, contact_phone, contact_email, area
+          floors, contact_phone, contact_email, area, verified
         )
         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11::jsonb,$12::jsonb,
-                $13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,'submitted',$17,$18,$19,$20)
+                $13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,'published',$17,$18,$19,$20,true)
         RETURNING *`,
         [
           name,
@@ -4783,27 +4766,6 @@ app.post(
         [req.user.id, hostel.id]
       );
 
-      // New hostels must pass admin verification before they are published.
-      const applicationResult = await client.query(
-        `INSERT INTO hostel_registration_applications (owner_user_id, hostel_id, status, submission_notes, submitted_at)
-         VALUES ($1, $2, 'submitted', $3, NOW())
-         RETURNING id`,
-        [req.user.id, hostel.id, "Submitted from owner hostel registration"]
-      );
-      const applicationId = applicationResult.rows[0].id;
-      for (const [code, label] of DEFAULT_VERIFICATION_CHECKLIST) {
-        await client.query(
-          `INSERT INTO hostel_verification_checklist_items (application_id, item_code, label, required, created_by_user_id)
-           VALUES ($1, $2, $3, true, $4)`,
-          [applicationId, code, label, req.user.id]
-        );
-      }
-      await client.query(
-        `INSERT INTO hostel_verification_events (application_id, event_type, actor_user_id, details)
-         VALUES ($1, 'submitted', $2, $3::jsonb)`,
-        [applicationId, req.user.id, JSON.stringify({ source: "owner_registration", hostel_id: hostel.id })]
-      );
-      hostel.verification_application_id = applicationId;
 
       await client.query("COMMIT");
 
@@ -4815,7 +4777,7 @@ app.post(
 
       res.status(201).json({
         success: true,
-        message: "Hostel submitted for admin verification",
+        message: "Hostel registered and now visible to students",
         hostel,
         roomsCreated: normalizedRegistrationRooms.length,
       });

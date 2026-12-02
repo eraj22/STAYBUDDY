@@ -3,7 +3,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../../api.dart';
 import '../chatbot_screen.dart';
-import 'parent_admin_chat_screen.dart';
+import 'parent_warden_chat_screen.dart';
 import 'parent_announcements_screen.dart';
 import 'parent_attendance_screen.dart';
 import 'parent_emergency_screen.dart';
@@ -113,8 +113,8 @@ class _ParentVoiceCommandScreenState extends State<ParentVoiceCommandScreen> {
       target = const ParentAnnouncementsScreen(); message = 'Opening announcements.';
     } else if (target == null && (text.contains('emergency') || text.contains('sos') || text.contains('help'))) {
       target = const ParentEmergencyScreen(); message = 'Opening emergency updates.';
-    } else if (target == null && (text.contains('admin') || text.contains('warden') || text.contains('staff'))) {
-      target = const ParentAdminChatScreen(); message = 'Opening hostel staff chat.';
+    } else if (target == null && (text.contains('warden') || text.contains('staff'))) {
+      target = const ParentWardenChatScreen(); message = 'Opening hostel staff chat.';
     } else if (target == null && (text.contains('assistant') || text.contains('chatbot') || text.contains('chat bot'))) {
       target = const ChatbotScreen(); message = 'Opening the AI assistant.';
     }

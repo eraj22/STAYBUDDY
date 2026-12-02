@@ -149,8 +149,7 @@ class _WardenLoginScreenState
           ?.toString()
           .toLowerCase();
 
-      if (role != 'warden' &&
-          role != 'admin') {
+      if (role != 'warden') {
         await AuthStore.clear();
 
         if (!mounted) return;

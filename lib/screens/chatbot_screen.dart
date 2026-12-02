@@ -8,7 +8,7 @@ import '../api.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
-import '../widgets/feature_ui.dart' show showSnack, promptText, errorText, asInt;
+import '../widgets/feature_ui.dart' show asInt;
 import '../widgets/voice_input_sheet.dart';
 import 'hostel_detail_screen.dart';
 import 'my_bookings_screen.dart';
@@ -17,7 +17,6 @@ import 'owner/credentials/owner_credentials_screen.dart';
 import 'owner/fees/owner_fees_screen.dart';
 import 'owner/rooms/owner_rooms_screen.dart';
 import 'owner/students/owner_students_screen.dart';
-import 'owner/verification/owner_verification_screen.dart';
 import 'owner/wardens/add_warden_screen.dart';
 import 'owner/wardens/owner_wardens_screen.dart';
 import 'student_bed_availability_screen.dart';
@@ -65,26 +64,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       final rows = await _api.getJson('/api/hostels');
       if (mounted) setState(() => _knownHostels = _api.listOf(rows));
     } catch (_) {}
-  }
-
-  Future<void> _escalateToHuman() async {
-    if (_sessionId == null) await _newChat();
-    final sessionId = _sessionId;
-    if (sessionId == null || !mounted) return;
-    final reason = await promptText(context, title: 'Talk to a human', hint: 'What do you need help with?', confirm: 'Request support');
-    if (reason == null || !mounted) return;
-    try {
-      final result = await _api.escalateChatSession(sessionId, reason);
-      if (!mounted) return;
-      final replayed = result['replayed'] == true;
-      showSnack(context, replayed ? 'Your request is already with the StayBuddy support team.' : 'A StayBuddy support agent will reply in this chat soon.');
-      setState(() => _messages = [
-            ..._messages,
-            {'id': 'escalation-${DateTime.now().millisecondsSinceEpoch}', 'role': 'assistant', 'content': 'I have passed this conversation to a human support agent. You will be notified when they reply.'},
-          ]);
-    } catch (e) {
-      if (mounted) showSnack(context, errorText(e), error: true);
-    }
   }
 
   Future<void> _voiceInput() async {
@@ -382,8 +361,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         return _role == 'owner' ? OwnerFeesScreen(hostelName: hostelName) : null;
       case 'owner_complaints':
         return _role == 'owner' ? OwnerComplaintsScreen(hostelName: hostelName) : null;
-      case 'owner_verification':
-        return _role == 'owner' ? const OwnerVerificationScreen() : null;
       case 'hostel_search':
         return _role == 'student' ? const StudentSearchScreen() : null;
       case 'hostel_details':
@@ -509,8 +486,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             style: TextButton.styleFrom(foregroundColor: Colors.white),
             child: Text(_language == 'en' ? 'EN | اردو' : 'اردو | EN', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
-          if (_role != null)
-            IconButton(onPressed: _escalateToHuman, tooltip: 'Talk to a human', icon: const Icon(Icons.support_agent_rounded)),
           if (_role != null)
             Builder(builder: (buttonContext) => IconButton(
               onPressed: () => Scaffold.of(buttonContext).openDrawer(),

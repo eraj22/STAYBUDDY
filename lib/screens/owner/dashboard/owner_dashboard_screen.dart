@@ -16,7 +16,6 @@ import '../fees/owner_fees_screen.dart';
 import '../complaints/owner_complaints_screen.dart';
 import '../../owner_login_screen.dart';
 import '../../chatbot_screen.dart';
-import '../verification/owner_verification_screen.dart';
 import '../../student_features/guardians_screen.dart';
 
 class OwnerDashboardScreen extends StatefulWidget {
@@ -499,17 +498,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   title: 'Hostel Profile',
                   subtitle: 'Hostel, floors and details',
                   onTap: _openHostelProfile,
-                ),
-                _drawerItem(
-                  icon: Icons.verified_outlined,
-                  title: 'Verification Status',
-                  subtitle: 'Approval, info requests and conditions',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const OwnerVerificationScreen()),
-                    );
-                  },
                 ),
                 _drawerItem(
                   icon: Icons.family_restroom_rounded,

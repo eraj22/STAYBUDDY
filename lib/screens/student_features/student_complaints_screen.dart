@@ -282,7 +282,7 @@ class TimelineEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = entry['type']?.toString() ?? '';
     final role = entry['actor_role']?.toString() ?? '';
-    final staff = role == 'warden' || role == 'owner' || role == 'admin';
+    final staff = role == 'warden' || role == 'owner';
     final icon = switch (type) {
       'created' => Icons.flag_rounded,
       'status' => Icons.swap_horiz_rounded,
