@@ -337,6 +337,15 @@ function registerWardenOperationsRoutes({ app, pool, requireAuth, requireRole, i
       const hostel = await hostelFor(req.user.id);
       if (!hostel.rowCount) return res.status(404).json({ error: 'Assigned hostel not found' });
       const result = await pool.query("INSERT INTO cleaning_schedules(hostel_id,area,floor_label,location_type,scheduled_date,shift,created_by_warden_id) VALUES($1,$2,$3,$4,$5::date,$6,$7) RETURNING *", [hostel.rows[0].hostel_id, area, floor, type, pakistanToday(), shift, req.user.id]);
+      // Cleaning announcement: every student living in this hostel is told.
+      try {
+        const residents = await pool.query("SELECT DISTINCT user_id FROM bookings WHERE hostel_id=$1 AND status IN ('confirmed','checked_in')", [hostel.rows[0].hostel_id]);
+        const where = type === 'room' ? `Room ${area}` : area;
+        for (const r of residents.rows) {
+          await createNotification(pool, r.user_id, 'cleaning_announcement', 'Cleaning today',
+            `Cleaning is scheduled today for ${where} (${floor}) — ${shift}.`, { cleaning_id: result.rows[0].id }, 'announcements');
+        }
+      } catch (error) { console.error('Cleaning announcement failed:', error.message); }
       res.status(201).json({ schedule: result.rows[0] });
     } catch (_) { res.status(500).json({ error: 'Failed to create cleaning schedule' }); }
   });

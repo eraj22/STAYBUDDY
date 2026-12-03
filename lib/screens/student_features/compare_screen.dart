@@ -75,7 +75,7 @@ class CompareScreen extends StatelessWidget {
                             NetworkPhoto(photos.isEmpty ? null : photos.first, height: 90, width: 160),
                             const SizedBox(height: 6),
                             Text(h['name']?.toString() ?? '', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
-                            Text(priceLabel(h), style: GoogleFonts.dmSans(color: FX.accent, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                            Text(priceLabel(h), style: GoogleFonts.dmSans(color: FX.accent, fontWeight: FontWeight.w700, fontSize: 13)),
                             if (isCheapest) const StatusChip('Best price', color: FX.ok),
                           ]),
                         );
@@ -84,8 +84,8 @@ class CompareScreen extends StatelessWidget {
                     ...rows.map((r) => TableRow(
                           decoration: BoxDecoration(color: rows.indexOf(r).isEven ? FX.card : Colors.transparent),
                           children: [
-                            Padding(padding: const EdgeInsets.all(10), child: Text(r.$1, style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 12.5))),
-                            ...hostels.map((h) => Padding(padding: const EdgeInsets.all(10), child: Text(r.$2(h), style: GoogleFonts.dmSans(fontSize: 12.5)))),
+                            Padding(padding: const EdgeInsets.all(10), child: Text(r.$1, style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 13))),
+                            ...hostels.map((h) => Padding(padding: const EdgeInsets.all(10), child: Text(r.$2(h), style: GoogleFonts.dmSans(fontSize: 13)))),
                           ],
                         )),
                     TableRow(children: [

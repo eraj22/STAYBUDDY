@@ -50,7 +50,59 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     _loadStudents();
   }
 
+  /// Free beds per hostel; Approve is disabled when a hostel has none.
+  Map<int, int> _freeBeds = {};
+
+  Future<void> _loadFreeBeds() async {
+    try {
+      final data = await Api().getJson('/api/owner/free-beds');
+      final rows = Api().listOf(data, 'hostels');
+      if (!mounted) return;
+      setState(() => _freeBeds = {
+            for (final r in rows) int.tryParse('${r['hostel_id']}') ?? 0: int.tryParse('${r['free_beds']}') ?? 0,
+          });
+    } catch (_) {}
+  }
+
+  bool _hasFreeBed(Map<String, dynamic> student) {
+    final hostelId = int.tryParse('${student['hostelId']}');
+    if (hostelId == null || !_freeBeds.containsKey(hostelId)) return true;
+    return (_freeBeds[hostelId] ?? 0) > 0;
+  }
+
+  Future<void> _rejectRequest(Map<String, dynamic> student) async {
+    final bookingId = int.tryParse('${student['bookingId']}');
+    if (bookingId == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (d) => AlertDialog(
+        title: const Text('Reject this request?'),
+        content: Text('${student['name']}\'s request and the details and documents they sent will be deleted. They will be told their booking was cancelled because no room is available.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(d, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+            child: const Text('Reject & delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await Api().updateOwnerBooking(bookingId, 'rejected');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request rejected and the student\'s details deleted. The student has been notified.')));
+      await _loadStudents();
+      await _loadFreeBeds();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
   Future<void> _loadStudents() async {
+    _loadFreeBeds();
     try {
       final result = await Api().getOwnerStudents();
 
@@ -68,6 +120,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
             'id': data['id'],
             'bookingId': data['booking_id'],
             'bookingStatus': data['booking_status']?.toString() ?? '',
+            'hostelId': data['hostel_id'],
+            'credentialIssued': data['hostel_credential_id'] != null,
             'name': data['name']?.toString() ?? 'Student',
             'email': personalEmail,
             'loginUsername': data['email']?.toString() ?? '',
@@ -81,6 +135,10 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
             'parentRelation': _primaryGuardian(data)['relation']?.toString() ?? data['parent_relation']?.toString() ?? '',
             'parentEmail': _primaryGuardian(data)['email']?.toString() ?? data['parent_email']?.toString() ?? '',
             'parentCity': data['parent_city']?.toString() ?? '',
+            'secondaryGuardian': data['secondary_guardian_name']?.toString() ?? '',
+            'secondaryRelation': data['secondary_guardian_relation']?.toString() ?? '',
+            'secondaryPhone': data['secondary_guardian_phone']?.toString() ?? '',
+            'secondaryEmail': data['secondary_guardian_email']?.toString() ?? '',
             'guardians': data['guardians'] is List ? List<dynamic>.from(data['guardians']) : <dynamic>[],
             'requirements': data['special_requirements']?.toString() ?? '',
 
@@ -99,7 +157,6 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               'pending' => 'Enquiry',
               _ => 'Past',
             },
-            'roommatePreferences': data['roommate_preferences'] is Map ? Map<String, dynamic>.from(data['roommate_preferences']) : <String, dynamic>{},
             'admissionDate': data['admission_date']?.toString() ?? '',
             'plannedJoiningDate': data['planned_joining_date']?.toString() ?? '',
             'parentLinked': (int.tryParse('${data['linked_parents'] ?? 0}') ?? 0) > 0,
@@ -309,7 +366,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               Text(
                 'Students',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 29,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -320,7 +377,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: Colors.white.withOpacity(0.65),
                 ),
               ),
@@ -443,7 +500,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         Text(
           value,
           style: GoogleFonts.dmSans(
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
             color: OwnerFeaturePalette.text,
           ),
@@ -453,7 +510,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           label,
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 9.5,
+            fontSize: 10,
             color: OwnerFeaturePalette.textMuted,
           ),
         ),
@@ -476,14 +533,14 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         controller: _searchCtrl,
         onChanged: (_) => setState(() {}),
         style: GoogleFonts.dmSans(
-          fontSize: 13.5,
+          fontSize: 14,
           color: const Color(0xFF163E40),
         ),
         decoration: InputDecoration(
           hintText: 'Search student, email or room...',
           hintStyle: GoogleFonts.dmSans(
             color: const Color(0xFF527275),
-            fontSize: 12.5,
+            fontSize: 13,
           ),
           prefixIcon: Icon(
             Icons.search_rounded,
@@ -576,7 +633,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               dropdownColor: OwnerFeaturePalette.surfaceStrong,
               iconEnabledColor: AppTheme.tealMint,
               style: GoogleFonts.dmSans(
-                fontSize: 12.5,
+                fontSize: 13,
                 color: Colors.white,
               ),
               items: <String>['All Rooms', ..._students.map((student) => student['room'].toString()).where((room) => room != 'Unassigned').toSet()].map((room) {
@@ -585,7 +642,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   child: Text(
                     room,
                     style: GoogleFonts.dmSans(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       color: Colors.white,
                     ),
                   ),
@@ -612,7 +669,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           child: Text(
             'All Students',
             style: GoogleFonts.playfairDisplay(
-              fontSize: 19,
+              fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
             ),
@@ -620,7 +677,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         ),
         Text(
           '${_filteredStudents.length} found',
-          style: GoogleFonts.dmSans(fontSize: 10.5, color: Colors.white70),
+          style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70),
         ),
       ],
     );
@@ -714,7 +771,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.dmSans(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             color: OwnerFeaturePalette.textMuted,
                           ),
                         ),
@@ -759,23 +816,43 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               ),
               const SizedBox(height: 14),
               if (student['bookingStatus'] == 'pending') ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _issueHostelCredential(student),
-                    icon: const Icon(Icons.key_rounded, size: 18),
-                    label: const Text('Accept & Generate Hostel Access'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.teal,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
+                if (!_hasFreeBed(student))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text('No free bed in this hostel — you can only reject this request.',
+                        style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade700)),
+                  ),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _rejectRequest(student),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      label: const Text('Reject'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red.shade700,
+                        side: BorderSide(color: Colors.red.shade300),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton.icon(
+                      onPressed: _hasFreeBed(student) ? () => _issueHostelCredential(student) : null,
+                      icon: const Icon(Icons.key_rounded, size: 18),
+                      label: Text(student['credentialIssued'] == true ? 'Send new password' : 'Approve & send password'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.teal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      ),
+                    ),
+                  ),
+                ]),
                 const SizedBox(height: 14),
               ],
               Container(
@@ -805,7 +882,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                             ? 'Parent account linked'
                             : 'Parent account not linked',
                         style: GoogleFonts.dmSans(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           color: student['parentLinked']
                               ? AppTheme.teal
                               : OwnerFeaturePalette.textMuted,
@@ -850,7 +927,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         child: Text(
           initials,
           style: GoogleFonts.dmSans(
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w800,
             color: AppTheme.teal,
           ),
@@ -875,7 +952,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
             color: OwnerFeaturePalette.text,
           ),
@@ -944,7 +1021,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
             'Try changing the filters or add a new student.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.5,
               color: OwnerFeaturePalette.textMuted,
             ),
@@ -981,9 +1058,11 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         // root overlay.
         useRootNavigator: false,
         builder: (context) => AlertDialog(
-          title: const Text('Hostel access created'),
+          title: const Text('Booking approved'),
           content: SelectableText(
-            'StayBuddy login: ${student['loginUsername']}\n\nTemporary hostel password:\n$password\n\nShare this once. The student enters it in My Bookings, then selects their floor, room and bed.',
+            result['email_sent'] == true
+                ? 'The hostel password was emailed to ${student['name']}.\n\nThey tap Password on this booking in My Bookings to open your hostel\'s student portal and choose their room.\n\nPassword (for your records): $password'
+                : 'The email could not be sent, so please give ${student['name']} this hostel password yourself:\n\n$password\n\nThey tap Password on this booking in My Bookings to open your hostel\'s student portal and choose their room.',
           ),
           actions: [
             TextButton(
@@ -996,7 +1075,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Credential generate nahi hua: $error')),
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
       );
     }
   }
@@ -1141,7 +1220,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text(label, style: const pw.TextStyle(fontSize: 6, color: PdfColors.grey700)),
+            pw.Text(label, style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
             pw.SizedBox(height: 2),
             pw.Text(text.isEmpty ? 'Not provided' : text, style: const pw.TextStyle(fontSize: 8)),
           ],

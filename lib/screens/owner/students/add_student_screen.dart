@@ -457,7 +457,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                     '${_currentStep + 1} of $_totalSteps',
                     style: GoogleFonts.dmSans(
                       color: Colors.white.withOpacity(0.72),
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -473,7 +473,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
               Text(
                 _stepTitle,
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 27,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -973,7 +973,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                       ? '${beds.length} bed${beds.length == 1 ? '' : 's'} available'
                       : 'Currently full',
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: AppTheme.textMuted,
                   ),
                 ),
@@ -1186,7 +1186,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                   'For now this screen saves the student to the local UI only. '
                   'Later we will connect the same form to your backend API.',
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     height: 1.45,
                     color: AppTheme.teal,
                   ),
@@ -1230,7 +1230,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                 child: Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
                   ),
@@ -1256,7 +1256,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             child: Text(
               label,
               style: GoogleFonts.dmSans(
-                fontSize: 10.5,
+                fontSize: 11,
                 color: AppTheme.textMuted,
               ),
             ),
@@ -1333,7 +1333,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                 Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
                   ),
@@ -1342,7 +1342,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                 Text(
                   subtitle,
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     height: 1.4,
                     color: AppTheme.textMuted,
                   ),
@@ -1382,7 +1382,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         Text(
           label,
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: AppTheme.textMuted,
           ),
@@ -1403,14 +1403,14 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             textCapitalization: capitalization,
             maxLines: maxLines,
             style: GoogleFonts.dmSans(
-              fontSize: 13.5,
+              fontSize: 14,
               color: AppTheme.textPrimary,
             ),
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: GoogleFonts.dmSans(
                 color: AppTheme.textMuted,
-                fontSize: 12.5,
+                fontSize: 13,
               ),
               prefixIcon: Icon(icon, size: 20, color: AppTheme.textMuted),
               border: InputBorder.none,
@@ -1453,7 +1453,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                   hint,
                   style: GoogleFonts.dmSans(
                     color: AppTheme.textMuted,
-                    fontSize: 12.5,
+                    fontSize: 13,
                   ),
                 ),
                 isExpanded: true,
@@ -1516,7 +1516,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                 Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
                   ),
@@ -1527,7 +1527,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                 Text(
                   subtitle,
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     height: 1.4,
                     color: AppTheme.textMuted,
                   ),

@@ -1,4 +1,5 @@
 import '../models/owner_section_edit.dart';
+import '../utils/validators.dart';
 import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -168,7 +169,7 @@ class _StepHeader extends StatelessWidget {
                   'Step $step of 9',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -191,7 +192,7 @@ class _StepHeader extends StatelessWidget {
           title,
           style: GoogleFonts.playfairDisplay(
             color: Colors.white,
-            fontSize: 35,
+            fontSize: 36,
             height: 1.03,
             fontWeight: FontWeight.w700,
           ),
@@ -203,7 +204,7 @@ class _StepHeader extends StatelessWidget {
           subtitle,
           style: GoogleFonts.dmSans(
             color: Colors.white.withOpacity(0.70),
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.4,
             fontWeight: FontWeight.w500,
           ),
@@ -332,7 +333,7 @@ class _GlassStepCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.playfairDisplay(
                         color: Colors.white,
-                        fontSize: 19,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -345,7 +346,7 @@ class _GlassStepCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.50),
-                        fontSize: 8.8,
+                        fontSize: 9,
                         height: 1.35,
                       ),
                     ),
@@ -418,7 +419,7 @@ Widget _yesNo(String label, bool value, ValueChanged<bool> onChange) {
                 label,
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.82),
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -455,7 +456,7 @@ Widget _yesNo(String label, bool value, ValueChanged<bool> onChange) {
                 label,
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.82),
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -510,7 +511,7 @@ Widget _choiceButton({
         textAlign: TextAlign.center,
         style: GoogleFonts.dmSans(
           color: selected ? Colors.white : Colors.white.withOpacity(0.58),
-          fontSize: 9.5,
+          fontSize: 10,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -578,7 +579,7 @@ Widget _check(
               label,
               style: GoogleFonts.dmSans(
                 color: Colors.white.withOpacity(value ? 0.90 : 0.68),
-                fontSize: 10.3,
+                fontSize: 10,
                 fontWeight: value ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -613,16 +614,17 @@ Widget _field(
       controller: ctrl,
       maxLines: maxLines,
       keyboardType: type,
+      inputFormatters: type == TextInputType.number ? Validators.digitsOnly : null,
       textInputAction: action,
       onSubmitted: onSubmitted,
       style: GoogleFonts.dmSans(
         color: _fieldText,
-        fontSize: 12.5,
+        fontSize: 13,
         fontWeight: FontWeight.w500,
       ),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: GoogleFonts.dmSans(color: _fieldHint, fontSize: 10.5),
+        hintStyle: GoogleFonts.dmSans(color: _fieldHint, fontSize: 11),
         prefixIcon: Icon(icon, size: 18, color: _fieldIcon),
         border: InputBorder.none,
         contentPadding: const EdgeInsets.symmetric(
@@ -678,7 +680,7 @@ Widget _infoBox(String text) {
             text,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.68),
-              fontSize: 9.5,
+              fontSize: 10,
               height: 1.45,
             ),
           ),
@@ -807,7 +809,7 @@ Widget _addedItem({
             text,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.82),
-              fontSize: 9.8,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1148,7 +1150,7 @@ class _OwnerStepMessState extends State<OwnerStepMess>
                       '$_mealsPerDay',
                       style: GoogleFonts.dmSans(
                         color: AppTheme.tealMint,
-                        fontSize: 25,
+                        fontSize: 24,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1216,7 +1218,7 @@ class _OwnerStepMessState extends State<OwnerStepMess>
                       color: selected
                           ? Colors.white
                           : Colors.white.withOpacity(0.62),
-                      fontSize: 9.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1265,7 +1267,7 @@ class _OwnerStepMessState extends State<OwnerStepMess>
             'Optional — add example meals offered by your mess.',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.42),
-              fontSize: 8.5,
+              fontSize: 9,
             ),
           ),
 
@@ -1298,7 +1300,7 @@ class _OwnerStepMessState extends State<OwnerStepMess>
                         item,
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 9.5,
+                          fontSize: 10,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -2045,7 +2047,7 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
                             'Hostel curfew',
                             style: GoogleFonts.dmSans(
                               color: _fieldHint,
-                              fontSize: 8.5,
+                              fontSize: 9,
                             ),
                           ),
 
@@ -2606,7 +2608,7 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
                             color: selected
                                 ? Colors.white
                                 : Colors.white.withOpacity(0.64),
-                            fontSize: 9.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

@@ -137,7 +137,7 @@ class ResponsiveShell extends StatelessWidget {
                     'StayBuddy',
                     style: TextStyle(
                       color: Color(0xFF123536),
-                      fontSize: 19,
+                      fontSize: 20,
                       fontWeight: FontWeight.w800,
                     ),
                   ),

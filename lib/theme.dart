@@ -43,7 +43,7 @@ class AppTheme {
     return base.copyWith(
       textTheme: GoogleFonts.dmSansTextTheme(base.textTheme).copyWith(
         displayLarge: GoogleFonts.playfairDisplay(
-          fontSize: 34, fontWeight: FontWeight.w700, color: textPrimary,
+          fontSize: 36, fontWeight: FontWeight.w700, color: textPrimary,
         ),
         displayMedium: GoogleFonts.playfairDisplay(
           fontSize: 28, fontWeight: FontWeight.w700, color: textPrimary,
@@ -55,13 +55,13 @@ class AppTheme {
           fontSize: 20, fontWeight: FontWeight.w600, color: textPrimary,
         ),
         headlineSmall: GoogleFonts.dmSans(
-          fontSize: 17, fontWeight: FontWeight.w700, color: textPrimary,
+          fontSize: 18, fontWeight: FontWeight.w700, color: textPrimary,
         ),
         titleLarge: GoogleFonts.dmSans(
           fontSize: 16, fontWeight: FontWeight.w600, color: textPrimary,
         ),
         bodyLarge: GoogleFonts.dmSans(
-          fontSize: 15, fontWeight: FontWeight.w400, color: textPrimary,
+          fontSize: 16, fontWeight: FontWeight.w400, color: textPrimary,
         ),
         bodyMedium: GoogleFonts.dmSans(
           fontSize: 13, fontWeight: FontWeight.w400, color: textSecondary,
@@ -101,7 +101,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(14),
           ),
           textStyle: GoogleFonts.dmSans(
-            fontSize: 15, fontWeight: FontWeight.w600,
+            fontSize: 16, fontWeight: FontWeight.w600,
           ),
           padding: const EdgeInsets.symmetric(vertical: 14),
         ),
@@ -112,7 +112,7 @@ class AppTheme {
         elevation: 0,
         centerTitle: false,
         titleTextStyle: GoogleFonts.dmSans(
-          fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white,
+          fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white,
         ),
       ),
       // Pop-ups and pickers use the app's dark teal style everywhere, so every

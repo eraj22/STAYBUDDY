@@ -221,7 +221,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 17,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.textPrimary,
                   ),

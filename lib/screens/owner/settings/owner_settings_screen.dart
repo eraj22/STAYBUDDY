@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../utils/validators.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../theme.dart';
@@ -207,7 +208,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               Text(
                 'Hostel Settings',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 29,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -218,7 +219,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: Colors.white.withOpacity(0.65),
                 ),
               ),
@@ -264,7 +265,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         Text(
           title,
           style: GoogleFonts.playfairDisplay(
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
@@ -272,7 +273,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         const SizedBox(height: 2),
         Text(
           subtitle,
-          style: GoogleFonts.dmSans(fontSize: 10.5, color: Colors.white70),
+          style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70),
         ),
       ],
     );
@@ -645,7 +646,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               Text(
                 'These actions can affect access to your hostel account and data.',
                 style: GoogleFonts.dmSans(
-                  fontSize: 10.5,
+                  fontSize: 11,
                   height: 1.5,
                   color: Colors.red.shade500,
                 ),
@@ -660,7 +661,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                   label: Text(
                     'Logout Owner Account',
                     style: GoogleFonts.dmSans(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -726,7 +727,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                     Text(
                       title,
                       style: GoogleFonts.dmSans(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: OwnerFeaturePalette.text,
                       ),
@@ -735,7 +736,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                     Text(
                       subtitle,
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         height: 1.35,
                         color: OwnerFeaturePalette.textMuted,
                       ),
@@ -784,7 +785,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -793,7 +794,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   subtitle,
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     height: 1.35,
                     color: OwnerFeaturePalette.textMuted,
                   ),
@@ -836,7 +837,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
             child: Text(
               title,
               style: GoogleFonts.dmSans(
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: OwnerFeaturePalette.text,
               ),
@@ -902,7 +903,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                   Text(
                     'Use a strong password for your owner account.',
                     style: GoogleFonts.dmSans(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       color: OwnerFeaturePalette.textMuted,
                     ),
                   ),
@@ -948,10 +949,10 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: () {
-                            final current = currentCtrl.text.trim();
-                            final newPassword = newCtrl.text.trim();
-                            final confirm = confirmCtrl.text.trim();
+                          onPressed: () async {
+                            final current = currentCtrl.text;
+                            final newPassword = newCtrl.text;
+                            final confirm = confirmCtrl.text;
 
                             if (current.isEmpty ||
                                 newPassword.isEmpty ||
@@ -962,16 +963,24 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                               return;
                             }
 
+                            final problem = Validators.password(newPassword);
+                            if (problem != null) {
+                              _showTemporary(problem);
+                              return;
+                            }
+
                             if (newPassword != confirm) {
                               _showTemporary('New passwords do not match.');
                               return;
                             }
 
-                            Navigator.pop(dialogContext);
-
-                            _showTemporary(
-                              'Password update will be connected to backend later.',
-                            );
+                            try {
+                              await Api().changePassword(current, newPassword);
+                              if (dialogContext.mounted) Navigator.pop(dialogContext);
+                              _showTemporary('Password changed.');
+                            } catch (error) {
+                              _showTemporary(error.toString().replaceFirst('Exception: ', ''));
+                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.teal,
@@ -1066,7 +1075,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   'Logged In Devices',
                   style: GoogleFonts.playfairDisplay(
-                    fontSize: 23,
+                    fontSize: 24,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -1075,7 +1084,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   'Owner account sessions',
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: OwnerFeaturePalette.textMuted,
                   ),
                 ),
@@ -1133,7 +1142,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -1142,7 +1151,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   subtitle,
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     color: OwnerFeaturePalette.textMuted,
                   ),
                 ),
@@ -1159,7 +1168,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               child: Text(
                 'Current',
                 style: GoogleFonts.dmSans(
-                  fontSize: 8.5,
+                  fontSize: 9,
                   fontWeight: FontWeight.w700,
                   color: const Color(0xFF3D7B53),
                 ),
@@ -1222,7 +1231,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   'Hostel Rules',
                   style: GoogleFonts.playfairDisplay(
-                    fontSize: 23,
+                    fontSize: 24,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -1231,7 +1240,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 Text(
                   '${rules.length} active rules',
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: OwnerFeaturePalette.textMuted,
                   ),
                 ),
@@ -1389,7 +1398,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
       title: Text(
         title,
         style: GoogleFonts.dmSans(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: OwnerFeaturePalette.text,
         ),
@@ -1397,7 +1406,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
       subtitle: Text(
         subtitle,
         style: GoogleFonts.dmSans(
-          fontSize: 9.5,
+          fontSize: 10,
           color: OwnerFeaturePalette.textMuted,
         ),
       ),
@@ -1425,7 +1434,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           content: Text(
             'Some hostel operations may become temporarily unavailable while maintenance mode is active.',
             style: GoogleFonts.dmSans(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.5,
               color: OwnerFeaturePalette.textMuted,
             ),
@@ -1487,7 +1496,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           content: Text(
             'You will need to enter your owner credentials again to access StayBuddy.',
             style: GoogleFonts.dmSans(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.5,
               color: OwnerFeaturePalette.textMuted,
             ),

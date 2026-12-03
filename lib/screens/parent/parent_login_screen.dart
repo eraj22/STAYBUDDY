@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/forgot_password_dialog.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../theme.dart';
@@ -219,7 +220,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
             'Sign in to stay connected with your child',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(.74),
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               fontWeight: FontWeight.w500,
             ),
@@ -281,7 +282,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
           'StayBuddy',
           style: GoogleFonts.playfairDisplay(
             color: Colors.white,
-            fontSize: 34,
+            fontSize: 36,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -414,8 +415,9 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
               ),
             ),
           ),
+          ForgotPasswordLink(emailController: _loginController),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
 
           SizedBox(
             width: double.infinity,

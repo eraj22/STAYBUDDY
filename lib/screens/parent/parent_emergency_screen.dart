@@ -347,7 +347,7 @@ class _ParentEmergencyScreenState
                   'Child Emergency Alerts',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 17,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -501,7 +501,7 @@ class _ParentEmergencyScreenState
           const SizedBox(height: 4),
           Text(
             'A one-time location captured when the student sent this alert. This is separate from live location sharing.',
-            style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 10.5, height: 1.4),
+            style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
           const SizedBox(height: 10),
           if (hasLocation)
@@ -514,7 +514,7 @@ class _ParentEmergencyScreenState
               child: Row(children: [
                 const Icon(Icons.location_off_outlined, color: warning, size: 20),
                 const SizedBox(width: 9),
-                Expanded(child: Text('No location was captured when this alert was sent.', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 11.5, height: 1.4))),
+                Expanded(child: Text('No location was captured when this alert was sent.', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12, height: 1.4))),
               ]),
             ),
           if (hasLocation) ...[
@@ -563,7 +563,7 @@ class _ParentEmergencyScreenState
                   ? 'Finding the address…'
                   : (address ?? 'Address unavailable. Use the map pin and coordinates below.'),
               softWrap: true,
-              style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 11.5, height: 1.45),
+              style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12, height: 1.45),
             ),
           ),
         ],
@@ -697,7 +697,7 @@ class _ParentEmergencyScreenState
               label,
               style: GoogleFonts.dmSans(
                 color: Colors.white54,
-                fontSize: 11.5,
+                fontSize: 12,
               ),
             ),
           ),
@@ -713,7 +713,7 @@ class _ParentEmergencyScreenState
               textAlign: TextAlign.end,
               style: GoogleFonts.dmSans(
                 color: color == green ? green : Colors.white,
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -882,7 +882,7 @@ class _ParentEmergencyScreenState
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
                   color: Colors.white,
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),

@@ -41,7 +41,7 @@ class MatchBadge extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 13),
           const SizedBox(width: 4),
-          Text('$percent% match', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800)),
+          Text('$percent% match', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
         ]),
       ),
     );
@@ -65,7 +65,7 @@ Future<void> showWhyRecommended(BuildContext context, Map<String, dynamic> hoste
         children: [
           Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: FX.border, borderRadius: BorderRadius.circular(4)))),
           const SizedBox(height: 14),
-          Text('Why recommended?', style: GoogleFonts.dmSans(fontSize: 19, fontWeight: FontWeight.w800)),
+          Text('Why recommended?', style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800)),
           Text(hostel['name']?.toString() ?? '', style: GoogleFonts.dmSans(color: FX.sub)),
           const SizedBox(height: 12),
           if (score == null)
@@ -92,7 +92,7 @@ class AiMatchBreakdown extends StatelessWidget {
       Row(children: [
         MatchBadge(percent),
         const SizedBox(width: 10),
-        Expanded(child: Text(score['summary']?.toString() ?? '', style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub))),
+        Expanded(child: Text(score['summary']?.toString() ?? '', style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub))),
       ]),
       for (final w in warnings)
         Padding(
@@ -123,7 +123,7 @@ class AiMatchBreakdown extends StatelessWidget {
       }),
       const SizedBox(height: 6),
       Text('Scores come from your profile (budget, university, food) and the hostel\'s price, location, reviews and amenities.',
-          style: GoogleFonts.dmSans(fontSize: 11.5, color: FX.muted)),
+          style: GoogleFonts.dmSans(fontSize: 12, color: FX.muted)),
     ]);
   }
 }
@@ -191,7 +191,7 @@ class HostelResultCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               [hostel['hostel_type'], hostel['area'], hostel['city']].where((e) => e != null && e.toString().isNotEmpty).join(' • '),
-              style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub),
+              style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub),
             ),
             const SizedBox(height: 8),
             Row(children: [
@@ -200,7 +200,7 @@ class HostelResultCard extends StatelessWidget {
               if (distance != null)
                 Row(children: [
                   const Icon(Icons.near_me_outlined, size: 15, color: FX.muted),
-                  Text(' ${distance.toStringAsFixed(1)} km', style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub)),
+                  Text(' ${distance.toStringAsFixed(1)} km', style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub)),
                 ]),
             ]),
             if (percent != null)
@@ -216,7 +216,7 @@ class HostelResultCard extends StatelessWidget {
                   height: 30,
                   child: Checkbox(value: selectedForCompare, activeColor: FX.accent, onChanged: (v) => onCompareChanged!(v ?? false)),
                 ),
-                Text('Compare', style: GoogleFonts.dmSans(fontSize: 12.5)),
+                Text('Compare', style: GoogleFonts.dmSans(fontSize: 13)),
               ]),
             if (footer != null) footer!,
           ]),

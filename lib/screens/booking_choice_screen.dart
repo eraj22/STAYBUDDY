@@ -104,7 +104,7 @@ class BookingChoiceScreen extends StatelessWidget {
               Text(
                 'How would you like\nto book?',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 26,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                   height: 1.2,

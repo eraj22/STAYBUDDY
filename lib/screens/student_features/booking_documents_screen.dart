@@ -110,7 +110,7 @@ class _BookingDocumentsScreenState extends State<BookingDocumentsScreen> {
                       StatusChip(status, color: doc == null ? FX.muted : null),
                     ]),
                     if ((doc?['review_note'] ?? '').toString().isNotEmpty)
-                      Padding(padding: const EdgeInsets.only(top: 6), child: Text('Warden: ${doc!['review_note']}', style: GoogleFonts.dmSans(fontSize: 12.5))),
+                      Padding(padding: const EdgeInsets.only(top: 6), child: Text('Warden: ${doc!['review_note']}', style: GoogleFonts.dmSans(fontSize: 13))),
                     const SizedBox(height: 6),
                     Row(children: [
                       if (status != 'accepted')

@@ -181,7 +181,7 @@ class _StudentAnnouncementsScreenState
                   'Hostel announcements',
                   style: GoogleFonts.playfairDisplay(
                     color: Colors.white,
-                    fontSize: 26,
+                    fontSize: 28,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -380,7 +380,7 @@ class _StudentAnnouncementsScreenState
                   title.isEmpty ? 'Hostel announcement' : title,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w800,
                   ),
                 ),

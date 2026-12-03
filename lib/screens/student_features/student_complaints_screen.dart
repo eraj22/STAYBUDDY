@@ -321,10 +321,10 @@ class TimelineEntry extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 13)),
             if ((entry['text'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(entry['text'].toString())),
-            if (type == 'resolution' && details['actions_taken'] != null) Text('Actions: ${details['actions_taken']}', style: GoogleFonts.dmSans(fontSize: 12.5)),
-            if (type == 'investigation' && details['root_cause'] != null) Text('Root cause: ${details['root_cause']}', style: GoogleFonts.dmSans(fontSize: 12.5)),
+            if (type == 'resolution' && details['actions_taken'] != null) Text('Actions: ${details['actions_taken']}', style: GoogleFonts.dmSans(fontSize: 13)),
+            if (type == 'investigation' && details['root_cause'] != null) Text('Root cause: ${details['root_cause']}', style: GoogleFonts.dmSans(fontSize: 13)),
             const SizedBox(height: 3),
-            Text('${entry['actor_name'] ?? 'System'} • ${fmtDate(entry['at'], time: true)}', style: GoogleFonts.dmSans(fontSize: 11.5, color: FX.muted)),
+            Text('${entry['actor_name'] ?? 'System'} • ${fmtDate(entry['at'], time: true)}', style: GoogleFonts.dmSans(fontSize: 12, color: FX.muted)),
           ]),
         ),
       ]),

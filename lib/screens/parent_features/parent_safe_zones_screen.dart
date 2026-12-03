@@ -181,7 +181,7 @@ class _ParentSafeZonesScreenState extends State<ParentSafeZonesScreen> with Pare
                   onTap: () => _editZone(zone: z),
                   child: Column(children: [
                     const Icon(Icons.shield_rounded, color: FX.accent, size: 22),
-                    Text('${z['name']}', overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.tealDeep)),
+                    Text('${z['name']}', overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w800, color: AppTheme.tealDeep)),
                   ]),
                 ),
               )),

@@ -286,7 +286,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: mint,
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -335,7 +335,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -348,7 +348,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.45),
-                          fontSize: 10.5,
+                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -514,7 +514,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                   finalStatus,
                   style: GoogleFonts.dmSans(
                     color: finalColor,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -583,7 +583,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                   title,
                   style: GoogleFonts.dmSans(
                     color: color,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -594,7 +594,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -647,7 +647,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -658,7 +658,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white38,
-                    fontSize: 10.5,
+                    fontSize: 11,
                   ),
                 ),
               ],

@@ -135,7 +135,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
             ),
           ),
           const SizedBox(height: 10),
-          Text(_status, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub)),
+          Text(_status, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub)),
           const SizedBox(height: 14),
           TextField(
             controller: _text,

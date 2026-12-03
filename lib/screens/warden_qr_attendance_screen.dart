@@ -121,7 +121,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
               pw.Text(
                 widget.hostelName,
                 style: pw.TextStyle(
-                  fontSize: 26,
+                  fontSize: 28,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
@@ -398,7 +398,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
                   'Latest attendance',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 17,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -638,7 +638,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
             'Post gate QR code',
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),

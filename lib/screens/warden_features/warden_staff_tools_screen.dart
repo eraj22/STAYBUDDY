@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/validators.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../api.dart';
@@ -62,13 +63,13 @@ class _StaffMeetingRequestsScreenState extends State<StaffMeetingRequestsScreen>
               return FeatureCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Expanded(child: Text('${m['topic']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15))),
+                    Expanded(child: Text('${m['topic']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 16))),
                     StatusChip(status),
                   ]),
                   const SizedBox(height: 4),
                   Text('${m['parent_name']} (parent of ${m['student_name']})', style: GoogleFonts.dmSans(color: FX.sub)),
                   Text('${fmtDate(m['scheduled_for'], time: true)} • ${m['duration_minutes']} min • ${m['mode'] == 'voice' ? 'Voice call' : 'In person'}',
-                      style: GoogleFonts.dmSans(fontSize: 12.5)),
+                      style: GoogleFonts.dmSans(fontSize: 13)),
                   if ((m['details'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${m['details']}')),
                   if ((m['response_note'] ?? '').toString().isNotEmpty)
                     Text('Your note: ${m['response_note']}', style: GoogleFonts.dmSans(fontSize: 12, color: FX.accent)),
@@ -132,9 +133,9 @@ class _StaffTransportScreenState extends State<StaffTransportScreen> {
                 onChanged: (v) => setLocal(() => mode = v ?? mode),
               ),
               TextField(controller: vehicle, decoration: const InputDecoration(labelText: 'Vehicle number')),
-              TextField(controller: driver, decoration: const InputDecoration(labelText: 'Driver name')),
-              TextField(controller: phone, decoration: const InputDecoration(labelText: 'Driver phone')),
-              TextField(controller: cost, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Monthly cost (PKR)')),
+              TextField(controller: driver, inputFormatters: Validators.nameFormatters, decoration: const InputDecoration(labelText: 'Driver name')),
+              TextField(controller: phone, keyboardType: TextInputType.phone, inputFormatters: Validators.phoneFormatters, decoration: const InputDecoration(labelText: 'Driver phone', hintText: '03XXXXXXXXX')),
+              TextField(controller: cost, keyboardType: TextInputType.number, inputFormatters: Validators.digitsOnly, decoration: const InputDecoration(labelText: 'Monthly cost (PKR)')),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 4,
@@ -327,7 +328,7 @@ class _StaffTransportScreenState extends State<StaffTransportScreen> {
                             if (s['monthly_cost'] != null) 'PKR ${s['monthly_cost']}/mo',
                             if (s['operating_days'] is List) (s['operating_days'] as List).join(', '),
                           ].join(' • '),
-                          style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub),
+                          style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub),
                         ),
                         const SizedBox(height: 8),
                         Text('Stops', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),

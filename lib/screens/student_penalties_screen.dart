@@ -103,7 +103,7 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
             : _dateTime(item['payment_paid_at'] ?? item['paid_at']),
       ]).toList();
       pdf.addPage(pw.MultiPage(build: (_) => [
-        pw.Text('StayBuddy - Penalty History', style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold)),
+        pw.Text('StayBuddy - Penalty History', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
         pw.Text('Generated: ${_dateTime(DateTime.now().toIso8601String())}'),
         pw.SizedBox(height: 18),
@@ -179,7 +179,7 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
                   Container(width: 44, height: 44, decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.14), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.receipt_long_rounded, color: AppTheme.tealMint)),
                   const SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Pay penalty', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text('Pay penalty', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 2),
                     Text(_money(penalty['amount']), style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 13, fontWeight: FontWeight.w800)),
                   ])),
@@ -320,7 +320,7 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
                             'My Penalties & Payments',
                             style: GoogleFonts.dmSans(
                               color: Colors.white,
-                              fontSize: 17,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -457,7 +457,7 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
                   children: [
                     Text(item['reason']?.toString() ?? 'Penalty', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
                     const SizedBox(height: 3),
-                    Text(item['hostel_name']?.toString() ?? 'Hostel', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10.5)),
+                    Text(item['hostel_name']?.toString() ?? 'Hostel', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11)),
                   ],
                 ),
               ),
@@ -501,9 +501,9 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 105, child: Text(label, style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10.5))),
+            SizedBox(width: 105, child: Text(label, style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11))),
             const SizedBox(width: 9),
-            Expanded(child: Text(value, textAlign: TextAlign.right, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700))),
+            Expanded(child: Text(value, textAlign: TextAlign.right, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
           ],
         ),
       );

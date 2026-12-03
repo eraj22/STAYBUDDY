@@ -202,7 +202,7 @@ class _TopBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.58),
-                    fontSize: 9.5,
+                    fontSize: 10,
                   ),
                 ),
               ],
@@ -357,7 +357,7 @@ void _mobileToast(BuildContext context, String message, {bool error = false}) {
                       message,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -663,7 +663,7 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
             value,
             style: GoogleFonts.dmSans(
               color: color,
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -772,7 +772,7 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
                             : '${complaint['student'] ?? 'Student'} · ${_allocationDetail(floor: complaint['floor'], room: complaint['room'], bed: complaint['bed'])}',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.5),
-                          fontSize: 8.5,
+                          fontSize: 9,
                         ),
                       ),
                     ],
@@ -1124,7 +1124,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
                       'AI categorizes the complaint, determines priority and recommends a suitable action in one analysis.',
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.75),
-                        fontSize: 9.5,
+                        fontSize: 10,
                         height: 1.5,
                       ),
                     ),
@@ -1445,7 +1445,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
                       style: GoogleFonts.dmSans(
                         color: _mint,
                         fontWeight: FontWeight.w800,
-                        fontSize: 9.5,
+                        fontSize: 10,
                       ),
                     ),
                   ],
@@ -1457,7 +1457,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
                   _suggestion,
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.78),
-                    fontSize: 9.5,
+                    fontSize: 10,
                     height: 1.5,
                   ),
                 ),
@@ -1516,7 +1516,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
             label,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.45),
-              fontSize: 7.5,
+              fontSize: 8,
             ),
           ),
           const SizedBox(height: 3),
@@ -1524,7 +1524,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
             value,
             style: GoogleFonts.dmSans(
               color: _mint,
-              fontSize: 9.5,
+              fontSize: 10,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -2016,7 +2016,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
                       'This is a read-only QR attendance register. Every scanned IN/OUT entry is saved with the student, date, time, floor, room and bed.',
                       style: GoogleFonts.dmSans(
                         color: Colors.white70,
-                        fontSize: 9.5,
+                        fontSize: 10,
                         height: 1.35,
                       ),
                     ),
@@ -2115,7 +2115,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             style: GoogleFonts.dmSans(
               color: _mint,
               fontWeight: FontWeight.w800,
-              fontSize: 15,
+              fontSize: 16,
             ),
           ),
           Text(
@@ -2123,7 +2123,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.5),
-              fontSize: 7.5,
+              fontSize: 8,
             ),
           ),
         ],
@@ -2307,7 +2307,7 @@ class _WardenAnnouncementsScreenState extends State<WardenAnnouncementsScreen> {
                                 style: GoogleFonts.dmSans(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
-                                  fontSize: 10.5,
+                                  fontSize: 11,
                                 ),
                               ),
 
@@ -2317,7 +2317,7 @@ class _WardenAnnouncementsScreenState extends State<WardenAnnouncementsScreen> {
                                 item['body'] ?? '',
                                 style: GoogleFonts.dmSans(
                                   color: Colors.white.withOpacity(0.6),
-                                  fontSize: 8.7,
+                                  fontSize: 9,
                                   height: 1.4,
                                 ),
                               ),
@@ -2524,7 +2524,7 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                             style: GoogleFonts.dmSans(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
-                              fontSize: 10.5,
+                              fontSize: 11,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -2534,7 +2534,7 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
                               color: Colors.white.withOpacity(0.5),
-                              fontSize: 8.5,
+                              fontSize: 9,
                             ),
                           ),
                           if (item['penalty_date'] != null) ...[
@@ -2566,7 +2566,7 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
                           paid ? 'PAID' : item['status'] == 'payment_submitted' ? 'REVIEW' : 'UNPAID',
                           style: GoogleFonts.dmSans(
                             color: paid ? _green : item['status'] == 'payment_submitted' ? _purple : _orange,
-                            fontSize: 7.5,
+                            fontSize: 8,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -3335,7 +3335,7 @@ class _WardenRoomAllocationScreenState
                         'Room changes are handled through student requests.',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.5),
-                          fontSize: 8.5,
+                          fontSize: 9,
                         ),
                       ),
                     ],
@@ -3413,14 +3413,14 @@ class _WardenRoomAllocationScreenState
                                         'Floor ${room['floor']} · ${students.length} / $total occupied',
                                         style: GoogleFonts.dmSans(
                                           color: Colors.white.withOpacity(0.5),
-                                          fontSize: 8.5,
+                                          fontSize: 9,
                                         ),
                                       ),
                                       Text(
                                         'Beds: ${students.length} / $total occupied',
                                         style: GoogleFonts.dmSans(
                                           color: Colors.white.withOpacity(0.5),
-                                          fontSize: 8.5,
+                                          fontSize: 9,
                                         ),
                                       ),
                                     ],
@@ -4056,7 +4056,7 @@ class _WardenStudentDetailsScreenState
                                 ),
                                 style: GoogleFonts.dmSans(
                                   color: _mint,
-                                  fontSize: 8.5,
+                                  fontSize: 9,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -4071,7 +4071,7 @@ class _WardenStudentDetailsScreenState
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
                                   color: Colors.white.withOpacity(0.5),
-                                  fontSize: 8.5,
+                                  fontSize: 9,
                                 ),
                               ),
                             ],
@@ -4086,7 +4086,7 @@ class _WardenStudentDetailsScreenState
                               'View / Edit',
                               style: GoogleFonts.dmSans(
                                 color: _mint,
-                                fontSize: 6.8,
+                                fontSize: 7,
                               ),
                             ),
                           ],
@@ -5081,7 +5081,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                                     'Rent month',
                                     style: GoogleFonts.dmSans(
                                       color: Colors.white70,
-                                      fontSize: 8.5,
+                                      fontSize: 9,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -5401,7 +5401,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                           ),
                           style: GoogleFonts.dmSans(
                             color: Colors.white60,
-                            fontSize: 8.5,
+                            fontSize: 9,
                           ),
                         ),
                       ],
@@ -5447,7 +5447,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
               const SizedBox(height: 9),
               Text(
                 'Tap to view full rent history and payment details.',
-                style: GoogleFonts.dmSans(color: _mint, fontSize: 8.5),
+                style: GoogleFonts.dmSans(color: _mint, fontSize: 9),
               ),
             ],
           ),
@@ -5461,7 +5461,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
     children: [
       Text(
         label,
-        style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 7.5),
+        style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 8),
       ),
       const SizedBox(height: 2),
       Text(
@@ -5897,7 +5897,7 @@ class _WardenStudentRentDetailScreenState
                           style: GoogleFonts.dmSans(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
-                            fontSize: 15,
+                            fontSize: 16,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -6012,7 +6012,7 @@ class _WardenStudentRentDetailScreenState
               const SizedBox(height: 9),
               Text(
                 'Cash received: ${record['latest_cash_received_on']?.toString().split('T').first ?? '—'}',
-                style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 8.5),
+                style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 9),
               ),
             ],
             if (record['receipt_id'] != null) ...[
@@ -6026,7 +6026,7 @@ class _WardenStudentRentDetailScreenState
                       'Student receipt · ${record['receipt_status']}',
                       style: GoogleFonts.dmSans(
                         color: Colors.white70,
-                        fontSize: 8.5,
+                        fontSize: 9,
                       ),
                     ),
                   ),
@@ -6328,7 +6328,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                                   borderRadius: BorderRadius.circular(13),
                                 ),
                                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  Text('STUDENT', style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 6.5, fontWeight: FontWeight.w800)),
+                                  Text('STUDENT', style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 7, fontWeight: FontWeight.w800)),
                                   const SizedBox(height: 2),
                                   Text(childName.isEmpty ? 'Unknown' : childName, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: _mint, fontSize: 8, fontWeight: FontWeight.w800)),
                                 ]),
@@ -6361,7 +6361,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
                                   color: Colors.white.withOpacity(0.5),
-                                  fontSize: 8.5,
+                                  fontSize: 9,
                                 ),
                               ),
                             ],
@@ -6717,11 +6717,11 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
                       if (message['audio_data'] != null)
                         VoiceMessageBubble(audioData: '${message['audio_data']}', mimeType: '${message['audio_mime'] ?? 'audio/webm'}', darkSurface: !me),
                       if (message['audio_data'] == null || text != 'Voice message')
-                        Text(text, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10.5, height: 1.4)),
+                        Text(text, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, height: 1.4)),
                       for (final raw in (message['attachments'] as List? ?? const []))
                         if (raw is Map) ChatAttachmentView(attachment: Map<String, dynamic>.from(raw), hostelChat: false, darkSurface: true),
                       const SizedBox(height: 3),
-                      Text(_timeLabel(date), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 7.5)),
+                      Text(_timeLabel(date), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 8)),
                     ]),
                   ),
                 ),
@@ -6956,7 +6956,7 @@ class _WardenCleaningScheduleScreenState
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
                               color: Colors.white.withOpacity(0.5),
-                              fontSize: 8.5,
+                              fontSize: 9,
                             ),
                           ),
 
@@ -7339,7 +7339,7 @@ class _AddCleaningScheduleScreenState
               value,
               style: GoogleFonts.dmSans(
                 color: Colors.white,
-                fontSize: 8.5,
+                fontSize: 9,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -7492,7 +7492,7 @@ class _WardenRoomChangeRequestsScreenState
                       'Submitted ${_date(request['created_at'])}',
                       style: GoogleFonts.dmSans(
                         color: Colors.white70,
-                        fontSize: 9.5,
+                        fontSize: 10,
                       ),
                     ),
                   ],
@@ -7673,15 +7673,15 @@ class _WardenMealTimetableScreenState extends State<WardenMealTimetableScreen> {
   );
 
   Widget _table() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text('Weekly mess timetable', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-    Text('Times are defined by the owner. Select a day to edit its dishes.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.62), fontSize: 9.5)),
+    Text('Weekly mess timetable', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+    Text('Times are defined by the owner. Select a day to edit its dishes.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.62), fontSize: 10)),
     const SizedBox(height: 14),
     ...List.generate(7, (index) { final day = index + 1; return Container(margin: const EdgeInsets.only(bottom: 9), padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: Colors.black.withOpacity(.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white.withOpacity(.08))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Expanded(child: Text(_days[index], style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800))), TextButton.icon(onPressed: () => setState(() { _day = day; _editing = true; }), icon: const Icon(Icons.edit_rounded, size: 14), label: const Text('Edit'))]), ..._meals.map((meal) { final dish = _controllers['$day:${meal['key']}']?.text.trim() ?? ''; final time = meal['timing']?.toString().trim() ?? 'Time not set'; return Padding(padding: const EdgeInsets.only(top: 5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 74, child: Text(meal['label'].toString(), style: GoogleFonts.dmSans(color: _mint, fontSize: 9, fontWeight: FontWeight.w700))), Expanded(child: Text(dish.isEmpty ? '—' : dish, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10))), Text(time, style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.55), fontSize: 8))])); })])); }),
   ]);
 
   Widget _editor() => Form(key: _formKey, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Row(children: [IconButton(onPressed: () => setState(() => _editing = false), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)), Text('Edit daily menu', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))]),
-    Text('Timing is set by the owner and is read-only. Enter each dish separately.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.62), fontSize: 9.5)), const SizedBox(height: 14),
+    Row(children: [IconButton(onPressed: () => setState(() => _editing = false), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)), Text('Edit daily menu', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))]),
+    Text('Timing is set by the owner and is read-only. Enter each dish separately.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.62), fontSize: 10)), const SizedBox(height: 14),
     DropdownButtonFormField<int>(value: _day, dropdownColor: const Color(0xFF063E40), iconEnabledColor: _mint, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w700), decoration: _inputDecoration('Select day', icon: Icons.calendar_today_outlined), items: List.generate(7, (i) => DropdownMenuItem(value: i + 1, child: Text(_days[i]))), onChanged: (value) => setState(() => _day = value ?? _day)), const SizedBox(height: 14),
     ..._meals.map((meal) { final key = '$_day:${meal['key']}'; final time = meal['timing']?.toString().trim() ?? ''; return Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(children: [TextFormField(initialValue: time.isEmpty ? 'Time not set by owner' : time, readOnly: true, style: GoogleFonts.dmSans(color: _mint, fontSize: 10), decoration: _inputDecoration('${meal['label']} time', icon: Icons.schedule_rounded)), const SizedBox(height: 7), TextFormField(controller: _controllers[key], maxLength: 500, minLines: 2, maxLines: 3, autovalidateMode: AutovalidateMode.onUserInteraction, validator: (value) => (value?.trim().length ?? 0) >= 2 ? null : 'Enter the ${meal['label']} dish.', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11), decoration: _inputDecoration('${meal['label']} dish name', icon: Icons.restaurant_menu_rounded))])); }),
     _PrimaryButton(text: _saving ? 'Saving...' : 'Save ${_days[_day - 1]} Menu', icon: Icons.save_rounded, onPressed: _saving ? null : _save),

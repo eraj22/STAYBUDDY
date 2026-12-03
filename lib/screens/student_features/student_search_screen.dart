@@ -531,7 +531,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
         shrinkWrap: true,
         padding: const EdgeInsets.all(12),
         children: [
-          Padding(padding: const EdgeInsets.all(8), child: Text('Saved presets', style: GoogleFonts.dmSans(fontSize: 17, fontWeight: FontWeight.w800))),
+          Padding(padding: const EdgeInsets.all(8), child: Text('Saved presets', style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w800))),
           ...presets.map((p) => ListTile(
                 leading: const Icon(Icons.bookmark_rounded, color: FX.accent),
                 title: Text('${p['name']}'),
@@ -741,7 +741,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
         shrinkWrap: true,
         padding: const EdgeInsets.all(12),
         children: [
-          Padding(padding: const EdgeInsets.all(8), child: Text('Choose a university', style: GoogleFonts.dmSans(fontSize: 17, fontWeight: FontWeight.w800))),
+          Padding(padding: const EdgeInsets.all(8), child: Text('Choose a university', style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w800))),
           ..._campuses.map((c) => ListTile(
                 leading: const Icon(Icons.school_rounded, color: FX.accent),
                 title: Text(c.name),
@@ -776,7 +776,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
         const SizedBox(width: 6),
         Expanded(
           child: Text('$_locationLabel • within ${_radiusExpanded ? 10 : _radiusKm.round()} km',
-              style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub), overflow: TextOverflow.ellipsis),
+              style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub), overflow: TextOverflow.ellipsis),
         ),
         TextButton(onPressed: _correctLocation, child: const Text('Change place')),
       ]),
@@ -796,7 +796,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
             campus != null
                 ? 'Within $radius km of ${campus.name}, nearest first'
                 : 'Hostels listing ${_university ?? 'this university'}',
-            style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub),
+            style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -849,7 +849,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
                         Icon(Icons.school_rounded, color: active ? Colors.white : FX.accent, size: 20),
                         const Spacer(),
                         Text('${u['university']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, color: c)),
-                        Text('${u['hostel_count']} hostels • ${u['city'] ?? ''}', maxLines: 1, style: GoogleFonts.dmSans(fontSize: 11.5, color: c.withValues(alpha: 0.75))),
+                        Text('${u['hostel_count']} hostels • ${u['city'] ?? ''}', maxLines: 1, style: GoogleFonts.dmSans(fontSize: 12, color: c.withValues(alpha: 0.75))),
                       ]);
                     }),
                   ),
@@ -978,7 +978,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
         child: Row(children: [
           Icon(icon, color: color),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.text))),
+          Expanded(child: Text(text, style: GoogleFonts.dmSans(fontSize: 13, color: FX.text))),
           if (action != null) action,
         ]),
       );
@@ -1204,7 +1204,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                     _count == 0
                         ? 'No hostels match. Try a higher budget, fewer amenities or any room type.'
                         : 'Only 1 hostel matches. Removing an amenity or widening the budget will show more.',
-                    style: GoogleFonts.dmSans(fontSize: 12.5),
+                    style: GoogleFonts.dmSans(fontSize: 13),
                   ),
                 ),
             ],

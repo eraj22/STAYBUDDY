@@ -108,16 +108,6 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               ),
             ),
 
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
-              sliver: SliverToBoxAdapter(
-                child: _sectionTitle(title: 'Roommate Matching', subtitle: 'Preferences shared by the student'),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              sliver: SliverToBoxAdapter(child: _buildRoommateCard(context)),
-            ),
 
               const SliverToBoxAdapter(child: SizedBox(height: 40)),
             ],
@@ -151,10 +141,6 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
                   const Spacer(),
 
-                  _circleButton(
-                    icon: Icons.edit_rounded,
-                    onTap: () => _showEditStudent(context),
-                  ),
                 ],
               ),
 
@@ -170,7 +156,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 27,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -184,7 +170,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dmSans(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   color: Colors.white.withOpacity(0.65),
                 ),
               ),
@@ -382,16 +368,6 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               ),
             ),
 
-            SizedBox(
-              width: cardWidth,
-              child: _quickInfoCard(
-                icon: Icons.people_alt_outlined,
-                label: 'Roommate profile',
-                value: _hasRoommatePreferences ? 'Saved' : 'Not set',
-                color: _hasRoommatePreferences ? AppTheme.teal : AppTheme.textMuted,
-                background: _hasRoommatePreferences ? AppTheme.teal.withOpacity(0.07) : AppTheme.bgSecondary,
-              ),
-            ),
 
             SizedBox(
               width: cardWidth,
@@ -470,7 +446,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.textPrimary,
                   ),
@@ -481,7 +457,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 Text(
                   label,
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     color: AppTheme.textMuted,
                   ),
                 ),
@@ -503,7 +479,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         Text(
           title,
           style: GoogleFonts.playfairDisplay(
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
@@ -512,7 +488,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         Text(
           subtitle,
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             color: Colors.white70,
           ),
         ),
@@ -552,7 +528,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         _infoRow(
           icon: Icons.phone_outlined,
           label: 'Phone',
-          value: student['phone']?.toString() ?? '-',
+          value: student['phone']?.toString().trim().isNotEmpty == true ? student['phone'].toString() : 'Not provided',
         ),
         _divider(),
         _infoRow(
@@ -630,7 +606,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           ? 'Bed $bed · $hostelName'
                           : 'Assign a room and bed to this student',
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: AppTheme.textMuted,
                       ),
                     ),
@@ -726,7 +702,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Assign room & bed', style: GoogleFonts.playfairDisplay(fontSize: 25, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                Text('Assign room & bed', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
                 const SizedBox(height: 5),
                 Text('Choose the exact room and free bed for this student.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
                 const SizedBox(height: 18),
@@ -790,24 +766,67 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     return <String>[];
   }
 
+  /// Every guardian the student gave: saved guardians first, then the
+  /// guardians typed in the booking application (no duplicates).
+  List<Map<String, String>> get _allGuardians {
+    final out = <Map<String, String>>[];
+    final seen = <String>{};
+    void add(dynamic name, dynamic relation, dynamic phone, dynamic email) {
+      final n = name?.toString().trim() ?? '';
+      if (n.isEmpty) return;
+      final key = '${n.toLowerCase()}|${phone ?? ''}';
+      if (!seen.add(key)) return;
+      out.add({
+        'name': n,
+        'relation': relation?.toString().trim() ?? '',
+        'phone': phone?.toString().trim() ?? '',
+        'email': email?.toString().trim() ?? '',
+      });
+    }
+    final raw = student['guardians'];
+    if (raw is List) {
+      for (final g in raw.whereType<Map>()) {
+        add(g['name'], g['relation'], g['phone'], g['email']);
+      }
+    }
+    add(student['guardian'], student['parentRelation'], student['parentPhone'], student['parentEmail']);
+    add(student['secondaryGuardian'], student['secondaryRelation'], student['secondaryPhone'], student['secondaryEmail']);
+    return out;
+  }
+
   Widget _buildGuardianCard({
     required bool parentLinked,
   }) {
+    final guardians = _allGuardians;
     return _sectionCard(
       children: [
-        _infoRow(
-          icon: Icons.family_restroom_rounded,
-          label: 'Guardian',
-          value:
-              student['guardian']?.toString() ??
-              'Not provided',
-        ),
-        _divider(),
-        _infoRow(
-          icon: Icons.phone_outlined,
-          label: 'Guardian contact',
-          value: [student['parentRelation'], student['parentPhone'], student['parentEmail']].where((value) => value?.toString().isNotEmpty == true).join(' · ').isNotEmpty ? [student['parentRelation'], student['parentPhone'], student['parentEmail']].where((value) => value?.toString().isNotEmpty == true).join(' · ') : 'Not provided',
-        ),
+        if (guardians.isEmpty)
+          _infoRow(
+            icon: Icons.family_restroom_rounded,
+            label: 'Guardian',
+            value: 'Not provided',
+          ),
+        for (var i = 0; i < guardians.length; i++) ...[
+          if (i > 0) _divider(),
+          _infoRow(
+            icon: Icons.family_restroom_rounded,
+            label: guardians.length > 1 ? 'Guardian ${i + 1}' : 'Guardian',
+            value: [
+              guardians[i]['name'],
+              guardians[i]['relation'],
+            ].where((v) => v?.isNotEmpty == true).join(' · '),
+          ),
+          _infoRow(
+            icon: Icons.phone_outlined,
+            label: 'Contact',
+            value: [
+              guardians[i]['phone'],
+              guardians[i]['email'],
+            ].where((v) => v?.isNotEmpty == true).join(' · ').isNotEmpty
+                ? [guardians[i]['phone'], guardians[i]['email']].where((v) => v?.isNotEmpty == true).join(' · ')
+                : 'Not provided',
+          ),
+        ],
         _divider(),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -836,7 +855,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Text(
                       parentLinked ? 'Parent account linked' : 'Parent not linked',
                       style: GoogleFonts.dmSans(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary,
                       ),
@@ -847,7 +866,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           ? 'Parent can access student information'
                           : 'Generate invitation for parent access',
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         color: AppTheme.textMuted,
                       ),
                     ),
@@ -859,119 +878,6 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         ),
       ],
     );
-  }
-
-  Map<String, dynamic> get _roommatePreferences =>
-      student['roommatePreferences'] is Map
-          ? Map<String, dynamic>.from(student['roommatePreferences'] as Map)
-          : <String, dynamic>{};
-
-  bool get _hasRoommatePreferences => _roommatePreferences.values
-      .any((value) => value?.toString().trim().isNotEmpty == true);
-
-  Widget _buildRoommateCard(BuildContext context) {
-    final preferences = _roommatePreferences;
-    final entries = <({IconData icon, String label, String value})>[
-      (icon: Icons.school_outlined, label: 'University, school or workplace', value: preferences['institute_or_workplace']?.toString() ?? student['university']?.toString() ?? ''),
-      (icon: Icons.wb_sunny_outlined, label: 'Daily routine', value: preferences['daily_schedule']?.toString() ?? ''),
-      (icon: Icons.nightlight_outlined, label: 'Sleep schedule', value: preferences['sleep_schedule']?.toString() ?? ''),
-      (icon: Icons.cleaning_services_outlined, label: 'Cleanliness', value: preferences['cleanliness']?.toString() ?? ''),
-      (icon: Icons.notes_rounded, label: 'Notes', value: preferences['roommate_notes']?.toString() ?? ''),
-    ].where((entry) => entry.value.trim().isNotEmpty).toList();
-
-    if (entries.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.10),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withOpacity(0.14)),
-                ),
-                child: const Icon(Icons.people_outline_rounded, color: AppTheme.tealMint, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('No preferences saved', style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70)),
-                    const SizedBox(height: 3),
-                    Text('Edit this student after discussing roommate preferences in person.', style: GoogleFonts.dmSans(fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w600, color: Colors.white)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _matchButton(context),
-        ],
-      );
-    }
-    return _sectionCard(children: [
-      for (var index = 0; index < entries.length; index++) ...[
-        _infoRow(icon: entries[index].icon, label: entries[index].label, value: entries[index].value),
-        if (index < entries.length - 1) _divider(),
-      ],
-      const SizedBox(height: 10),
-      _matchButton(context),
-    ]);
-  }
-
-  Widget _matchButton(BuildContext context) => SizedBox(
-    width: double.infinity,
-    height: 48,
-    child: ElevatedButton.icon(
-      onPressed: () => _showRoommateMatches(context),
-      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-      label: Text('See suggested roommate matches', style: GoogleFonts.dmSans(fontSize: 12.5, fontWeight: FontWeight.w700)),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppTheme.teal,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-    ),
-  );
-
-  Future<void> _showRoommateMatches(BuildContext context) async {
-    final studentId = int.tryParse(student['id']?.toString() ?? '');
-    if (studentId == null) return;
-    try {
-      final matches = await Api().getOwnerRoommateMatches(studentId);
-      if (!context.mounted) return;
-      showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: AppTheme.bg,
-        builder: (sheetContext) => SafeArea(child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Roommate suggestions', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
-            const SizedBox(height: 5),
-            Text('Suggested from the preferences you recorded. Please confirm suitability with both students before assigning a room.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
-            const SizedBox(height: 14),
-            if (matches.isEmpty) Text('No other active students are available to compare yet.', style: GoogleFonts.dmSans(color: AppTheme.textMuted))
-            else ...matches.whereType<Map>().map((raw) {
-              final match = Map<String, dynamic>.from(raw);
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(backgroundColor: AppTheme.teal.withOpacity(0.12), child: const Icon(Icons.person_outline_rounded, color: AppTheme.teal)),
-                title: Text(match['name']?.toString() ?? 'Student', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
-                subtitle: Text('Compatibility: ${match['match_score'] ?? 0} points${match['room_number'] != null ? ' · Room ${match['room_number']}' : ''}', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
-              );
-            }),
-          ]),
-        )),
-      );
-    } catch (error) {
-      if (context.mounted) _temporaryMessage(context, error.toString().replaceFirst('Exception: ', ''));
-    }
   }
 
   Widget _buildFeeCard({
@@ -1031,7 +937,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Text(
                       feeDue ? 'Current month hostel fee is pending' : paid ? 'No pending hostel fee' : 'A fee invoice has not been generated for this student.',
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: AppTheme.textMuted,
                       ),
                     ),
@@ -1104,7 +1010,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           Text(
             value,
             style: GoogleFonts.dmSans(
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
               color: AppTheme.textPrimary,
             ),
@@ -1113,7 +1019,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           Text(
             label,
             style: GoogleFonts.dmSans(
-              fontSize: 9.5,
+              fontSize: 10,
               color: AppTheme.textMuted,
             ),
           ),
@@ -1234,7 +1140,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 ? 'Deactivate the student when they leave the hostel. Their historical records will remain available.'
                 : 'This student account is currently inactive.',
             style: GoogleFonts.dmSans(
-              fontSize: 10.5,
+              fontSize: 11,
               height: 1.5,
               color: Colors.red.shade500,
             ),
@@ -1264,7 +1170,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     : 'Reactivate Student',
                 style: GoogleFonts.dmSans(
                   fontWeight: FontWeight.w700,
-                  fontSize: 11.5,
+                  fontSize: 12,
                 ),
               ),
               style: OutlinedButton.styleFrom(
@@ -1340,7 +1246,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 Text(
                   label,
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     color: AppTheme.textMuted,
                   ),
                 ),
@@ -1350,7 +1256,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
                   ),
@@ -1405,7 +1311,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Text(
                       title,
                       style: GoogleFonts.dmSans(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary,
                       ),
@@ -1414,7 +1320,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Text(
                       subtitle,
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         color: AppTheme.textMuted,
                       ),
                     ),
@@ -1439,299 +1345,6 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       height: 1,
       thickness: 0.6,
       color: AppTheme.border,
-    );
-  }
-
-  Future<void> _showEditStudent(BuildContext context) async {
-    final studentId = int.tryParse(student['id']?.toString() ?? '');
-    if (studentId == null) {
-      _temporaryMessage(context, 'Student record is missing its ID.');
-      return;
-    }
-    final roommate = _roommatePreferences;
-    final controllers = <String, TextEditingController>{
-      'name': TextEditingController(text: student['name']?.toString() ?? ''),
-      // A StayBuddy-generated login is not the student's personal email.
-      'email': TextEditingController(
-        text: (student['email']?.toString().toLowerCase().endsWith(
-                  '@staybuddy.local',
-                ) ??
-                false)
-            ? ''
-            : student['email']?.toString() ?? '',
-      ),
-      'phone': TextEditingController(text: student['phone']?.toString() ?? ''),
-      'cnic': TextEditingController(text: student['cnic']?.toString() ?? ''),
-      'university': TextEditingController(text: student['university']?.toString() ?? ''),
-      'department': TextEditingController(text: student['department']?.toString() ?? ''),
-      'semester': TextEditingController(text: student['semester']?.toString() ?? ''),
-      'city': TextEditingController(text: student['city']?.toString() ?? ''),
-      'admission_date': TextEditingController(text: student['admissionDate']?.toString() ?? ''),
-      'planned_joining_date': TextEditingController(text: student['plannedJoiningDate']?.toString() ?? ''),
-      'parent_name': TextEditingController(text: student['guardian']?.toString() ?? ''),
-      'parent_relation': TextEditingController(text: student['parentRelation']?.toString() ?? ''),
-      'parent_phone': TextEditingController(text: student['parentPhone']?.toString() ?? ''),
-      'parent_email': TextEditingController(text: student['parentEmail']?.toString() ?? ''),
-      'daily_schedule': TextEditingController(text: roommate['daily_schedule']?.toString() ?? ''),
-      'sleep_schedule': TextEditingController(text: roommate['sleep_schedule']?.toString() ?? ''),
-      'cleanliness': TextEditingController(text: roommate['cleanliness']?.toString() ?? ''),
-      'roommate_notes': TextEditingController(text: roommate['roommate_notes']?.toString() ?? ''),
-    };
-    var saving = false;
-    Widget sectionHeading(String title, IconData icon, String helper) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 24, bottom: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: AppTheme.teal.withOpacity(0.10),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 18, color: AppTheme.teal),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
-                  Text(helper, style: GoogleFonts.dmSans(fontSize: 10, color: Colors.white70)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    Widget editField(String key, String label, {String? hint, int maxLines = 1}) {
-      final isEmail = key.contains('email');
-      final isPhone = key.contains('phone');
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: GoogleFonts.dmSans(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: Colors.white.withOpacity(0.88),
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: controllers[key],
-              maxLines: maxLines,
-              keyboardType: isEmail ? TextInputType.emailAddress : isPhone ? TextInputType.phone : TextInputType.text,
-              style: GoogleFonts.dmSans(fontSize: 14, color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: GoogleFonts.dmSans(fontSize: 13, color: AppTheme.textMuted),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.border)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.border)),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.tealMint, width: 1.6)),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * 0.92,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: VideoBackground(
-              assetPath: 'assets/images/background.mp4',
-              overlayOpacity: 0.32,
-              tintColor: AppTheme.tealDeep,
-              tintOpacity: 0.22,
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Color(0x8003292B),
-                  border: Border(top: BorderSide(color: Color(0x668AD7BF))),
-                ),
-                child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              14,
-              20,
-              20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => Navigator.pop(sheetContext),
-                        customBorder: const CircleBorder(),
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.10),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white.withOpacity(0.18)),
-                          ),
-                          child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 21),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text('Edit student profile', style: GoogleFonts.playfairDisplay(fontSize: 25, fontWeight: FontWeight.w700, color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text('Student, guardian and roommate-matching details.', style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70)),
-                  sectionHeading('Student details', Icons.person_outline_rounded, 'Personal contact information'),
-                  editField('name', 'Student name'),
-                  editField('email', 'Personal email (optional)', hint: 'This is not the StayBuddy login'),
-                  editField('phone', 'Student phone'),
-                  editField('cnic', 'CNIC / B-Form'),
-                  editField('city', 'Student city'),
-                  sectionHeading('Study or work profile', Icons.school_outlined, 'Useful for roommate matching'),
-                  editField('university', 'University / school / workplace'),
-                  editField('department', 'Department / role'),
-                  editField('semester', 'Semester / year (optional)'),
-                  editField('admission_date', 'Admission date (YYYY-MM-DD)'),
-                  editField('planned_joining_date', 'Planned joining date (YYYY-MM-DD)'),
-                  sectionHeading('Guardian details', Icons.family_restroom_outlined, 'Primary emergency contact'),
-                  editField('parent_name', 'Parent / guardian name'),
-                  editField('parent_relation', 'Relationship'),
-                  editField('parent_phone', 'Parent / guardian phone'),
-                  editField('parent_email', 'Parent / guardian email (optional)'),
-                  sectionHeading('Roommate preferences', Icons.people_outline_rounded, 'Only used to suggest suitable roommates'),
-                  editField('daily_schedule', 'Daily routine preference'),
-                  editField('sleep_schedule', 'Sleep schedule'),
-                  editField('cleanliness', 'Cleanliness preference'),
-                  editField('roommate_notes', 'Other preferences', maxLines: 3),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: saving ? null : () async {
-                        if (controllers['name']!.text.trim().isEmpty) {
-                          _temporaryMessage(context, 'Student name is required.');
-                          return;
-                        }
-                        setSheetState(() => saving = true);
-                        try {
-                          await Api().updateOwnerStudent(
-                            studentId: studentId,
-                            updates: {
-                              for (final entry in controllers.entries) entry.key: entry.value.text.trim(),
-                              'guardians': [{
-                                'name': controllers['parent_name']!.text.trim(),
-                                'phone': controllers['parent_phone']!.text.trim(),
-                                'email': controllers['parent_email']!.text.trim(),
-                                'relation': controllers['parent_relation']!.text.trim(),
-                                'primary': true,
-                              }],
-                              'roommate_preferences': {
-                                'institute_or_workplace': controllers['university']!.text.trim(),
-                                'daily_schedule': controllers['daily_schedule']!.text.trim(),
-                                'sleep_schedule': controllers['sleep_schedule']!.text.trim(),
-                                'cleanliness': controllers['cleanliness']!.text.trim(),
-                                'roommate_notes': controllers['roommate_notes']!.text.trim(),
-                              },
-                            },
-                          );
-                          setState(() => student.addAll({
-                            'name': controllers['name']!.text.trim(), 'email': controllers['email']!.text.trim(), 'phone': controllers['phone']!.text.trim(),
-                            'cnic': controllers['cnic']!.text.trim(), 'university': controllers['university']!.text.trim(), 'department': controllers['department']!.text.trim(), 'semester': controllers['semester']!.text.trim(), 'admissionDate': controllers['admission_date']!.text.trim(), 'plannedJoiningDate': controllers['planned_joining_date']!.text.trim(),
-                            'guardian': controllers['parent_name']!.text.trim(), 'parentRelation': controllers['parent_relation']!.text.trim(), 'parentPhone': controllers['parent_phone']!.text.trim(), 'parentEmail': controllers['parent_email']!.text.trim(), 'city': controllers['city']!.text.trim(),
-                            'roommatePreferences': {
-                              'institute_or_workplace': controllers['university']!.text.trim(), 'daily_schedule': controllers['daily_schedule']!.text.trim(), 'sleep_schedule': controllers['sleep_schedule']!.text.trim(), 'cleanliness': controllers['cleanliness']!.text.trim(), 'roommate_notes': controllers['roommate_notes']!.text.trim(),
-                            },
-                          }));
-                          if (sheetContext.mounted) Navigator.pop(sheetContext);
-                          _temporaryMessage(context, 'Student and parent details saved.');
-                        } catch (error) {
-                          if (sheetContext.mounted) setSheetState(() => saving = false);
-                          _temporaryMessage(context, error.toString().replaceFirst('Exception: ', ''));
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.teal, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
-                      icon: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.save_outlined),
-                      label: Text(saving ? 'Saving...' : 'Save details'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    for (final controller in controllers.values) { controller.dispose(); }
-  }
-
-  void _showMoreMenu(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) {
-        return SafeArea(
-          top: false,
-          child: Container(
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.fromLTRB(
-              18,
-              12,
-              18,
-              18,
-            ),
-            decoration: BoxDecoration(
-              color: AppTheme.bg,
-              borderRadius: BorderRadius.circular(26),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  margin:
-                      const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.border,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-
-                _menuTile(
-                  context,
-                  icon: Icons.edit_outlined,
-                  title: 'Edit Student',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showEditStudent(context);
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -1762,7 +1375,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       title: Text(
         title,
         style: GoogleFonts.dmSans(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPrimary,
         ),
@@ -1844,7 +1457,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     : 'Reactivate',
                 style: GoogleFonts.dmSans(
                   fontWeight: FontWeight.w700,
-                  fontSize: 11.5,
+                  fontSize: 12,
                 ),
               ),
             ),

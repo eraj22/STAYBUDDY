@@ -737,7 +737,7 @@ class _OwnerHostelProfileScreenState extends State<OwnerHostelProfileScreen>
                       borderRadius: BorderRadius.circular(14))),
                 child: Text('Save Changes',
                     style: GoogleFonts.dmSans(
-                        fontSize: 15, fontWeight: FontWeight.w600)),
+                        fontSize: 16, fontWeight: FontWeight.w600)),
               ),
             ),
           ]),

@@ -421,7 +421,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
         'Floor, Room\n& Bed Details',
         style: GoogleFonts.playfairDisplay(
           color: Colors.white,
-          fontSize: 34,
+          fontSize: 36,
           height: 1.03,
           fontWeight: FontWeight.w700,
         ),
@@ -431,7 +431,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
         'Set rooms floor-by-floor. Select a seater or enter a custom number of beds.',
         style: GoogleFonts.dmSans(
           color: Colors.white.withOpacity(.72),
-          fontSize: 12.5,
+          fontSize: 13,
           height: 1.4,
         ),
       ),
@@ -506,7 +506,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
                         : 'Save changes',
                     style: GoogleFonts.dmSans(
                       fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
+                      fontSize: 14,
                     ),
                   ),
                 ),
@@ -668,7 +668,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
           'Bed numbers (${room.capacity})',
           style: GoogleFonts.dmSans(
             color: Colors.white.withOpacity(.78),
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -783,7 +783,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
                 'PKR',
                 style: GoogleFonts.dmSans(
                   color: AppTheme.teal,
-                  fontSize: 8.5,
+                  fontSize: 9,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -870,7 +870,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
     ),
     child: Text(
       _error!,
-      style: GoogleFonts.dmSans(color: const Color(0xFFFFB5B5), fontSize: 10.5),
+      style: GoogleFonts.dmSans(color: const Color(0xFFFFB5B5), fontSize: 11),
     ),
   );
 }

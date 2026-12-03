@@ -214,7 +214,7 @@ class _StudentLocationSharingScreenState
                                           : 'Location updates are sent while this screen is open. The session ends at its selected time or when you stop it.',
                                   style: GoogleFonts.dmSans(
                                     color: const Color(0xFFB7D8D4),
-                                    fontSize: 11.5,
+                                    fontSize: 12,
                                     height: 1.4,
                                   ),
                                 ),
@@ -259,7 +259,7 @@ class _StudentLocationSharingScreenState
                                           iconEnabledColor: const Color(0xFF858B88),
                                           style: GoogleFonts.dmSans(
                                             color: const Color(0xFF303735),
-                                            fontSize: 15,
+                                            fontSize: 16,
                                           ),
                                           items: const [
                                             DropdownMenuItem(value: 60, child: Text('1 hour')),

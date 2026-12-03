@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../api.dart';
+import '../utils/validators.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
@@ -47,8 +49,9 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
   final _sUniCtrl = TextEditingController();
   final _sDeptCtrl = TextEditingController();
   final _sSemCtrl = TextEditingController();
-  String _sGender = 'Female';
-  String _sOccupation = 'Student'; // Student or Working Professional
+  String _sGender = '';
+  bool _genderLocked = false; // set at sign-up; can't be changed here
+  String? _sOccupation; // optional: Student or Working Professional
   String _sDegree = 'Bachelor'; // Bachelor or Master
 
   // Father / Guardian info
@@ -56,12 +59,14 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
   final _pPhoneCtrl = TextEditingController();
   final _pCnicCtrl = TextEditingController();
   String _pRelation = 'Father';
+  final _pOtherCtrl = TextEditingController(); // description when "Other"
   final _pCityCtrl = TextEditingController();
   final _pEmailCtrl = TextEditingController();
 
   // Mother info (optional)
   bool _addMother = false;
   String _mRelation = 'Mother';
+  final _mOtherCtrl = TextEditingController();
   final _mNameCtrl = TextEditingController();
   final _mPhoneCtrl = TextEditingController();
   final _mCnicCtrl = TextEditingController();
@@ -80,7 +85,45 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
     );
     _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOut);
     _anim.forward();
+    _prefillFromProfile();
   }
+
+  /// A student who already registered doesn't retype their details: the form
+  /// starts from their profile (name, contact, CNIC, studies, guardian).
+  Future<void> _prefillFromProfile() async {
+    try {
+      final p = await Api().getStudentProfile();
+      if (!mounted) return;
+      void fill(TextEditingController c, dynamic v) {
+        final text = (v ?? '').toString().trim();
+        if (c.text.trim().isEmpty && text.isNotEmpty && text != 'null') c.text = text;
+      }
+      setState(() {
+        fill(_sNameCtrl, p['name']);
+        fill(_sEmailCtrl, p['personal_email']);
+        fill(_sPhoneCtrl, p['phone']);
+        fill(_sCnicCtrl, p['student_cnic']);
+        fill(_sUniCtrl, p['university']);
+        fill(_sDeptCtrl, p['department']);
+        fill(_sSemCtrl, p['semester']);
+        fill(_pNameCtrl, p['parent_name']);
+        fill(_pPhoneCtrl, p['parent_phone']);
+        fill(_pCnicCtrl, p['parent_cnic']);
+        fill(_pEmailCtrl, p['parent_email']);
+        fill(_pCityCtrl, p['parent_city']);
+        final g = (p['gender'] ?? '').toString().toLowerCase();
+        if (g == 'male' || g == 'female') {
+          _sGender = g == 'male' ? 'Male' : 'Female';
+          _genderLocked = true;
+        }
+      });
+    } catch (_) {
+      // Not signed in as a student or profile unavailable: the form stays empty.
+    }
+  }
+
+  String _relationValue(String relation, TextEditingController other) =>
+      relation == 'Other' && other.text.trim().isNotEmpty ? 'Other: ${other.text.trim()}' : relation;
 
   @override
   void dispose() {
@@ -103,6 +146,8 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       _mPhoneCtrl,
       _mCnicCtrl,
       _mEmailCtrl,
+      _pOtherCtrl,
+      _mOtherCtrl,
     ]) {
       c.dispose();
     }
@@ -141,18 +186,18 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           studentDepartment: _sDeptCtrl.text.trim(),
           studentSemester: _sSemCtrl.text.trim(),
           studentGender: _sGender,
-          studentOccupation: _sOccupation,
+          studentOccupation: _sOccupation ?? '',
           studentDegree: _sDegree,
           parentName: _pNameCtrl.text.trim(),
           parentPhone: _pPhoneCtrl.text.trim(),
-          parentRelation: _pRelation,
+          parentRelation: _relationValue(_pRelation, _pOtherCtrl),
           parentCnic: _pCnicCtrl.text.trim(),
           parentCity: _pCityCtrl.text.trim(),
           parentEmail: _pEmailCtrl.text.trim(),
           secondaryGuardianName: _addMother ? _mNameCtrl.text.trim() : '',
           secondaryGuardianPhone: _addMother ? _mPhoneCtrl.text.trim() : '',
           secondaryGuardianCnic: _addMother ? _mCnicCtrl.text.trim() : '',
-          secondaryGuardianRelation: _addMother ? _mRelation : '',
+          secondaryGuardianRelation: _addMother ? _relationValue(_mRelation, _mOtherCtrl) : '',
           secondaryGuardianEmail: _addMother ? _mEmailCtrl.text.trim() : '',
         ),
       ),
@@ -162,10 +207,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
   bool _validEmail(String value) =>
       RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
 
-  bool _validPhone(String value) {
-    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
-    return digits.length >= 10 && digits.length <= 15;
-  }
+  bool _validPhone(String value) => Validators.phone(value) == null;
 
   bool _validCnic(String value) {
     final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
@@ -182,19 +224,25 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
     if (text.isEmpty) return null;
 
     if (lower.contains('full name')) {
-      if (text.length < 2 ||
-          !RegExp(r"^[^0-9]{2,80}$").hasMatch(text)) {
-        return 'Use 2+ letters only';
-      }
+      final e = Validators.personName(text, label: 'Name');
+      if (e != null) return e;
+    }
+    if (lower.contains('describe')) {
+      final e = Validators.personName(text, label: 'Relationship');
+      if (e != null) return e;
     }
     if (lower.contains('email') && !_validEmail(text)) {
       return 'Invalid email';
     }
     if (lower.contains('phone') && !_validPhone(text)) {
-      return 'Use 10–15 digits';
+      return '11 digits starting with 03';
     }
     if (lower.contains('cnic') && !_validCnic(text)) {
       return '13 digits required';
+    }
+    if (lower.contains('city / address')) {
+      final e = Validators.place(text, label: 'City / Address');
+      if (e != null) return e;
     }
     if (lower.contains('semester') || lower.contains('experience')) {
       final number = int.tryParse(text);
@@ -247,23 +295,27 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
     }
 
     validate(_sNameCtrl, 'Full Name *');
-    validate(_sEmailCtrl, 'Email Address');
+    validate(_sEmailCtrl, 'Email Address *');
     validate(_sPhoneCtrl, 'Phone Number *');
-    validate(_sCnicCtrl, 'CNIC / B-Form Number');
+    validate(_sCnicCtrl, 'CNIC / B-Form Number *');
     validate(
       _sUniCtrl,
       _sOccupation == 'Student'
           ? 'University / Institution'
           : 'Company / Organization',
     );
-    validate(
+    if (_sOccupation != null) validate(
       _sDeptCtrl,
       _sOccupation == 'Student' ? 'Department' : 'Job Title / Role',
     );
-    validate(
+    if (_sOccupation != null) validate(
       _sSemCtrl,
       _sOccupation == 'Student' ? 'Semester / Year' : 'Years of Experience',
     );
+    if (_sGender.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please choose your gender.')));
+      return false;
+    }
     setState(() {
       _fieldErrors
         ..clear()
@@ -283,13 +335,15 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
     validate(_pNameCtrl, 'Full Name *');
     validate(_pPhoneCtrl, 'Phone Number *');
     validate(_pCnicCtrl, 'CNIC Number');
-    validate(_pEmailCtrl, 'Email (optional)');
+    validate(_pEmailCtrl, 'Email *');
     validate(_pCityCtrl, 'City / Address');
+    if (_pRelation == 'Other') validate(_pOtherCtrl, 'Describe the relationship *');
     if (_addMother) {
       validate(_mNameCtrl, 'Full Name *');
       validate(_mPhoneCtrl, 'Phone Number *');
       validate(_mCnicCtrl, 'CNIC Number');
-      validate(_mEmailCtrl, 'Email (optional)');
+      validate(_mEmailCtrl, 'Email *');
+      if (_mRelation == 'Other') validate(_mOtherCtrl, 'Describe the relationship *');
     }
     setState(() {
       _fieldErrors.removeWhere(
@@ -299,6 +353,8 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           _pCnicCtrl,
           _pCityCtrl,
           _pEmailCtrl,
+          _pOtherCtrl,
+          _mOtherCtrl,
           _mNameCtrl,
           _mPhoneCtrl,
           _mCnicCtrl,
@@ -620,7 +676,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
               Expanded(
                 child: _field(
                   _sEmailCtrl,
-                  'Email Address',
+                  'Email Address *',
                   Icons.email_outlined,
                   type: TextInputType.emailAddress,
                 ),
@@ -639,14 +695,14 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           const SizedBox(height: 10),
           _field(
             _sCnicCtrl,
-            'CNIC / B-Form Number',
+            'CNIC / B-Form Number *',
             Icons.credit_card_rounded,
             type: TextInputType.number,
           ),
           const SizedBox(height: 10),
 
           // Gender selector
-          _label('Gender', Icons.wc_rounded),
+          _label(_genderLocked ? 'Gender (from your sign-up)' : 'Gender', Icons.wc_rounded),
           const SizedBox(height: 6),
           Row(
             children: ['Female', 'Male'].map((g) {
@@ -656,7 +712,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                 child: Padding(
                   padding: EdgeInsets.only(right: g == 'Female' ? 8 : 0),
                   child: GestureDetector(
-                    onTap: () => setState(() => _sGender = g),
+                    onTap: _genderLocked ? null : () => setState(() => _sGender = g),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -698,7 +754,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           const SizedBox(height: 16),
 
           // Occupation type
-          _label('I am a', Icons.work_rounded),
+          _label('I am a (optional)', Icons.work_rounded),
           const SizedBox(height: 6),
           Row(
             children: ['Student', 'Working Professional'].map((o) {
@@ -708,7 +764,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                 child: Padding(
                   padding: EdgeInsets.only(right: o == 'Student' ? 8 : 0),
                   child: GestureDetector(
-                    onTap: () => setState(() => _sOccupation = o),
+                    onTap: () => setState(() => _sOccupation = _sOccupation == o ? null : o),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -749,7 +805,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           ),
           const SizedBox(height: 16),
 
-          if (_sOccupation == 'Student') ...[
+          if (_sOccupation == null) ...[
+            _field(
+              _sUniCtrl,
+              'University / Institution / Organization',
+              Icons.account_balance_rounded,
+            ),
+          ] else if (_sOccupation == 'Student') ...[
             _sectionHeader(
               'Academic Information',
               Icons.school_rounded,
@@ -952,9 +1014,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                 }).toList(),
           ),
           const SizedBox(height: 10),
+          if (_pRelation == 'Other') ...[
+            _field(_pOtherCtrl, 'Describe the relationship * (e.g. cousin)', Icons.edit_note_rounded),
+            const SizedBox(height: 10),
+          ],
           _field(
             _pEmailCtrl,
-            'Email (optional)',
+            'Email *',
             Icons.email_outlined,
             type: TextInputType.emailAddress,
           ),
@@ -1027,6 +1093,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                     _fieldErrors.remove(_mPhoneCtrl);
                     _fieldErrors.remove(_mCnicCtrl);
                     _fieldErrors.remove(_mEmailCtrl);
+                    _fieldErrors.remove(_mOtherCtrl);
                   }),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -1120,9 +1187,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
               ],
             ),
             const SizedBox(height: 10),
+            if (_mRelation == 'Other') ...[
+              _field(_mOtherCtrl, 'Describe the relationship * (e.g. cousin)', Icons.edit_note_rounded),
+              const SizedBox(height: 10),
+            ],
             _field(
               _mEmailCtrl,
-              "Email (optional)",
+              "Email *",
               Icons.email_outlined,
               type: TextInputType.emailAddress,
             ),
@@ -1209,7 +1280,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                     Text(
                       _tab == 0 ? 'Next: Parent Info' : 'Proceed to Booking',
                       style: GoogleFonts.dmSans(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1256,7 +1327,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
             child: Text(
               message,
               style: GoogleFonts.dmSans(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: Colors.red.shade800,
               ),
@@ -1345,11 +1416,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       if (isCnic)
         TextInputFormatter.withFunction(_limitCnicToThirteenDigits),
       if (isPhone || isNumericDetail) FilteringTextInputFormatter.digitsOnly,
+      if (lowerHint.contains('full name') || lowerHint.contains('describe'))
+        FilteringTextInputFormatter.allow(RegExp(r"[A-Za-z\u0600-\u06FF .'-]")),
       LengthLimitingTextInputFormatter(
         isCnic
             ? 13
             : isPhone
-            ? 15
+            ? 11
             : isNumericDetail
             ? 2
             : 120,

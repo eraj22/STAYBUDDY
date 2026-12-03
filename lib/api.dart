@@ -373,6 +373,7 @@ class Api {
     String email,
     String password, {
     String role = 'student',
+    String? gender,
   }) async {
     final response = await http.post(
       Uri.parse('$_base/api/auth/register'),
@@ -382,6 +383,7 @@ class Api {
         'email': email.trim().toLowerCase(),
         'password': password,
         'role': role,
+        if (gender != null) 'gender': gender,
       }),
     );
 
@@ -400,6 +402,26 @@ class Api {
     }
 
     return data;
+  }
+
+  Future<Map<String, dynamic>> confirmPasswordReset(String code, String password) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/auth/password-reset/confirm'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'token': code.trim(), 'password': password}),
+    );
+    return Map<String, dynamic>.from(
+      _parse(response, 'ConfirmPasswordReset') as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> changePassword(String current, String next) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/auth/change-password'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'current_password': current, 'new_password': next}),
+    );
+    return Map<String, dynamic>.from(_parse(response, 'ChangePassword') as Map);
   }
 
   Future<Map<String, dynamic>> requestPasswordReset(String email) async {
@@ -980,8 +1002,8 @@ class Api {
 
   Future<Map<String, dynamic>> createBooking(
     int hostelId,
-    String checkIn,
-    String checkOut, {
+    String? checkIn,
+    String? checkOut, {
     String? requestedRoomType,
     Map<String, dynamic>? application,
   }) async {
@@ -993,8 +1015,8 @@ class Api {
       },
       body: jsonEncode({
         'hostel_id': hostelId,
-        'check_in': checkIn,
-        'check_out': checkOut,
+        if (checkIn != null) 'check_in': checkIn,
+        if (checkOut != null) 'check_out': checkOut,
         if (requestedRoomType != null && requestedRoomType.trim().isNotEmpty)
           'requested_room_type': requestedRoomType.trim().toLowerCase(),
         if (application != null) 'application': application,

@@ -278,7 +278,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                         child: Text(
                           online ? 'LIVE' : 'OFFLINE',
                           style: GoogleFonts.dmSans(
-                            fontSize: 8.5,
+                            fontSize: 9,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
                           ),
@@ -297,7 +297,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                         child: Text(
                           widget.camera['quality']?.toString() ?? 'HD',
                           style: GoogleFonts.dmSans(
-                            fontSize: 8.5,
+                            fontSize: 9,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
                           ),
@@ -346,7 +346,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                               ? 'Secure live stream'
                               : 'Camera unavailable',
                           style: GoogleFonts.dmSans(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             color: Colors.white.withOpacity(0.68),
                           ),
                         ),
@@ -466,7 +466,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 9.5,
+                  fontSize: 10,
                   fontWeight: FontWeight.w600,
                   color: active
                       ? AppTheme.teal
@@ -490,7 +490,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
         Text(
           title,
           style: GoogleFonts.playfairDisplay(
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: FontWeight.w700,
             color: AppTheme.textPrimary,
           ),
@@ -499,7 +499,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
         Text(
           subtitle,
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             color: AppTheme.textMuted,
           ),
         ),
@@ -554,7 +554,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                     child: Text(
                       option,
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: selected
                             ? Colors.white
@@ -824,7 +824,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                 Text(
                   label,
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     color: AppTheme.textMuted,
                   ),
                 ),
@@ -834,7 +834,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
                   ),
@@ -881,7 +881,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                 Text(
                   'Privacy & Security',
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFFC07421),
                   ),
@@ -996,7 +996,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
       title: Text(
         title,
         style: GoogleFonts.dmSans(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPrimary,
         ),

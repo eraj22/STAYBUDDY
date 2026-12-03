@@ -384,7 +384,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                           Text(
                             'WARDEN ACCOUNTS',
                             style: GoogleFonts.dmSans(
-                              fontSize: 10.5,
+                              fontSize: 11,
                               letterSpacing: 1.2,
                               fontWeight: FontWeight.w700,
                               color: AppTheme.textMuted,
@@ -492,7 +492,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
               Text(
                 'Wardens',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 30,
+                  fontSize: 32,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -505,7 +505,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: Colors.white.withOpacity(0.68),
                 ),
               ),
@@ -535,7 +535,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                     Text(
                       'Hostel-scoped access',
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: Colors.white,
                       ),
@@ -606,7 +606,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
           Text(
             value,
             style: GoogleFonts.playfairDisplay(
-              fontSize: 23,
+              fontSize: 24,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
             ),
@@ -615,7 +615,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
           Text(
             title,
             style: GoogleFonts.dmSans(
-              fontSize: 10.5,
+              fontSize: 11,
               color: OwnerFeaturePalette.textMuted,
             ),
           ),
@@ -742,7 +742,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                   child: Text(
                     initials,
                     style: GoogleFonts.dmSans(
-                      fontSize: 17,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
@@ -762,7 +762,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                           child: Text(
                             name,
                             style: GoogleFonts.dmSans(
-                              fontSize: 13.5,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: OwnerFeaturePalette.text,
                             ),
@@ -783,7 +783,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                           child: Text(
                             accountStatus,
                             style: GoogleFonts.dmSans(
-                              fontSize: 9.5,
+                              fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: active
                                   ? const Color(0xFF27754D)
@@ -799,7 +799,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                     Text(
                       email,
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: OwnerFeaturePalette.textMuted,
                       ),
                     ),
@@ -809,7 +809,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                     Text(
                       phone,
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         color: OwnerFeaturePalette.textMuted,
                       ),
                     ),
@@ -872,7 +872,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
         Text(
           value,
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             color: OwnerFeaturePalette.textMuted,
           ),
@@ -920,7 +920,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
                   : 'Try another name, email or phone number.',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
-                fontSize: 11.5,
+                fontSize: 12,
                 color: OwnerFeaturePalette.textMuted,
               ),
             ),

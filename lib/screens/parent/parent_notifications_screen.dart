@@ -37,6 +37,7 @@ class _ParentNotificationsScreenState
     'Fees',
     'Penalties',
     'Emergency',
+    'Announcements',
     'General',
   ];
 
@@ -61,13 +62,9 @@ class _ParentNotificationsScreenState
     _loadingNotifications = true;
     try {
       final rows = await Api().getNotifications();
-      // Hostel announcements have their own dedicated screen.  This inbox is
-      // for personal alerts only, so a broadcast is never shown twice.
-      final notifications = rows.whereType<Map>().where((row) {
-        final data = Map<String, dynamic>.from(row);
-        return data['announcement_id'] == null &&
-            data['type']?.toString().toLowerCase() != 'announcement';
-      }).map((row) {
+      // One inbox for every kind of notification: rent and penalty
+      // reminders, attendance, announcements, emergencies and the rest.
+      final notifications = rows.whereType<Map>().map((row) {
         final data = Map<String, dynamic>.from(row);
         final type = _displayType(data['type']?.toString());
         return _ParentNotification(
@@ -99,6 +96,7 @@ class _ParentNotificationsScreenState
     if (value.contains('fee') || value.contains('payment')) return 'Fees';
     if (value.contains('penalty')) return 'Penalties';
     if (value.contains('emergency')) return 'Emergency';
+    if (value.contains('announcement') || value.contains('cleaning')) return 'Announcements';
     return 'General';
   }
 
@@ -318,7 +316,7 @@ class _ParentNotificationsScreenState
               'Mark all read',
               style: GoogleFonts.dmSans(
                 color: mint,
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -396,7 +394,7 @@ class _ParentNotificationsScreenState
                       : 'Attendance, fees, emergency and hostel updates appear here.',
                   style: GoogleFonts.dmSans(
                     color: Colors.white60,
-                    fontSize: 10.8,
+                    fontSize: 11,
                     height: 1.4,
                   ),
                 ),
@@ -485,7 +483,7 @@ class _ParentNotificationsScreenState
                     color: selected
                         ? mint
                         : Colors.white54,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: selected
                         ? FontWeight.w700
                         : FontWeight.w500,
@@ -570,7 +568,7 @@ class _ParentNotificationsScreenState
                             style:
                                 GoogleFonts.dmSans(
                               color: Colors.white,
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight:
                                   notification
                                           .unread
@@ -609,7 +607,7 @@ class _ParentNotificationsScreenState
                           TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.50),
-                        fontSize: 10.5,
+                        fontSize: 11,
                         height: 1.4,
                       ),
                     ),
@@ -642,7 +640,7 @@ class _ParentNotificationsScreenState
                                 GoogleFonts.dmSans(
                               color:
                                   notification.color,
-                              fontSize: 8.5,
+                              fontSize: 9,
                               fontWeight:
                                   FontWeight.w700,
                             ),
@@ -729,7 +727,7 @@ class _ParentNotificationsScreenState
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               color: Colors.white38,
-              fontSize: 10.5,
+              fontSize: 11,
             ),
           ),
         ],

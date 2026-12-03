@@ -283,7 +283,7 @@ class _ParentChildDetailsScreenState
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 21,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -547,7 +547,7 @@ class _ParentChildDetailsScreenState
                   textAlign: TextAlign.center,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -637,7 +637,7 @@ class _DetailRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.dmSans(
                 color: Colors.white54,
-                fontSize: 11.5,
+                fontSize: 12,
               ),
             ),
           ),
@@ -653,7 +653,7 @@ class _DetailRow extends StatelessWidget {
               textAlign: TextAlign.end,
               style: GoogleFonts.dmSans(
                 color: Colors.white,
-                fontSize: 11.5,
+                fontSize: 12,
                 height: 1.3,
                 fontWeight: FontWeight.w600,
               ),

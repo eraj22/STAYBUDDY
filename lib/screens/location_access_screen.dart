@@ -203,7 +203,7 @@ class _LocationAccessScreenState extends State<LocationAccessScreen> {
                                       Text(
                                         "Allow location",
                                         style: GoogleFonts.dmSans(
-                                          fontSize: 15,
+                                          fontSize: 16,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
@@ -232,7 +232,7 @@ class _LocationAccessScreenState extends State<LocationAccessScreen> {
                             child: Text(
                               "Not now",
                               style: GoogleFonts.dmSans(
-                                fontSize: 15,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),

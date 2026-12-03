@@ -23,11 +23,6 @@ import 'parent_notifications_screen.dart';
 import 'parent_profile_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../parent_features/parent_child_switcher.dart';
-import '../parent_features/parent_hostel_docs_screen.dart';
-import '../parent_features/parent_alerts_screen.dart';
-import '../parent_features/parent_meetings_screen.dart';
-import '../parent_features/parent_safe_zones_screen.dart';
-import '../parent_features/transport_screen.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
   const ParentDashboardScreen({super.key});
@@ -58,7 +53,19 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   void initState() {
     super.initState();
     _loadLinkedChild();
+    _loadUnread();
     ParentPushNotifications.instance.initialize().catchError((_) {});
+  }
+
+  /// Unread count across every notification type, shown on the bell.
+  int _unread = 0;
+
+  Future<void> _loadUnread() async {
+    try {
+      final rows = await Api().getNotifications();
+      final count = rows.whereType<Map>().where((r) => r['read_at'] == null).length;
+      if (mounted) setState(() => _unread = count);
+    } catch (_) {}
   }
 
   Future<void> _loadLinkedChild() async {
@@ -212,7 +219,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                     'Start a chat',
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
-                      fontSize: 19,
+                      fontSize: 20,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -436,7 +443,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   'Parent Portal',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -752,7 +759,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                             maxLines: 2,
                             style: GoogleFonts.dmSans(
                               color: Colors.white,
-                              fontSize: 17,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -808,7 +815,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                         'You said',
                         style: GoogleFonts.dmSans(
                           color: Colors.white60,
-                          fontSize: 10.5,
+                          fontSize: 11,
                         ),
                       ),
                     ),
@@ -1015,7 +1022,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 21,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1127,7 +1134,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             text,
             style: GoogleFonts.dmSans(
               color: Colors.white70,
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1226,51 +1233,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         icon: Icons.campaign_outlined,
         onTap: () {
           _openScreen(const ParentAnnouncementsScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Hostel & Receipts',
-        subtitle: 'Amenities, statements, receipts',
-        icon: Icons.apartment_rounded,
-        onTap: () {
-          _openScreen(const ParentHostelDocsScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Alerts & Patterns',
-        subtitle: 'Curfew alerts and preferences',
-        icon: Icons.notifications_active_outlined,
-        onTap: () {
-          _openScreen(const ParentAlertsScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Warden & Meetings',
-        subtitle: 'Call or schedule a meeting',
-        icon: Icons.support_agent_rounded,
-        onTap: () {
-          _openScreen(const ParentMeetingsScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Safe Zones',
-        subtitle: 'Geofences and location history',
-        icon: Icons.shield_outlined,
-        onTap: () {
-          _openScreen(const ParentSafeZonesScreen());
-        },
-      ),
-
-      _ParentService(
-        title: 'Transport',
-        subtitle: 'Shuttle, stops and trips',
-        icon: Icons.directions_bus_outlined,
-        onTap: () {
-          _openScreen(const TransportScreen());
         },
       ),
 
@@ -1375,7 +1337,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: service.danger ? const Color(0xFFFF9A9A) : Colors.white,
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1426,13 +1388,13 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(overdue ? 'Rent overdue' : 'Fee due reminder',
-                style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
           ),
         ]),
         const SizedBox(height: 6),
         Text(
           '${r['title'] ?? 'Hostel fee'} for ${r['student_name'] ?? _childName}: PKR $amount $when (${r['hostel_name'] ?? ''}).',
-          style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12.5, height: 1.4),
+          style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 13, height: 1.4),
         ),
         const SizedBox(height: 8),
         Row(children: [
@@ -1538,7 +1500,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.45),
-                        fontSize: 10.5,
+                        fontSize: 11,
                         height: 1.3,
                       ),
                     ),
@@ -1599,10 +1561,12 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
               ),
 
               _navItem(
-                icon: Icons.notifications_none_rounded,
-                label: 'Notifications',
+                icon: _unread > 0 ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+                label: _unread > 0 ? 'Notifications ($_unread)' : 'Notifications',
+                active: _unread > 0,
                 onTap: () {
                   _openScreen(const ParentNotificationsScreen());
+                  Future.delayed(const Duration(seconds: 2), _loadUnread);
                 },
               ),
 

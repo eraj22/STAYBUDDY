@@ -357,7 +357,7 @@ class _RoleCard extends StatelessWidget {
                     Text(
                       role.label,
                       style: GoogleFonts.dmSans(
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
@@ -389,7 +389,7 @@ class _RoleCard extends StatelessWidget {
                     Text(
                       role.label,
                       style: GoogleFonts.dmSans(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: Colors.white,
                       ),

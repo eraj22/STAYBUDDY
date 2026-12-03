@@ -13,7 +13,7 @@ import 'warden_qr_attendance_screen.dart';
 import 'chatbot_screen.dart';
 import 'warden_use_cases.dart';
 import 'warden_features/warden_complaint_center_screen.dart';
-import 'warden_features/warden_curfew_screen.dart';
+import 'warden_features/warden_leave_requests_screen.dart';
 import 'warden_features/warden_emergencies_screen.dart';
 import 'warden_features/warden_empty_beds_view.dart';
 import 'warden_features/warden_staff_tools_screen.dart';
@@ -359,7 +359,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         'Warden Portal',
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -420,7 +420,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                       _greeting,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.70),
-                        fontSize: 10.5,
+                        fontSize: 11,
                       ),
                     ),
 
@@ -432,7 +432,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.playfairDisplay(
                         color: Colors.white,
-                        fontSize: 30,
+                        fontSize: 32,
                         height: 1,
                         fontWeight: FontWeight.w700,
                       ),
@@ -506,7 +506,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -546,7 +546,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         'Active',
                         style: GoogleFonts.dmSans(
                           color: AppTheme.tealMint,
-                          fontSize: 9.5,
+                          fontSize: 10,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -753,7 +753,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                             softWrap: false,
                             style: GoogleFonts.dmSans(
                               color: const Color(0xFF183636),
-                              fontSize: 19,
+                              fontSize: 20,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -771,7 +771,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                       label,
                       style: GoogleFonts.dmSans(
                         color: const Color(0xFF81908F),
-                        fontSize: 9.7,
+                        fontSize: 10,
                       ),
                     ),
                   ),
@@ -901,7 +901,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                   title,
                   style: GoogleFonts.dmSans(
                     color: const Color(0xFF183636),
-                    fontSize: 9.4,
+                    fontSize: 9,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -972,7 +972,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                       'Categorize complaints and get suggested actions.',
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.65),
-                        fontSize: 9.7,
+                        fontSize: 10,
                       ),
                     ),
                   ],
@@ -1078,7 +1078,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         '${_stats['complaints']} complaints need review',
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -1089,7 +1089,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         'Review pending complaints and resolve hostel issues.',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.64),
-                          fontSize: 9.5,
+                          fontSize: 10,
                           height: 1.4,
                         ),
                       ),
@@ -1172,7 +1172,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: const Color(0xFF203A3A),
-                          fontSize: 10.8,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1185,7 +1185,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: const Color(0xFF8F9A99),
-                          fontSize: 9.2,
+                          fontSize: 9,
                         ),
                       ),
                     ],
@@ -1277,7 +1277,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
                                   color: Colors.white,
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -1288,7 +1288,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                                 'Hostel Warden',
                                 style: GoogleFonts.dmSans(
                                   color: Colors.white.withOpacity(0.60),
-                                  fontSize: 9.5,
+                                  fontSize: 10,
                                 ),
                               ),
                             ],
@@ -1322,7 +1322,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.dmSans(
                                 color: Colors.white,
-                                fontSize: 10.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1374,10 +1374,10 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                       ),
 
                       _drawerItem(
-                        icon: Icons.nightlight_round,
-                        title: 'Curfew & patterns',
+                        icon: Icons.logout_rounded,
+                        title: 'Leave requests',
                         onTap: () {
-                          _openDrawerScreen(const WardenCurfewScreen());
+                          _openDrawerScreen(const WardenLeaveRequestsScreen());
                         },
                       ),
 
@@ -1397,21 +1397,6 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         },
                       ),
 
-                      _drawerItem(
-                        icon: Icons.event_available_outlined,
-                        title: 'Parent meetings',
-                        onTap: () {
-                          _openDrawerScreen(const StaffMeetingRequestsScreen());
-                        },
-                      ),
-
-                      _drawerItem(
-                        icon: Icons.directions_bus_outlined,
-                        title: 'Transport',
-                        onTap: () {
-                          _openDrawerScreen(const StaffTransportScreen());
-                        },
-                      ),
 
                       _drawerItem(
                         icon: Icons.calendar_month_outlined,
@@ -1690,7 +1675,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: active || special ? AppTheme.tealMint : Colors.white,
-                    fontSize: 10.8,
+                    fontSize: 11,
                     fontWeight: active || special
                         ? FontWeight.w700
                         : FontWeight.w500,
@@ -1742,7 +1727,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 title,
                 style: GoogleFonts.dmSans(
                   color: light ? Colors.white : const Color(0xFF183636),
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1755,7 +1740,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                   color: light
                       ? Colors.white.withOpacity(0.62)
                       : const Color(0xFF8B9797),
-                  fontSize: 9.4,
+                  fontSize: 9,
                 ),
               ),
             ],

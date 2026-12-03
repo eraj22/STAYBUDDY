@@ -271,7 +271,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
                     color: Colors.white.withOpacity(
                       0.90,
                     ),
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -298,7 +298,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
             'Your owner account has been created successfully.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.45,
               fontWeight: FontWeight.w500,
               color: Colors.white.withOpacity(
@@ -524,7 +524,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
           'Profile Created!',
           textAlign: TextAlign.center,
           style: GoogleFonts.playfairDisplay(
-            fontSize: 25,
+            fontSize: 24,
             height: 1.1,
             fontWeight: FontWeight.w700,
             color: Colors.white,
@@ -569,7 +569,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
                   'Welcome, ${widget.name}!',
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.tealMint,
                   ),
@@ -585,7 +585,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
           'Your owner account is ready.\nNow let\'s set up your hostel.',
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 11.5,
+            fontSize: 12,
             height: 1.5,
             color: Colors.white.withOpacity(
               0.60,
@@ -681,7 +681,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
                     Text(
                       'What\'s next?',
                       style: GoogleFonts.dmSans(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
@@ -690,7 +690,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
                     Text(
                       'Complete your hostel setup',
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         color: Colors.white.withOpacity(
                           0.45,
                         ),
@@ -839,7 +839,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
             Text(
               'Add My Hostel',
               style: GoogleFonts.dmSans(
-                fontSize: 14.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -916,7 +916,7 @@ class _OwnerRegisteredScreenState extends State<OwnerRegisteredScreen>
             child: Text(
               'Your owner profile has been verified and saved successfully.',
               style: GoogleFonts.dmSans(
-                fontSize: 9.5,
+                fontSize: 10,
                 height: 1.35,
                 color: Colors.white.withOpacity(
                   0.55,

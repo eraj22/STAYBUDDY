@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/change_password_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
@@ -539,7 +540,7 @@ class _ParentProfileScreenState
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 21,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -702,7 +703,7 @@ class _ParentProfileScreenState
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 14.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -748,8 +749,7 @@ class _ParentProfileScreenState
             icon: Icons.lock_outline_rounded,
             title: 'Change Password',
             subtitle: 'Update your Parent account password',
-            onTap: () =>
-                _showComingSoon('Change Password'),
+            onTap: () => showChangePasswordDialog(context),
           ),
 
           _divider(),
@@ -822,7 +822,7 @@ class _ParentProfileScreenState
                           TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight:
                             FontWeight.w700,
                       ),
@@ -837,7 +837,7 @@ class _ParentProfileScreenState
                           TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white38,
-                        fontSize: 9.8,
+                        fontSize: 10,
                         height: 1.3,
                       ),
                     ),
@@ -971,7 +971,7 @@ class _ProfileInfoRow extends StatelessWidget {
               softWrap: true,
               style: GoogleFonts.dmSans(
                 color: Colors.white54,
-                fontSize: 11.3,
+                fontSize: 11,
               ),
             ),
           ),
@@ -985,7 +985,7 @@ class _ProfileInfoRow extends StatelessWidget {
               textAlign: TextAlign.end,
               style: GoogleFonts.dmSans(
                 color: Colors.white,
-                fontSize: 11.3,
+                fontSize: 11,
                 height: 1.3,
                 fontWeight: FontWeight.w600,
               ),

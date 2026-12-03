@@ -194,7 +194,7 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
         const SizedBox(height: 16),
         TextField(controller: _note, maxLines: 2, decoration: const InputDecoration(labelText: 'Details (optional)', hintText: 'e.g. Fainted in room B-12')),
         const SizedBox(height: 12),
-        Text('In a life-threatening situation also call 1122 (Rescue) or 15 (Police).', style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.muted)),
+        Text('In a life-threatening situation also call 1122 (Rescue) or 15 (Police).', style: GoogleFonts.dmSans(fontSize: 13, color: FX.muted)),
         Row(children: [
           TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:1122')), icon: const Icon(Icons.call), label: const Text('Call 1122')),
           TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:15')), icon: const Icon(Icons.local_police_outlined), label: const Text('Call 15')),
@@ -253,7 +253,7 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
               Row(children: [
                 Icon(open ? Icons.emergency_rounded : Icons.check_circle_rounded, color: open ? FX.danger : FX.ok, size: 30),
                 const SizedBox(width: 10),
-                Expanded(child: Text(headline, style: GoogleFonts.dmSans(fontSize: 17, fontWeight: FontWeight.w800))),
+                Expanded(child: Text(headline, style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w800))),
               ]),
               const SizedBox(height: 8),
               Text('${titleCase(incident['alert_type'])} • ${incident['hostel_name'] ?? ''}${incident['room_number'] != null ? ' • Room ${incident['room_number']}' : ''}'),

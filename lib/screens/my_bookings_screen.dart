@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'student_features/booking_documents_screen.dart';
+import '../widgets/hostel_details_sheet.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
 import '../theme.dart';
-import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import 'student_hostel_access_screen.dart';
 
@@ -321,7 +320,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                     child: Text(
                       'Submit Complaint',
                       style: GoogleFonts.playfairDisplay(
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.textPrimary,
                       ),
@@ -531,70 +530,37 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
   }
 
   void _showBookingDetails(Map<String, dynamic> booking) {
-    showModalBottomSheet<void>(
+    showHostelDetailsSheet(context, hostelId: booking['hostelId'] as int, bookingId: booking['id'] as int, status: booking['status'] as String);
+  }
+
+  Future<void> _deleteBooking(Map<String, dynamic> booking) async {
+    final open = booking['statusRaw'] == 'pending' || booking['statusRaw'] == 'confirmed';
+    final ok = await showDialog<bool>(
       context: context,
-      backgroundColor: AppTheme.card,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.border,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  booking['hostel'] as String,
-                  style: GoogleFonts.playfairDisplay(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                _detailRow('Booking ID', '#${booking['id']}'),
-                _detailRow('Location', booking['city'] as String),
-                _detailRow('Room', booking['room'] as String),
-                _detailRow('Check-in', booking['checkIn'] as String),
-                _detailRow('Check-out', booking['checkOut'] as String),
-                _detailRow('Duration', booking['duration'] as String),
-                _detailRow('Status', booking['status'] as String),
-                if (booking['statusRaw'] == 'pending') ...[
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        _activateHostelAccess(booking);
-                      },
-                      icon: const Icon(Icons.key_rounded),
-                      label: const Text('Enter Hostel Password'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.teal,
-                        foregroundColor: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+      builder: (d) => AlertDialog(
+        title: const Text('Delete this booking?'),
+        content: Text(open
+            ? 'Your request to ${booking['hostel']} will be cancelled and removed from My Bookings. The hostel will be told that you cancelled.'
+            : 'This booking will be removed from My Bookings.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(d, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
+            child: const Text('Delete'),
           ),
-        );
-      },
+        ],
+      ),
     );
+    if (ok != true || !mounted) return;
+    try {
+      await Api().deleteJson('/api/student/bookings/${booking['id']}');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Booking deleted.')));
+      await _loadBookings();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
   }
 
   Future<void> _activateHostelAccess(Map<String, dynamic> booking) async {
@@ -604,12 +570,12 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Hostel access password'),
+          title: const Text('Hostel password'),
           content: TextField(
             controller: passwordCtrl,
             obscureText: true,
             decoration: const InputDecoration(
-              labelText: 'Password shared by owner',
+              labelText: 'Password from the email the owner sent',
               prefixIcon: Icon(Icons.key_rounded),
             ),
           ),
@@ -628,11 +594,14 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                         );
                         if (!mounted) return;
                         Navigator.pop(dialogContext);
-                        await _showRoomAndBedSelection(booking);
+                        Navigator.of(this.context).pushAndRemoveUntil(
+                          MaterialPageRoute(builder: (_) => const StudentHostelAccessScreen(openHubImmediately: true)),
+                          (_) => false,
+                        );
                       } catch (error) {
                         if (mounted) {
                           ScaffoldMessenger.of(this.context).showSnackBar(
-                            SnackBar(content: Text('Password verify nahi hua: $error')),
+                            SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
                           );
                         }
                       } finally {
@@ -646,208 +615,6 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
       ),
     );
     passwordCtrl.dispose();
-  }
-
-  Future<void> _showRoomAndBedSelection(Map<String, dynamic> booking) async {
-    final future = Api().getStudentHostelRooms(booking['hostelId'] as int);
-    List<Map<String, dynamic>>? aiMatches;
-    var matching = false;
-    String? matchError;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(sheetContext).size.height * .72,
-          child: StatefulBuilder(
-            builder: (modalContext, setModalState) => FutureBuilder<List<dynamic>>(
-              future: future,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(child: Text('Rooms load nahi huay: ${snapshot.error}'));
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator(color: AppTheme.teal));
-                }
-                final rooms = snapshot.data!
-                    .whereType<Map>()
-                    .map((row) => Map<String, dynamic>.from(row))
-                    .toList();
-                if (rooms.isEmpty) {
-                  return const Center(child: Text('No available rooms right now.'));
-                }
-                final displayedRooms = aiMatches ?? rooms;
-                return ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Text(
-                      'Choose floor, room & bed',
-                      style: GoogleFonts.playfairDisplay(fontSize: 22, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Tap an available bed to confirm it and enter your Hostel Hub.',
-                      style: GoogleFonts.dmSans(color: AppTheme.textMuted),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: matching
-                            ? null
-                            : () async {
-                                setModalState(() {
-                                  matching = true;
-                                  matchError = null;
-                                });
-                                try {
-                                  final rawMatches = await Api().getStudentRoomMatches(
-                                    booking['id'] as int,
-                                  );
-                                  setModalState(() {
-                                    aiMatches = rawMatches
-                                        .whereType<Map>()
-                                        .map((row) => Map<String, dynamic>.from(row))
-                                        .toList();
-                                  });
-                                } catch (error) {
-                                  setModalState(() => matchError = error.toString());
-                                } finally {
-                                  if (modalContext.mounted) {
-                                    setModalState(() => matching = false);
-                                  }
-                                }
-                              },
-                        icon: matching
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.auto_awesome_rounded),
-                        label: Text(matching ? 'Finding your best room...' : 'AI Powered Match'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.teal,
-                          side: const BorderSide(color: AppTheme.teal),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                        ),
-                      ),
-                    ),
-                    if (matchError != null) ...[
-                      const SizedBox(height: 8),
-                      Text(matchError!, style: GoogleFonts.dmSans(fontSize: 11, color: Colors.red.shade700)),
-                    ],
-                    if (aiMatches != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'AI ranking uses your saved preferences, live availability, room capacity and monthly rent.',
-                        style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.teal, height: 1.4),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    ...displayedRooms.map((room) {
-                      final beds = (room['beds'] as List? ?? [])
-                          .whereType<Map>()
-                          .map((bed) => Map<String, dynamic>.from(bed))
-                          .toList();
-                      final score = room['match_score'];
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${room['floor_label']} · Room ${room['room_number']}',
-                                      style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
-                                    ),
-                                  ),
-                                  if (score != null)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.teal.withOpacity(0.10),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        '$score% match',
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.teal,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${room['room_type']} · ${formatPkr(room['monthly_rent'])}/month',
-                                style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted),
-                              ),
-                              if (room['match_reasons'] is List) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  (room['match_reasons'] as List).take(2).join(' · '),
-                                  style: GoogleFonts.dmSans(fontSize: 10.5, color: AppTheme.teal),
-                                ),
-                              ],
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: beds
-                                    .where((bed) => bed['status'] != 'occupied')
-                                    .map(
-                                      (bed) => ActionChip(
-                                        label: Text('Confirm Bed ${bed['bed_number']}'),
-                                        onPressed: () async {
-                                          try {
-                                            await Api().selectStudentBed(
-                                              bookingId: booking['id'] as int,
-                                              roomId: _toInt(room['id']),
-                                              bedNumber: bed['bed_number'].toString(),
-                                            );
-                                            if (!mounted) return;
-                                            Navigator.pop(sheetContext);
-                                            Navigator.of(this.context).pushAndRemoveUntil(
-                                              MaterialPageRoute(
-                                                builder: (_) => const StudentHostelAccessScreen(
-                                                  openHubImmediately: true,
-                                                ),
-                                              ),
-                                              (_) => false,
-                                            );
-                                          } catch (error) {
-                                            if (mounted) {
-                                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                                SnackBar(content: Text('Bed select nahi hua: $error')),
-                                              );
-                                            }
-                                          }
-                                        },
-                                      ),
-                                    )
-                                    .toList(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _detailRow(String label, String value) {
@@ -992,7 +759,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
                 color: AppTheme.textMuted,
-                fontSize: 15,
+                fontSize: 16,
               ),
             ),
             const SizedBox(height: 6),
@@ -1073,7 +840,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.textPrimary,
                         ),
@@ -1123,35 +890,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               ],
             ),
           ),
-          Divider(height: 0.5, color: AppTheme.border, thickness: 0.5),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _detailCol(
-                    Icons.meeting_room_rounded,
-                    'Room',
-                    b['room'] as String,
-                  ),
-                ),
-                Expanded(
-                  child: _detailCol(
-                    Icons.event_rounded,
-                    'Check-in',
-                    b['checkIn'] as String,
-                  ),
-                ),
-                Expanded(
-                  child: _detailCol(
-                    Icons.event_available_rounded,
-                    'Check-out',
-                    b['checkOut'] as String,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 4),
           Container(
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1177,15 +916,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                   ),
                 ),
                 const Spacer(),
-                if ((b['total'] as int) > 0)
-                  Text(
-                    formatPkr(b['total']),
-                    style: GoogleFonts.dmSans(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.teal,
-                    ),
-                  ),
+
               ],
             ),
           ),
@@ -1217,32 +948,29 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                     ),
                   ),
                 ),
-                // UC11: upload / review booking documents.
-                if ((b['statusRaw'] == 'pending' || b['statusRaw'] == 'confirmed') && b['id'] != null && b['hostelId'] != null) ...[
+                if (b['statusRaw'] == 'pending' && b['id'] != null) ...[
                   const SizedBox(width: 10),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => BookingDocumentsScreen(
-                            bookingId: b['id'] as int,
-                            hostelId: b['hostelId'] as int,
-                            hostelName: '${b['hostel']}',
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.upload_file_rounded, size: 15),
-                      label: Text('Documents', style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w600)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.teal,
-                        side: const BorderSide(color: AppTheme.teal, width: 0.5),
+                    child: ElevatedButton.icon(
+                      onPressed: () => _activateHostelAccess(b),
+                      icon: const Icon(Icons.key_rounded, size: 15),
+                      label: Text('Password', style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.teal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
                 ],
+                const SizedBox(width: 10),
+                IconButton(
+                  tooltip: 'Delete booking',
+                  onPressed: () => _deleteBooking(b),
+                  icon: Icon(Icons.delete_outline_rounded, color: Colors.red.shade700),
+                ),
                 if (isConfirmed) ...[
                   const SizedBox(width: 10),
                   Expanded(

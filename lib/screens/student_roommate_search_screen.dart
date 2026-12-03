@@ -180,7 +180,7 @@ class _StudentRoommateSearchScreenState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Select Roommate Match', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-                              Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10.5)),
+                              Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
                             ],
                           ),
                         ),
@@ -239,14 +239,14 @@ class _StudentRoommateSearchScreenState
                                 const SizedBox(height: 22),
                                 Row(
                                   children: [
-                                    Expanded(child: Text('Roommate suggestions', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))),
+                                    Expanded(child: Text('Roommate suggestions', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
                                     _badge('COMPATIBILITY MATCH', AppTheme.tealMint),
                                   ],
                                 ),
                                 const SizedBox(height: 6),
-                                Text('Suggestions are ranked by lifestyle and study signals both students chose to share.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10.5)),
+                                Text('Suggestions are ranked by lifestyle and study signals both students chose to share.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11)),
                                 const SizedBox(height: 3),
-                                Text('The percentage compares the details available from both profiles.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 9.5)),
+                                Text('The percentage compares the details available from both profiles.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10)),
                                 const SizedBox(height: 10),
                                 ..._matches.map(_matchCard),
                                 _notice('These are suggestions only. Your warden still approves room assignments.', Icons.info_outline_rounded, AppTheme.tealMint),
@@ -326,7 +326,7 @@ class _StudentRoommateSearchScreenState
                 alignLabelWithHint: true,
                 prefixIcon: const Padding(padding: EdgeInsets.only(bottom: 48), child: Icon(Icons.edit_note_rounded, color: AppTheme.tealMint)),
                 helperText: 'Optional · Only used to find shared compatibility keywords.',
-                helperStyle: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 9.5),
+                helperStyle: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10),
                 counterStyle: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 9),
                 filled: true,
                 fillColor: const Color(0xAA002423),
@@ -334,7 +334,7 @@ class _StudentRoommateSearchScreenState
               ),
             ),
             const SizedBox(height: 5),
-            Text('All fields are optional. Tell us openly about routines or preferences we did not ask about; matching looks for shared keywords in this description. Your full description is not shown to other students.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10.5, height: 1.3)),
+            Text('All fields are optional. Tell us openly about routines or preferences we did not ask about; matching looks for shared keywords in this description. Your full description is not shown to other students.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11, height: 1.3)),
           ],
         ),
       );
@@ -397,7 +397,7 @@ class _StudentRoommateSearchScreenState
           activeColor: AppTheme.tealMint,
           onChanged: (value) => setState(() => _shareProfile = value),
           title: Text('Share my profile for matching', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
-          subtitle: Text('Other opted-in students can see your name and university in suggestions. Your selected preferences are used to find compatible matches. Turn this off whenever you like.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), height: 1.3, fontSize: 10.5)),
+          subtitle: Text('Other opted-in students can see your name and university in suggestions. Your selected preferences are used to find compatible matches. Turn this off whenever you like.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), height: 1.3, fontSize: 11)),
         ),
       );
 
@@ -419,7 +419,7 @@ class _StudentRoommateSearchScreenState
             const SizedBox(width: 11),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(match['name']?.toString() ?? 'Student', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
-              Text(affiliation.isEmpty ? 'Hostel resident' : affiliation, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10.5)),
+              Text(affiliation.isEmpty ? 'Hostel resident' : affiliation, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
             ])),
             const SizedBox(width: 8),
             _badge('${match['compatibility_score'] ?? 0}% MATCH', AppTheme.tealMint),
@@ -509,6 +509,6 @@ class _StudentRoommateSearchScreenState
   Widget _notice(String text, IconData icon, Color color) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: color.withOpacity(.08), borderRadius: BorderRadius.circular(14), border: Border.all(color: color.withOpacity(.18))),
-        child: Row(children: [Icon(icon, color: color, size: 18), const SizedBox(width: 9), Expanded(child: Text(text, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), height: 1.35, fontSize: 10.5)))]),
+        child: Row(children: [Icon(icon, color: color, size: 18), const SizedBox(width: 9), Expanded(child: Text(text, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), height: 1.35, fontSize: 11)))]),
       );
 }

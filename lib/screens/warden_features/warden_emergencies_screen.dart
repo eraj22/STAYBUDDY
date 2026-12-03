@@ -203,7 +203,7 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(titleCase(t['event_type']), style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
                         if (note != null) Text('$note'),
-                        Text('${t['actor_name'] ?? 'System'} • ${fmtDate(t['created_at'], time: true)}', style: GoogleFonts.dmSans(fontSize: 11.5, color: FX.muted)),
+                        Text('${t['actor_name'] ?? 'System'} • ${fmtDate(t['created_at'], time: true)}', style: GoogleFonts.dmSans(fontSize: 12, color: FX.muted)),
                       ]),
                     ),
                   ),

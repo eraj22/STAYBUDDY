@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/forgot_password_dialog.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../routes.dart';
@@ -137,8 +138,8 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   void _forgotPassword() {
-    _resetEmailCtrl.text = _emailCtrl.text.trim();
-    setState(() => _showResetForm = true);
+    final email = _emailCtrl.text.trim();
+    showForgotPasswordDialog(context, initialEmail: email.contains('@') ? email : '');
   }
 
   Future<void> _sendResetLink() async {
@@ -297,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen>
                                   Text(
                                     'Student Login',
                                     style: GoogleFonts.playfairDisplay(
-                                      fontSize: 26,
+                                      fontSize: 28,
                                       fontWeight: FontWeight.w700,
                                       color: Colors.white,
                                     ),

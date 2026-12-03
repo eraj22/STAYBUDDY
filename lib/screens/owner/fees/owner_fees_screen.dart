@@ -1,4 +1,5 @@
 import '../../../utils/save_bytes.dart';
+import '../../../utils/validators.dart';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -101,6 +102,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
               TextField(
                 controller: amount,
                 keyboardType: TextInputType.number,
+                inputFormatters: Validators.digitsOnly,
                 decoration: const InputDecoration(labelText: 'Amount (PKR)'),
               ),
               const SizedBox(height: 10),
@@ -233,7 +235,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                         style: GoogleFonts.playfairDisplay(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
-                          fontSize: 29,
+                          fontSize: 28,
                         ),
                       ),
                     ),

@@ -463,7 +463,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
           const SizedBox(width: 10),
           Text('Run AI Recommendation Engine',
               style: GoogleFonts.dmSans(
-                  fontSize: 15, fontWeight: FontWeight.w600)),
+                  fontSize: 16, fontWeight: FontWeight.w600)),
         ]),
       ),
     );
@@ -502,7 +502,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         const SizedBox(height: 12),
         Text('AI Service Unavailable',
             style: GoogleFonts.dmSans(
-                fontSize: 15,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: Colors.red.shade700)),
         const SizedBox(height: 8),
@@ -663,7 +663,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                   children: [
                     Text(rec.hostelName,
                         style: GoogleFonts.dmSans(
-                            fontSize: 15,
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: AppTheme.textPrimary)),
                     const SizedBox(height: 3),

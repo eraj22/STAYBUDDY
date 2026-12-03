@@ -212,7 +212,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
         Text(childName, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
         const SizedBox(height: 4),
         Text(status, style: GoogleFonts.dmSans(color: hasLocation ? (fresh ? _mint : const Color(0xFFFFD166)) : Colors.white54, fontSize: 11, fontWeight: FontWeight.w600)),
-        if (hasLocation) ...[const SizedBox(height: 3), Text(_ageLabel(), style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 9.5))],
+        if (hasLocation) ...[const SizedBox(height: 3), Text(_ageLabel(), style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 10))],
       ])),
       if (hasLocation) Container(width: 8, height: 8, decoration: BoxDecoration(color: fresh ? _green : const Color(0xFFFFD166), shape: BoxShape.circle)),
     ]),
@@ -278,7 +278,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 42), decoration: _cardDecoration(),
     child: Column(children: [
       const Icon(Icons.location_off_outlined, color: _mint, size: 40), const SizedBox(height: 13),
-      Text('No live location available', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)), const SizedBox(height: 6),
+      Text('No live location available', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)), const SizedBox(height: 6),
       Text(_error ?? 'Ask your child to enable location sharing from the Student Portal.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 11, height: 1.45)),
     ]),
   );
@@ -288,7 +288,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     decoration: BoxDecoration(color: _teal.withOpacity(.18), borderRadius: BorderRadius.circular(18), border: Border.all(color: _mint.withOpacity(.17))),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Icon(Icons.privacy_tip_outlined, color: _mint, size: 20), const SizedBox(width: 10),
-      Expanded(child: Text('Your child controls location sharing and can stop it at any time. This screen refreshes every 30 seconds while open.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 10.5, height: 1.45))),
+      Expanded(child: Text('Your child controls location sharing and can stop it at any time. This screen refreshes every 30 seconds while open.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 11, height: 1.45))),
     ]),
   );
 

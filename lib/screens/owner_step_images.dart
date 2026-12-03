@@ -604,7 +604,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                   'Step 9 of 9',
                   style: GoogleFonts.dmSans(
                     color: AppTheme.tealMint,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -624,7 +624,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
             'Hostel Photos\n& Videos',
             style: GoogleFonts.playfairDisplay(
               color: Colors.white,
-              fontSize: 33,
+              fontSize: 32,
               height: 1.02,
               fontWeight: FontWeight.w700,
             ),
@@ -636,7 +636,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
             'Show students what they can expect from your hostel.',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.70),
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.4,
             ),
           ),
@@ -744,7 +744,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                         'Add Hostel Media',
                         style: GoogleFonts.playfairDisplay(
                           color: Colors.white,
-                          fontSize: 21,
+                          fontSize: 22,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -869,7 +869,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                         'Review & Submit',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.dmSans(
-                          fontSize: 14.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -915,7 +915,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
               'Good photos make your hostel profile more trustworthy. An exterior photo is required before continuing.',
               style: GoogleFonts.dmSans(
                 color: Colors.white.withOpacity(0.72),
-                fontSize: 10.5,
+                fontSize: 11,
                 height: 1.45,
               ),
             ),
@@ -988,7 +988,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
                               color: Colors.white,
-                              fontSize: 11.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -1014,7 +1014,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.50),
-                        fontSize: 8.8,
+                        fontSize: 9,
                       ),
                     ),
                   ],
@@ -1066,7 +1066,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                   foregroundColor: AppTheme.tealMint,
                   side: BorderSide(color: AppTheme.tealMint.withOpacity(0.25)),
                   textStyle: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                   ),
                   shape: RoundedRectangleBorder(
@@ -1092,7 +1092,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
         text,
         style: GoogleFonts.dmSans(
           color: Colors.white.withOpacity(0.60),
-          fontSize: 6.8,
+          fontSize: 7,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -1577,7 +1577,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                       'Final Review',
                       style: GoogleFonts.dmSans(
                         color: AppTheme.tealMint,
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1610,7 +1610,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
           Text(
             'Review &\nSubmit',
             style: GoogleFonts.playfairDisplay(
-              fontSize: 33,
+              fontSize: 32,
               height: 1.02,
               fontWeight: FontWeight.w700,
               color: Colors.white,
@@ -1623,7 +1623,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
             'Check everything before publishing your hostel.',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.70),
-              fontSize: 12.5,
+              fontSize: 13,
             ),
           ),
         ],
@@ -1748,7 +1748,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                               'Submit Registration',
                               textAlign: TextAlign.center,
                               style: GoogleFonts.dmSans(
-                                fontSize: 14.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -1817,7 +1817,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: AppTheme.tealMint,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1830,7 +1830,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.48),
-                    fontSize: 8.5,
+                    fontSize: 9,
                   ),
                 ),
               ],
@@ -1946,7 +1946,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
           text,
           style: GoogleFonts.dmSans(
             color: Colors.white,
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -1975,7 +1975,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
         maxLines: maxLines,
         style: GoogleFonts.dmSans(
           color: const Color(0xFF183636),
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w500,
         ),
         cursorColor: AppTheme.teal,
@@ -1983,7 +1983,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
           hintText: hint,
           hintStyle: GoogleFonts.dmSans(
             color: const Color(0xFF82908F),
-            fontSize: 11.5,
+            fontSize: 12,
           ),
           prefixIcon: Icon(icon, size: 18, color: _fieldTeal),
           border: InputBorder.none,
@@ -2055,7 +2055,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                 'I confirm that all information provided is accurate and I agree to StayBuddy\'s Terms & Conditions.',
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.68),
-                  fontSize: 9.8,
+                  fontSize: 10,
                   height: 1.45,
                 ),
               ),
@@ -2103,7 +2103,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                     message,
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

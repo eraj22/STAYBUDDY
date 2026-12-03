@@ -251,7 +251,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
             _child['name']?.toString() ?? 'Linked student',
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 21,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -262,7 +262,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
             _currentInvoice?['hostel_name']?.toString() ?? 'Hostel rent record',
             style: GoogleFonts.dmSans(
               color: Colors.white60,
-              fontSize: 11.5,
+              fontSize: 12,
             ),
           ),
 
@@ -326,7 +326,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
             softWrap: true,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.45),
-              fontSize: 10.5,
+              fontSize: 11,
             ),
           ),
           const SizedBox(height: 3),
@@ -335,7 +335,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
             softWrap: true,
             style: GoogleFonts.dmSans(
               color: valueColor,
-              fontSize: 15,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -441,7 +441,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                         : 'Payment is ${invoice['status']?.toString() ?? 'pending'} — ${_money(remaining)} remains.',
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -527,7 +527,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                   month,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -536,7 +536,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                   amount,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     height: 1.45,
                     fontWeight: FontWeight.w600,
                   ),
@@ -544,7 +544,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                 const SizedBox(height: 4),
                 Text(
                   date,
-                  style: GoogleFonts.dmSans(color: Colors.white38, fontSize: 10.5, height: 1.4),
+                  style: GoogleFonts.dmSans(color: Colors.white38, fontSize: 11, height: 1.4),
                 ),
               ],
             ),
@@ -559,7 +559,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                 status,
                 style: GoogleFonts.dmSans(
                   color: statusColor,
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -644,7 +644,7 @@ class _FeeDetailRow extends StatelessWidget {
               label,
               style: GoogleFonts.dmSans(
                 color: Colors.white54,
-                fontSize: 11.5,
+                fontSize: 12,
               ),
             ),
           ),
@@ -658,7 +658,7 @@ class _FeeDetailRow extends StatelessWidget {
               softWrap: true,
               style: GoogleFonts.dmSans(
                 color: Colors.white,
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 height: 1.35,
               ),

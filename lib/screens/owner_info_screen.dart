@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/validators.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -148,30 +149,10 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
       return;
     }
 
-    if (password.length < 8) {
+    final passwordProblem = Validators.password(password);
+    if (passwordProblem != null) {
       setState(() {
-        _error = 'Password must be at least 8 characters';
-      });
-      return;
-    }
-
-    if (!RegExp(r'[A-Z]').hasMatch(password)) {
-      setState(() {
-        _error = 'Password must contain at least one uppercase letter';
-      });
-      return;
-    }
-
-    if (!RegExp(r'[a-z]').hasMatch(password)) {
-      setState(() {
-        _error = 'Password must contain at least one lowercase letter';
-      });
-      return;
-    }
-
-    if (!RegExp(r'[0-9]').hasMatch(password)) {
-      setState(() {
-        _error = 'Password must contain at least one number';
+        _error = passwordProblem;
       });
       return;
     }
@@ -369,7 +350,7 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
             'Create Your\nProfile',
             style:
                 GoogleFonts.playfairDisplay(
-              fontSize: 37,
+              fontSize: 36,
               height: 1.05,
               fontWeight:
                   FontWeight.w700,
@@ -387,7 +368,7 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
                   Colors.white.withOpacity(
                 0.72,
               ),
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.45,
               fontWeight:
                   FontWeight.w500,
@@ -711,7 +692,7 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
                     GoogleFonts.playfairDisplay(
                   color:
                       Colors.white,
-                  fontSize: 23,
+                  fontSize: 24,
                   fontWeight:
                       FontWeight.w700,
                 ),
@@ -727,7 +708,7 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
                       .withOpacity(
                     0.55,
                   ),
-                  fontSize: 9.5,
+                  fontSize: 10,
                 ),
               ),
             ],
@@ -903,7 +884,7 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
                     const Color(
                   0xFF8A9998,
                 ),
-                fontSize: 12.5,
+                fontSize: 13,
               ),
 
               // Icons remain dark teal.
@@ -982,14 +963,14 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
 
           Expanded(
             child: Text(
-              'Use at least 8 characters with uppercase, lowercase and a number.',
+              Validators.passwordHint,
               style:
                   GoogleFonts.dmSans(
                 color: Colors.white
                     .withOpacity(
                   0.62,
                 ),
-                fontSize: 9.5,
+                fontSize: 10,
                 height: 1.4,
               ),
             ),
@@ -1074,7 +1055,7 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
                       .withOpacity(
                     0.70,
                   ),
-                  fontSize: 9.7,
+                  fontSize: 10,
                   height: 1.4,
                 ),
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../utils/validators.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../theme.dart';
@@ -262,7 +263,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.playfairDisplay(
-                          fontSize: 26,
+                          fontSize: 28,
                           height: 1,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -276,7 +277,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
-                          fontSize: 9.5,
+                          fontSize: 10,
                           color: Colors.white.withOpacity(0.56),
                         ),
                       ),
@@ -288,7 +289,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
-                          fontSize: 8.5,
+                          fontSize: 9,
                           color: Colors.white.withOpacity(0.40),
                         ),
                       ),
@@ -374,7 +375,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                     Text(
                       'Current bed utilization',
                       style: GoogleFonts.dmSans(
-                        fontSize: 8.5,
+                        fontSize: 9,
                         color: Colors.white.withOpacity(0.44),
                       ),
                     ),
@@ -475,7 +476,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
         Text(
           value,
           style: GoogleFonts.dmSans(
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w800,
             color: Colors.white,
           ),
@@ -487,7 +488,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
           label,
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 8.5,
+            fontSize: 9,
             color: Colors.white.withOpacity(0.43),
           ),
         ),
@@ -528,7 +529,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
               Text(
                 title,
                 style: GoogleFonts.dmSans(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
@@ -539,7 +540,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
               Text(
                 subtitle,
                 style: GoogleFonts.dmSans(
-                  fontSize: 8.8,
+                  fontSize: 9,
                   color: Colors.white.withOpacity(0.50),
                 ),
               ),
@@ -668,7 +669,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 Text(
                   'Bed $bedNo',
                   style: GoogleFonts.dmSans(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
@@ -681,7 +682,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 8.5,
+                    fontSize: 9,
                     color: Colors.white.withOpacity(0.44),
                   ),
                 ),
@@ -700,7 +701,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             child: Text(
               occupied ? 'Occupied' : 'Available',
               style: GoogleFonts.dmSans(
-                fontSize: 7.6,
+                fontSize: 8,
                 fontWeight: FontWeight.w800,
                 color: color,
               ),
@@ -764,7 +765,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
@@ -777,7 +778,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 8.5,
+                    fontSize: 9,
                     color: Colors.white.withOpacity(0.43),
                   ),
                 ),
@@ -798,7 +799,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             child: Text(
               feeDue ? 'Fee Due' : 'Paid',
               style: GoogleFonts.dmSans(
-                fontSize: 7.8,
+                fontSize: 8,
                 fontWeight: FontWeight.w800,
                 color: feeDue
                     ? const Color(0xFFFFB05F)
@@ -880,7 +881,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
               'Available beds can be assigned from this room.',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
-                fontSize: 8.8,
+                fontSize: 9,
                 color: Colors.white.withOpacity(0.45),
               ),
             ),
@@ -967,7 +968,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.dmSans(
-                                fontSize: 9.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.white,
                               ),
@@ -1144,7 +1145,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                     Text(
                       'Maintenance Mode',
                       style: GoogleFonts.dmSans(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
@@ -1155,7 +1156,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                     Text(
                       'Prevent new bed assignments while maintenance is active.',
                       style: GoogleFonts.dmSans(
-                        fontSize: 8.3,
+                        fontSize: 8,
                         height: 1.35,
                         color: Colors.white.withOpacity(0.45),
                       ),
@@ -1188,7 +1189,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             label: Text(
               'Edit Room Information',
               style: GoogleFonts.dmSans(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1261,7 +1262,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 Text(
                   label,
                   style: GoogleFonts.dmSans(
-                    fontSize: 8.2,
+                    fontSize: 8,
                     color: Colors.white.withOpacity(0.42),
                   ),
                 ),
@@ -1333,7 +1334,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 Text(
                   student?['name']?.toString() ?? 'Assigned student',
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     color: Colors.white.withOpacity(0.48),
                   ),
                 ),
@@ -1440,7 +1441,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                       Text(
                         'Select an unassigned student.',
                         style: GoogleFonts.dmSans(
-                          fontSize: 9.5,
+                          fontSize: 10,
                           color: Colors.white.withOpacity(0.47),
                         ),
                       ),
@@ -1802,6 +1803,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
       child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
+        inputFormatters: Validators.digitsOnly,
         style: GoogleFonts.dmSans(
           fontSize: 13,
           fontWeight: FontWeight.w500,
@@ -1849,7 +1851,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             content: Text(
               'New students should not be assigned to this room while maintenance is active.',
               style: GoogleFonts.dmSans(
-                fontSize: 10.5,
+                fontSize: 11,
                 height: 1.5,
                 color: Colors.white.withOpacity(0.56),
               ),
@@ -1976,7 +1978,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 child: Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: color ?? Colors.white,
                   ),
@@ -2017,7 +2019,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 ? 'This room currently has assigned students. Move them before deleting the room.'
                 : 'This room will be removed from the hostel.',
             style: GoogleFonts.dmSans(
-              fontSize: 10.5,
+              fontSize: 11,
               height: 1.5,
               color: Colors.white.withOpacity(0.56),
             ),
@@ -2118,7 +2120,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 Text(
                   value,
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
@@ -2192,7 +2194,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             message,
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
           ),

@@ -456,7 +456,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                         'Rooms & Beds',
                         style: GoogleFonts.playfairDisplay(
                           color: Colors.white,
-                          fontSize: 27,
+                          fontSize: 28,
                           height: 1,
                           fontWeight: FontWeight.w700,
                         ),
@@ -470,7 +470,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.58),
-                          fontSize: 10.5,
+                          fontSize: 11,
                         ),
                       ),
                     ],
@@ -490,7 +490,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                     '$_totalRooms rooms',
                     style: GoogleFonts.dmSans(
                       color: AppTheme.tealMint,
-                      fontSize: 9.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -564,7 +564,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                       'Current accommodation status',
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.46),
-                        fontSize: 8.7,
+                        fontSize: 9,
                       ),
                     ),
                   ],
@@ -584,7 +584,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                   '${(_occupancy * 100).round()}% occupied',
                   style: GoogleFonts.dmSans(
                     color: AppTheme.tealMint,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -661,7 +661,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           value,
           style: GoogleFonts.dmSans(
             color: Colors.white,
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -673,7 +673,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
             color: Colors.white.withOpacity(0.43),
-            fontSize: 8.5,
+            fontSize: 9,
           ),
         ),
       ],
@@ -722,7 +722,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           hintText: 'Search room number...',
           hintStyle: GoogleFonts.dmSans(
             color: const Color(0xFF8D9999),
-            fontSize: 12.5,
+            fontSize: 13,
           ),
           prefixIcon: const Icon(
             Icons.search_rounded,
@@ -791,7 +791,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                   color: selected
                       ? Colors.white
                       : Colors.white.withOpacity(0.62),
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -994,7 +994,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                 '$roomCount room${roomCount == 1 ? '' : 's'} · tap a room for details',
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.52),
-                  fontSize: 8.5,
+                  fontSize: 9,
                 ),
               ),
             ],
@@ -1307,7 +1307,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
             color: Colors.white,
-            fontSize: 9.5,
+            fontSize: 10,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -1320,7 +1320,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.dmSans(
             color: Colors.white.withOpacity(0.42),
-            fontSize: 7.6,
+            fontSize: 8,
           ),
         ),
       ],
@@ -1581,7 +1581,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           build: (context) => [
             pw.Text(
               'StayBuddy Room Inventory',
-              style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold),
+              style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 4),
             pw.Text(widget.hostelName),
@@ -1685,7 +1685,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                       title,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1698,7 +1698,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.45),
-                        fontSize: 8.5,
+                        fontSize: 9,
                       ),
                     ),
                   ],
@@ -1774,7 +1774,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                   text,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1798,7 +1798,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
           ),
           content: Text(
             text,
-            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10.5),
+            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11),
           ),
         ),
       );

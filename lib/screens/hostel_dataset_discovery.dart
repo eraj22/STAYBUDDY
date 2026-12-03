@@ -1267,7 +1267,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
       ),
       child: Text(
         'Apply',
-        style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w600),
+        style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w600),
       ),
     ),
   );
@@ -2155,7 +2155,7 @@ class _HostelPreviewCard extends StatelessWidget {
                             child: Text(
                               hostel.name,
                               style: GoogleFonts.dmSans(
-                                fontSize: 15,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w700,
                                 color: _textPrimary,
                               ),

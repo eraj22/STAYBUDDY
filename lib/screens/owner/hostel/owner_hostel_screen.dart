@@ -456,7 +456,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.playfairDisplay(
                               color: Colors.white,
-                              fontSize: 26,
+                              fontSize: 28,
                               height: 1.08,
                               fontWeight: FontWeight.w700,
                             ),
@@ -481,7 +481,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.dmSans(
                                     color: Colors.white.withOpacity(0.62),
-                                    fontSize: 10.5,
+                                    fontSize: 11,
                                   ),
                                 ),
                               ),
@@ -540,7 +540,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.dmSans(
                             color: Colors.white.withOpacity(0.72),
-                            fontSize: 9.5,
+                            fontSize: 10,
                             height: 1.4,
                           ),
                         ),
@@ -740,7 +740,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
           value,
           style: GoogleFonts.dmSans(
             color: Colors.white,
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -752,7 +752,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
             color: Colors.white.withOpacity(0.48),
-            fontSize: 8.5,
+            fontSize: 9,
           ),
         ),
       ],
@@ -806,7 +806,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                 subtitle,
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.56),
-                  fontSize: 9.2,
+                  fontSize: 9,
                 ),
               ),
             ],
@@ -883,7 +883,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                       'Current hostel utilization',
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.48),
-                        fontSize: 8.5,
+                        fontSize: 9,
                       ),
                     ),
                   ],
@@ -986,7 +986,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
-                    fontSize: 15,
+                    fontSize: 16,
                   ),
                 ),
                 Text(
@@ -1063,7 +1063,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                       textAlign: TextAlign.center,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 9.5,
+                        fontSize: 10,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1273,7 +1273,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   label,
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.43),
-                    fontSize: 8.5,
+                    fontSize: 9,
                   ),
                 ),
 
@@ -1285,7 +1285,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     height: 1.3,
                   ),
@@ -1429,7 +1429,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   'Hostel Rules',
                   style: GoogleFonts.playfairDisplay(
                     color: Colors.white,
-                    fontSize: 23,
+                    fontSize: 24,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1440,7 +1440,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   '${_rules.length} active hostel policies',
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.50),
-                    fontSize: 9.5,
+                    fontSize: 10,
                   ),
                 ),
 
@@ -1655,7 +1655,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                       title,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1666,7 +1666,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.48),
-                        fontSize: 8.5,
+                        fontSize: 9,
                       ),
                     ),
                   ],
@@ -1715,7 +1715,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                 : 'The hostel will become active again.',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.60),
-              fontSize: 10.5,
+              fontSize: 11,
               height: 1.5,
             ),
           ),
@@ -1808,7 +1808,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                   message,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

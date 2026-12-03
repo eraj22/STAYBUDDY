@@ -417,7 +417,7 @@ class _OwnerHostelRoomsScreenState
                   color:
                       Colors.white,
                   fontSize:
-                      9.5,
+                      10,
                   fontWeight:
                       FontWeight
                           .w700,
@@ -463,7 +463,7 @@ class _OwnerHostelRoomsScreenState
                 Colors.white.withOpacity(
               0.70,
             ),
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.4,
           ),
         ),
@@ -857,7 +857,7 @@ class _OwnerHostelRoomsScreenState
                   color:
                       Colors.white,
                   fontSize:
-                      19,
+                      20,
                   fontWeight:
                       FontWeight
                           .w700,
@@ -883,7 +883,7 @@ class _OwnerHostelRoomsScreenState
                     0.50,
                   ),
                   fontSize:
-                      8.8,
+                      9,
                 ),
               ),
             ],
@@ -1001,7 +1001,7 @@ class _OwnerHostelRoomsScreenState
                       0.46,
                     ),
                     fontSize:
-                        8.5,
+                        9,
                   ),
                 ),
               ],
@@ -1061,7 +1061,7 @@ class _OwnerHostelRoomsScreenState
                       0xFF78D9B5,
                     ),
                     fontSize:
-                        7.8,
+                        8,
                     fontWeight:
                         FontWeight
                             .w800,
@@ -1117,7 +1117,7 @@ class _OwnerHostelRoomsScreenState
             color:
                 Colors.white,
             fontSize:
-                12.5,
+                13,
             fontWeight:
                 FontWeight.w800,
           ),
@@ -1297,7 +1297,7 @@ class _OwnerHostelRoomsScreenState
                                       0.38,
                                     ),
                           fontSize:
-                              7.7,
+                              8,
                         ),
                       ),
                     ],
@@ -1596,7 +1596,7 @@ class _OwnerHostelRoomsScreenState
               style:
                   GoogleFonts.dmSans(
                 fontSize:
-                    13.5,
+                    14,
                 fontWeight:
                     FontWeight
                         .w800,
@@ -1690,7 +1690,7 @@ class _CounterField extends StatelessWidget {
               style:
                   GoogleFonts.dmSans(
                 fontSize:
-                    10.5,
+                    11,
                 fontWeight:
                     FontWeight.w700,
                 color:
@@ -1815,7 +1815,7 @@ class _CounterField extends StatelessWidget {
                         0xFF869695,
                       ),
                       fontSize:
-                          10.5,
+                          11,
                     ),
                     border:
                         InputBorder.none,

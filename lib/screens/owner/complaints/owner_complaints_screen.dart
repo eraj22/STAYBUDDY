@@ -100,7 +100,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
                     child: Text(
                       'All complaints',
                       style: GoogleFonts.playfairDisplay(
-                        fontSize: 21,
+                        fontSize: 22,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
@@ -162,9 +162,9 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
                   _circleButton(Icons.refresh_rounded, _load),
                 ]),
                 const SizedBox(height: 22),
-                Text('Complaints', style: GoogleFonts.playfairDisplay(fontSize: 30, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text('Complaints', style: GoogleFonts.playfairDisplay(fontSize: 32, fontWeight: FontWeight.w700, color: Colors.white)),
                 const SizedBox(height: 5),
-                Text('Track student complaints and warden resolutions', style: GoogleFonts.dmSans(fontSize: 12.5, color: Colors.white70)),
+                Text('Track student complaints and warden resolutions', style: GoogleFonts.dmSans(fontSize: 13, color: Colors.white70)),
               ],
             ),
           ),
@@ -284,7 +284,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
             Text(complaint['category']?.toString() ?? 'Complaint', style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.teal)),
             if ((complaint['description']?.toString() ?? '').isNotEmpty) ...[
               const SizedBox(height: 3),
-              Text(complaint['description'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 10.5, color: OwnerFeaturePalette.textMuted)),
+              Text(complaint['description'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 11, color: OwnerFeaturePalette.textMuted)),
             ],
             const SizedBox(height: 10),
             _timestampLine(
@@ -335,7 +335,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
           child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: OwnerFeaturePalette.border, borderRadius: BorderRadius.circular(3)))),
             const SizedBox(height: 18),
-            Text(complaint['category']?.toString() ?? 'Complaint', style: GoogleFonts.playfairDisplay(fontSize: 23, fontWeight: FontWeight.w700, color: OwnerFeaturePalette.text)),
+            Text(complaint['category']?.toString() ?? 'Complaint', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: OwnerFeaturePalette.text)),
             const SizedBox(height: 6),
             Text(anonymous ? 'Submitted anonymously' : 'Submitted by ${complaint['student_name'] ?? 'Student'}', style: GoogleFonts.dmSans(fontSize: 11, color: OwnerFeaturePalette.textMuted)),
             const SizedBox(height: 16),
@@ -370,7 +370,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
         padding: const EdgeInsets.only(bottom: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 105, child: Text(label, style: GoogleFonts.dmSans(fontSize: 10, color: OwnerFeaturePalette.textMuted))),
-          Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: OwnerFeaturePalette.text))),
+          Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w600, color: OwnerFeaturePalette.text))),
         ]),
       );
 

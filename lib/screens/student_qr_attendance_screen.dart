@@ -429,7 +429,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                 'Today’s gate activity',
                 style: GoogleFonts.playfairDisplay(
                   color: Colors.white,
-                  fontSize: 21,
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -446,7 +446,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                       'Attendance by date',
                       style: GoogleFonts.playfairDisplay(
                         color: Colors.white,
-                        fontSize: 21,
+                        fontSize: 22,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -503,7 +503,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
             'Gate QR verified',
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -549,7 +549,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
             'Ready to scan',
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),

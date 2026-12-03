@@ -588,7 +588,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
             style:
                 GoogleFonts
                     .playfairDisplay(
-              fontSize: 37,
+              fontSize: 36,
               height: 1.05,
               fontWeight:
                   FontWeight.w700,
@@ -609,7 +609,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
                   .withOpacity(
                 0.72,
               ),
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.45,
               fontWeight:
                   FontWeight.w500,
@@ -742,7 +742,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
               style:
                   GoogleFonts
                       .playfairDisplay(
-                fontSize: 23,
+                fontSize: 24,
                 fontWeight:
                     FontWeight.w700,
                 color:
@@ -760,7 +760,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
                   TextAlign.center,
               style:
                   GoogleFonts.dmSans(
-                fontSize: 10.5,
+                fontSize: 11,
                 color: Colors.white
                     .withOpacity(
                   0.57,
@@ -835,7 +835,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
                               .dmSans(
                         color:
                             Colors.white,
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight:
                             FontWeight
                                 .w600,
@@ -1183,7 +1183,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
                 .withOpacity(
               0.55,
             ),
-            fontSize: 11.5,
+            fontSize: 12,
           ),
         ),
 
@@ -1219,7 +1219,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
                             .withOpacity(
                             0.42,
                           ),
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight:
                     FontWeight.w700,
               ),
@@ -1386,7 +1386,7 @@ class _OwnerOtpScreenState extends State<OwnerOtpScreen>
                     .withOpacity(
                   0.58,
                 ),
-                fontSize: 9.5,
+                fontSize: 10,
                 height: 1.35,
               ),
             ),

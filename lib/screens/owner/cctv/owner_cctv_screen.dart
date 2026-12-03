@@ -177,7 +177,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
               Text(
                 'CCTV Monitoring',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 29,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -188,7 +188,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: Colors.white.withOpacity(0.65),
                 ),
               ),
@@ -311,7 +311,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
         Text(
           value,
           style: GoogleFonts.dmSans(
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
             color: OwnerFeaturePalette.text,
           ),
@@ -321,7 +321,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
           label,
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 9.5,
+            fontSize: 10,
             color: OwnerFeaturePalette.textMuted,
           ),
         ),
@@ -384,7 +384,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
           child: Text(
             'Live Cameras',
             style: GoogleFonts.playfairDisplay(
-              fontSize: 19,
+              fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
             ),
@@ -393,7 +393,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
         Text(
           '${_filteredCameras.length} cameras',
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             color: OwnerFeaturePalette.textMuted,
           ),
         ),
@@ -514,7 +514,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
                           child: Text(
                             camera['quality'].toString(),
                             style: GoogleFonts.dmSans(
-                              fontSize: 8.5,
+                              fontSize: 9,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
                             ),
@@ -563,7 +563,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: OwnerFeaturePalette.text,
                       ),
@@ -574,7 +574,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         color: OwnerFeaturePalette.textMuted,
                       ),
                     ),
@@ -600,7 +600,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
-                              fontSize: 8.5,
+                              fontSize: 9,
                               color: OwnerFeaturePalette.textMuted,
                             ),
                           ),
@@ -673,7 +673,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
             'Try changing the selected camera filter.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.5,
               color: OwnerFeaturePalette.textMuted,
             ),
@@ -758,7 +758,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
       title: Text(
         title,
         style: GoogleFonts.dmSans(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: OwnerFeaturePalette.text,
         ),

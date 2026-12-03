@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/validators.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -55,9 +56,9 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
               const SizedBox(height: 10),
               TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email *')),
               const SizedBox(height: 10),
-              TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone')),
+              TextField(controller: phone, keyboardType: TextInputType.phone, inputFormatters: Validators.phoneFormatters, decoration: const InputDecoration(labelText: 'Phone', hintText: '03XXXXXXXXX')),
               const SizedBox(height: 10),
-              TextField(controller: cnic, decoration: const InputDecoration(labelText: 'CNIC (optional)')),
+              TextField(controller: cnic, keyboardType: TextInputType.number, inputFormatters: Validators.cnicFormatters, decoration: const InputDecoration(labelText: 'CNIC (optional)')),
             ]),
           ),
           actions: [
@@ -159,7 +160,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${g['name']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15, color: Colors.white)),
+                          Text('${g['name']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.white)),
                           Text(
                             [
                               titleCase(g['relation'] ?? 'guardian'),

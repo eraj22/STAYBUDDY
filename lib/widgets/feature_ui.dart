@@ -95,7 +95,7 @@ ThemeData featureTheme(BuildContext context) {
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: FX.cardAlt,
       selectedColor: FX.button,
-      labelStyle: GoogleFonts.dmSans(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+      labelStyle: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
       side: const BorderSide(color: Color(0xFF2D6966)),
       checkmarkColor: Colors.white,
       iconTheme: const IconThemeData(color: FX.accent, size: 16),
@@ -109,7 +109,7 @@ ThemeData featureTheme(BuildContext context) {
       style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: FX.border)),
     ),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: FX.button, foregroundColor: Colors.white)),
-    listTileTheme: const ListTileThemeData(textColor: Colors.white, iconColor: FX.accent, subtitleTextStyle: TextStyle(color: FX.sub, fontSize: 12.5)),
+    listTileTheme: const ListTileThemeData(textColor: Colors.white, iconColor: FX.accent, subtitleTextStyle: TextStyle(color: FX.sub, fontSize: 13)),
     dividerTheme: const DividerThemeData(color: Color(0x33FFFFFF)),
     tabBarTheme: const TabBarThemeData(labelColor: FX.accent, unselectedLabelColor: FX.sub, indicatorColor: FX.accent, dividerColor: Colors.transparent),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: FX.accent),
@@ -231,7 +231,7 @@ class StatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
-      child: Text(titleCase(label), style: GoogleFonts.dmSans(fontSize: 10.5, fontWeight: FontWeight.w800, color: c)),
+      child: Text(titleCase(label), style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w800, color: c)),
     );
   }
 }
@@ -279,7 +279,7 @@ class SectionTitle extends StatelessWidget {
           Container(width: 3, height: 16, decoration: BoxDecoration(color: FX.accent, borderRadius: BorderRadius.circular(3))),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(text, style: GoogleFonts.dmSans(fontSize: 14.5, fontWeight: FontWeight.w800, color: Colors.white)),
+            child: Text(text, style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)),
           ),
           ?trailing,
         ],
@@ -313,10 +313,10 @@ class StatTile extends StatelessWidget {
               child: Icon(icon, color: c, size: 19),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white))),
+            Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white))),
           ]),
           const SizedBox(height: 6),
-          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 11.5, color: FX.sub)),
+          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub)),
         ],
       ),
     );
@@ -345,10 +345,10 @@ class EmptyState extends StatelessWidget {
               child: Icon(icon, size: 32, color: FX.accent),
             ),
             const SizedBox(height: 12),
-            Text(title, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.white)),
+            Text(title, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
             if (message != null) ...[
               const SizedBox(height: 6),
-              Text(message!, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub, height: 1.4)),
+              Text(message!, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub, height: 1.4)),
             ],
             if (action != null) ...[const SizedBox(height: 14), action!],
           ],
@@ -485,7 +485,7 @@ class FeatureScaffold extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                      style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
                     ),
                   ),
                   ...?actions,
@@ -524,8 +524,8 @@ class KeyValueRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 92, child: Text(label, style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub))),
-          Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white))),
+          SizedBox(width: 92, child: Text(label, style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub))),
+          Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white))),
         ],
       ),
     );

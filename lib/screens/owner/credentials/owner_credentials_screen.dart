@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../utils/validators.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -258,7 +259,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
               Text(
                 'Login Credentials',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 29,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -271,7 +272,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: Colors.white.withOpacity(0.65),
                 ),
               ),
@@ -394,7 +395,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         Text(
           value,
           style: GoogleFonts.dmSans(
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
             color: OwnerFeaturePalette.text,
           ),
@@ -404,7 +405,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
           label,
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 9.5,
+            fontSize: 10,
             color: OwnerFeaturePalette.textMuted,
           ),
         ),
@@ -427,14 +428,14 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         controller: _searchCtrl,
         onChanged: (_) => setState(() {}),
         style: GoogleFonts.dmSans(
-          fontSize: 13.5,
+          fontSize: 14,
           color: AppTheme.textPrimary,
         ),
         decoration: InputDecoration(
           hintText: 'Search name, email or username...',
           hintStyle: GoogleFonts.dmSans(
             color: AppTheme.textSecondary,
-            fontSize: 12.5,
+            fontSize: 13,
           ),
           prefixIcon: Icon(
             Icons.search_rounded,
@@ -508,7 +509,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
           child: Text(
             'Accounts',
             style: GoogleFonts.playfairDisplay(
-              fontSize: 19,
+              fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
             ),
@@ -517,7 +518,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         Text(
           '${_filteredCredentials.length} found',
           style: GoogleFonts.dmSans(
-            fontSize: 10.5,
+            fontSize: 11,
             color: OwnerFeaturePalette.textMuted,
           ),
         ),
@@ -601,7 +602,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.dmSans(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             color: OwnerFeaturePalette.textMuted,
                           ),
                         ),
@@ -752,7 +753,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: OwnerFeaturePalette.text,
                 ),
@@ -761,7 +762,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
               Text(
                 label,
                 style: GoogleFonts.dmSans(
-                  fontSize: 8.5,
+                  fontSize: 9,
                   color: OwnerFeaturePalette.textMuted,
                 ),
               ),
@@ -822,7 +823,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 : 'No login accounts have been created yet.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.5,
               color: OwnerFeaturePalette.textMuted,
             ),
@@ -910,7 +911,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                 Text(
                                   item['name'].toString(),
                                   style: GoogleFonts.playfairDisplay(
-                                    fontSize: 21,
+                                    fontSize: 22,
                                     fontWeight: FontWeight.w700,
                                     color: OwnerFeaturePalette.text,
                                   ),
@@ -1214,7 +1215,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         Text(
                           'Approved student',
                           style: GoogleFonts.dmSans(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: OwnerFeaturePalette.textMuted,
                           ),
@@ -1273,19 +1274,59 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                 },
                         ),
 
+                        if (selectedBookingId != null) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            'Guardian (a student can have several — create one login for each)',
+                            style: GoogleFonts.dmSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: OwnerFeaturePalette.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final g in _guardiansOf(_approvedStudents.firstWhere(
+                                (item) => '${item['booking_id']}' == '$selectedBookingId',
+                                orElse: () => <String, dynamic>{},
+                              )))
+                                ChoiceChip(
+                                  label: Text(g['relation']!.isEmpty ? g['name']! : '${g['name']} (${g['relation']})'),
+                                  selected: nameCtrl.text.trim() == g['name'] && emailCtrl.text.trim() == g['email'],
+                                  onSelected: (_) => setSheetState(() {
+                                    nameCtrl.text = g['name']!;
+                                    emailCtrl.text = g['email']!;
+                                  }),
+                                ),
+                              ActionChip(
+                                avatar: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text('Other guardian'),
+                                onPressed: () => setSheetState(() {
+                                  nameCtrl.clear();
+                                  emailCtrl.clear();
+                                }),
+                              ),
+                            ],
+                          ),
+                        ],
+
                         const SizedBox(height: 18),
 
                         _sheetField(
                           controller: nameCtrl,
-                          hint: 'Parent full name',
+                          hint: 'Guardian full name',
                           icon: Icons.person_outline_rounded,
+                          formatters: Validators.nameFormatters,
                         ),
 
                         const SizedBox(height: 12),
 
                         _sheetField(
                           controller: emailCtrl,
-                          hint: 'Email address',
+                          hint: "Guardian's personal email (login is sent here)",
                           icon: Icons.email_outlined,
                           keyboardType: TextInputType.emailAddress,
                         ),
@@ -1303,13 +1344,10 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                 );
                                 return;
                               }
-                              if (nameCtrl.text.trim().isEmpty ||
-                                  !RegExp(
-                                    r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                  ).hasMatch(emailCtrl.text.trim())) {
-                                _showTemporary(
-                                  'Enter the parent name and a valid email.',
-                                );
+                              final nameError = Validators.personName(nameCtrl.text);
+                              final emailError = Validators.email(emailCtrl.text);
+                              if (nameError != null || emailError != null) {
+                                _showTemporary(nameError ?? emailError!);
                                 return;
                               }
 
@@ -1338,15 +1376,21 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                 await _loadCredentials();
                                 if (!context.mounted) return;
                                 Navigator.pop(context);
+                                final sent = response['email_sent'] == true;
                                 if (password == null || password.isEmpty) {
                                   _showTemporary(
-                                    'Parent account already exists and is now linked to this student.',
+                                    sent
+                                        ? 'This guardian already has an account. It is now linked to this student and they were told by email.'
+                                        : 'This guardian already has an account and is now linked to this student.',
                                   );
                                 } else {
+                                  if (sent) {
+                                    _showTemporary('Login sent to ${emailCtrl.text.trim()}.');
+                                  }
                                   _showGeneratedDialog(
                                     name: name,
                                     email: email,
-                                    username: email.split('@').first,
+                                    username: response['username']?.toString() ?? email.split('@').first,
                                     password: password,
                                     role: 'Parent',
                                   );
@@ -1390,12 +1434,35 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
     );
   }
 
+  /// All guardians the student gave (saved guardians and the booking form),
+  /// without duplicates. Only those with an email can get a login by email.
+  List<Map<String, String>> _guardiansOf(Map<String, dynamic> s) {
+    final out = <Map<String, String>>[];
+    final seen = <String>{};
+    void add(dynamic name, dynamic email, dynamic relation) {
+      final n = name?.toString().trim() ?? '';
+      final e = email?.toString().trim() ?? '';
+      if (n.isEmpty || !seen.add('${n.toLowerCase()}|${e.toLowerCase()}')) return;
+      out.add({'name': n, 'email': e.endsWith('@staybuddy.local') ? '' : e, 'relation': relation?.toString().trim() ?? ''});
+    }
+    final raw = s['guardians'];
+    if (raw is List) {
+      for (final g in raw.whereType<Map>()) {
+        add(g['name'], g['email'], g['relation']);
+      }
+    }
+    add(s['parent_name'], s['parent_email'], s['parent_relation']);
+    add(s['secondary_guardian_name'], s['secondary_guardian_email'], s['secondary_guardian_relation']);
+    return out;
+  }
+
   Widget _sheetField({
     required TextEditingController controller,
     required String hint,
     required IconData icon,
     TextInputType? keyboardType,
     bool readOnly = false,
+    List<TextInputFormatter>? formatters,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -1407,11 +1474,12 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         controller: controller,
         keyboardType: keyboardType,
         readOnly: readOnly,
+        inputFormatters: formatters,
         style: GoogleFonts.dmSans(fontSize: 13, color: AppTheme.textPrimary),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: GoogleFonts.dmSans(
-            fontSize: 12.5,
+            fontSize: 13,
             color: AppTheme.textMuted,
           ),
           prefixIcon: Icon(icon, size: 19, color: AppTheme.teal),
@@ -1463,7 +1531,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                   'Credentials Created',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.playfairDisplay(
-                    fontSize: 21,
+                    fontSize: 22,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -1475,7 +1543,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                   '$role account for $name',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: OwnerFeaturePalette.textMuted,
                   ),
                 ),
@@ -1587,7 +1655,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 Text(
                   value,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -1842,7 +1910,7 @@ Temporary Password: ${item['password']}
       title: Text(
         title,
         style: GoogleFonts.dmSans(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: OwnerFeaturePalette.text,
         ),

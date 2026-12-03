@@ -127,26 +127,32 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Future<void> _chooseAttachments() async {
     if (_pickingFiles || widget.sending || _recording) return;
-    final anchor = _attachKey.currentContext?.findRenderObject() as RenderBox?;
-    if (anchor == null) return;
-    final origin = anchor.localToGlobal(Offset.zero);
-    final rect = origin & anchor.size;
-    final screen = MediaQuery.sizeOf(context);
-    final maxMenuTop = screen.height > 228 ? screen.height - 220 : 8.0;
-    final menuTop = (rect.top - 410).clamp(8.0, maxMenuTop).toDouble();
-    final menuBottom =
-        (screen.height - rect.top + 210).clamp(8.0, screen.height - 8).toDouble();
-    final kind = await showMenu<String>(
+    // A bottom sheet always opens fully on screen, whatever the chat layout.
+    final kind = await showModalBottomSheet<String>(
       context: context,
-      color: widget.lightSurface ? Colors.white : const Color(0xFF063E40),
-      elevation: 14,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: AppTheme.tealMint.withOpacity(.24))),
-      position: RelativeRect.fromLTRB(rect.left, menuTop, screen.width - rect.right, menuBottom),
-      items: [
-        _attachmentMenuItem('Document', 'PDF, Word, Excel or text', Icons.description_rounded, const Color(0xFF8870F2)),
-        _attachmentMenuItem('Photos & videos', 'Images and video clips', Icons.perm_media_rounded, const Color(0xFF1AA68D)),
-        _attachmentMenuItem('Audio', 'MP3, M4A, AAC, OGG or WAV', Icons.headphones_rounded, const Color(0xFFE29A3D)),
-      ],
+      useRootNavigator: true,
+      backgroundColor: widget.lightSurface ? Colors.white : const Color(0xFF063E40),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: AppTheme.tealMint.withOpacity(.24)),
+      ),
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: Text('Attach',
+                  style: GoogleFonts.dmSans(
+                      color: widget.lightSurface ? const Color(0xFF163F3C) : Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            ),
+            _attachmentMenuItem(sheet, 'Document', 'PDF, Word, Excel or text', Icons.description_rounded, const Color(0xFF8870F2)),
+            _attachmentMenuItem(sheet, 'Photos & videos', 'Images and video clips', Icons.perm_media_rounded, const Color(0xFF1AA68D)),
+            _attachmentMenuItem(sheet, 'Audio', 'MP3, M4A, AAC, OGG or WAV', Icons.headphones_rounded, const Color(0xFFE29A3D)),
+          ]),
+        ),
+      ),
     );
     if (kind == null || !mounted) return;
     setState(() => _pickingFiles = true);
@@ -177,17 +183,12 @@ class _ChatComposerState extends State<ChatComposer> {
     }
   }
 
-  PopupMenuItem<String> _attachmentMenuItem(String title, String subtitle, IconData icon, Color color) => PopupMenuItem<String>(
-        value: title,
-        height: 62,
-        child: SizedBox(width: 250, child: Row(children: [
-          CircleAvatar(radius: 18, backgroundColor: color.withOpacity(.14), child: Icon(icon, color: color, size: 19)),
-          const SizedBox(width: 11),
-          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: GoogleFonts.dmSans(color: widget.lightSurface ? const Color(0xFF163F3C) : Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-            Text(subtitle, style: GoogleFonts.dmSans(color: widget.lightSurface ? const Color(0xFF708784) : Colors.white60, fontSize: 9)),
-          ])),
-        ])),
+  Widget _attachmentMenuItem(BuildContext sheet, String title, String subtitle, IconData icon, Color color) => ListTile(
+        onTap: () => Navigator.pop(sheet, title),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        leading: CircleAvatar(radius: 20, backgroundColor: color.withOpacity(.14), child: Icon(icon, color: color, size: 21)),
+        title: Text(title, style: GoogleFonts.dmSans(color: widget.lightSurface ? const Color(0xFF163F3C) : Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+        subtitle: Text(subtitle, style: GoogleFonts.dmSans(color: widget.lightSurface ? const Color(0xFF708784) : Colors.white60, fontSize: 12)),
       );
 
   String _mimeType(String extension) => switch (extension.toLowerCase()) {
@@ -615,7 +616,7 @@ class _EmojiPickerPanelState extends State<_EmojiPickerPanel> {
               itemBuilder: (context, index) => InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => widget.onSelected(emojis[index]),
-                child: Center(child: Text(emojis[index], style: const TextStyle(fontSize: 23))),
+                child: Center(child: Text(emojis[index], style: const TextStyle(fontSize: 24))),
               ),
             );
           }),

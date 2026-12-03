@@ -356,7 +356,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
               Text(
                 'Reports & Analytics',
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 29,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -369,7 +369,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   color: Colors.white.withOpacity(0.65),
                 ),
               ),
@@ -541,7 +541,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.dmSans(
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
             ),
@@ -569,7 +569,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
         Text(
           title,
           style: GoogleFonts.playfairDisplay(
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: FontWeight.w700,
             color: Colors.white,
           ),
@@ -577,7 +577,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
         const SizedBox(height: 2),
         Text(
           subtitle,
-          style: GoogleFonts.dmSans(fontSize: 10.5, color: Colors.white70),
+          style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70),
         ),
       ],
     );
@@ -627,7 +627,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                         Text(
                           'occupied',
                           style: GoogleFonts.dmSans(
-                            fontSize: 8.5,
+                            fontSize: 9,
                             color: OwnerFeaturePalette.textMuted,
                           ),
                         ),
@@ -686,7 +686,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           child: Text(
             label,
             style: GoogleFonts.dmSans(
-              fontSize: 10.5,
+              fontSize: 11,
               color: OwnerFeaturePalette.textMuted,
             ),
           ),
@@ -746,7 +746,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                     Text(
                       '8.4%',
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         fontWeight: FontWeight.w700,
                         color: const Color(0xFF3D7B53),
                       ),
@@ -875,7 +875,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                     child: Text(
                       item['month'].toString(),
                       style: GoogleFonts.dmSans(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         color: OwnerFeaturePalette.textMuted,
                       ),
                     ),
@@ -901,7 +901,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                       '$value',
                       textAlign: TextAlign.right,
                       style: GoogleFonts.dmSans(
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: OwnerFeaturePalette.text,
                       ),
@@ -926,7 +926,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
         Text(
           value,
           style: GoogleFonts.dmSans(
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: FontWeight.w800,
             color: color,
           ),
@@ -936,7 +936,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           label,
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(
-            fontSize: 9.5,
+            fontSize: 10,
             color: OwnerFeaturePalette.textMuted,
           ),
         ),
@@ -994,7 +994,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
               Text(
                 'PKR ${_formatAmount(total)} total',
                 style: GoogleFonts.dmSans(
-                  fontSize: 9.5,
+                  fontSize: 10,
                   color: OwnerFeaturePalette.textMuted,
                 ),
               ),
@@ -1055,7 +1055,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           Text(
             title,
             style: GoogleFonts.dmSans(
-              fontSize: 9.5,
+              fontSize: 10,
               color: color,
               fontWeight: FontWeight.w600,
             ),
@@ -1112,7 +1112,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                       Text(
                         'total',
                         style: GoogleFonts.dmSans(
-                          fontSize: 8.5,
+                          fontSize: 9,
                           color: OwnerFeaturePalette.textMuted,
                         ),
                       ),
@@ -1168,7 +1168,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             Text(
               'No complaints have been submitted for this hostel.',
               style: GoogleFonts.dmSans(
-                fontSize: 10.5,
+                fontSize: 11,
                 color: OwnerFeaturePalette.textMuted,
               ),
             ),
@@ -1197,7 +1197,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             child: Text(
               label,
               style: GoogleFonts.dmSans(
-                fontSize: 10.5,
+                fontSize: 11,
                 color: OwnerFeaturePalette.textMuted,
               ),
             ),
@@ -1248,7 +1248,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
                   ),
@@ -1407,7 +1407,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                           Text(
                             roomLabel.isEmpty ? 'Room' : roomLabel,
                             style: GoogleFonts.dmSans(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: OwnerFeaturePalette.text,
                             ),
@@ -1484,7 +1484,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
         build: (_) => [
           pw.Text(
             'StayBuddy Owner Report',
-            style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 5),
           pw.Text('${widget.hostelName} · $_selectedRange'),
@@ -1649,7 +1649,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       title: Text(
         title,
         style: GoogleFonts.dmSans(
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: OwnerFeaturePalette.text,
         ),
@@ -1657,7 +1657,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       subtitle: Text(
         subtitle,
         style: GoogleFonts.dmSans(
-          fontSize: 9.5,
+          fontSize: 10,
           color: OwnerFeaturePalette.textMuted,
         ),
       ),

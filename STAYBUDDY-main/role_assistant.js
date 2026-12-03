@@ -173,13 +173,8 @@ function studentActions(message, plan, liveContext) {
   const t = String(message);
   const stay = (liveContext.find(c => c.type === "my_stay")?.records || []).find(s => s.booking_status === "confirmed");
 
-  if (has(t, /\b(sos|emergency|unsafe|danger|in danger|attack\w*|harass\w*|fire|injur\w*|ambulance|help me)\b/i)) {
-    const type = has(t, /\bfire\b/i) ? "fire" : has(t, /\b(injur\w*|ambulance|medical|sick|faint\w*|bleed\w*)\b/i) ? "medical" : has(t, /\b(accident)\b/i) ? "accident" : "safety";
-    actions.push({ type: "api", id: "sos", target: "send_sos", label: "Send SOS to your warden and parents now",
-      method: "POST", path: "/api/emergencies", body: { alert_type: type, description: t.slice(0, 500) },
-      idempotency_key: idem(), requires_confirmation: true, urgent: true,
-      success_message: "SOS sent. Your warden and parents have been alerted. If you are in immediate danger, also call 15 (police) or 1122 (rescue)." });
-  }
+  // No SOS button inside chats: emergencies go through the Emergency Alert
+  // button on the student dashboard.
 
   const complaintId = numberAfter(t, "complaint");
   const wantsNewComplaint = !complaintId && has(t, /\b(complain|complaint|report|not working|broken|leak\w*|dirty|noisy|no water|no electricity|issue with|problem with)\b/i)

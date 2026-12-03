@@ -45,7 +45,7 @@ class OwnerPortalBadge extends StatelessWidget {
               'Owner Portal',
               style: GoogleFonts.dmSans(
                 color: foreground,
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.1,
               ),

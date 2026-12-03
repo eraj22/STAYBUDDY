@@ -111,6 +111,18 @@ pool.connect((err, client, release) => {
 // Brevo's HTTPS API when BREVO_API_KEY is set (hosts that block SMTP), else Gmail SMTP.
 const transporter = require("./email_sender").createMailer();
 
+// Every new login is sent to the person's own (personal) email address.
+async function emailLoginCredentials({ to, name, roleLabel, username, password, where }) {
+  const address = String(to || "").trim();
+  if (!password || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || /@staybuddy\.local$/i.test(address)) return false;
+  try {
+    await transporter.sendMail({ from: `"StayBuddy" <${process.env.EMAIL_USER}>`, to: address,
+      subject: `Your StayBuddy ${roleLabel} login`,
+      text: `Hello ${name || ""},\n\n${where || "StayBuddy"} created a ${roleLabel} account for you.\n\nUsername: ${username}\nPassword: ${password}\n\nOpen StayBuddy, choose ${roleLabel} and sign in. Please change your password after signing in.\n\nStayBuddy` });
+    return true;
+  } catch (error) { console.error("Login email failed:", error.message); return false; }
+}
+
 // In-memory OTP store: email -> { otp, expiresAt }
 const otpStore = new Map();
 
@@ -1153,8 +1165,20 @@ function verifyAuthToken(token) {
     return null;
   }
 }
+// Reset codes are typed by hand in the app (the web app can't open
+// staybuddy:// links), so they are short: 8 characters shown as XXXX-XXXX.
+function normalizeResetCode(token) {
+  return String(token || "").replace(/[\s-]/g, "").toUpperCase();
+}
+function newPasswordResetCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(8);
+  let code = "";
+  for (const byte of bytes) code += alphabet[byte % alphabet.length];
+  return code;
+}
 function hashPasswordResetToken(token) {
-  return crypto.createHash("sha256").update(token).digest("hex");
+  return crypto.createHash("sha256").update(normalizeResetCode(token)).digest("hex");
 }
 function passwordResetUrl(token) {
   const baseUrl = process.env.PASSWORD_RESET_URL || "staybuddy://reset-password";
@@ -1170,8 +1194,8 @@ async function sendPasswordResetEmail(user, token) {
   await transporter.sendMail({
     from: `"StayBuddy" <${process.env.EMAIL_USER}>`,
     to: user.email,
-    subject: "Reset your StayBuddy password",
-    text: `Use this link within ${PASSWORD_RESET_TTL_MINUTES} minutes to reset your password: ${passwordResetUrl(token)}`,
+    subject: "Your StayBuddy password reset code",
+    text: `Hello ${user.name || ""},\n\nYour StayBuddy password reset code is: ${token.slice(0, 4)}-${token.slice(4)}\n\nEnter it in the app within ${PASSWORD_RESET_TTL_MINUTES} minutes to choose a new password. If you didn't ask for this, you can ignore this email.\n\nStayBuddy`,
   });
 }
 async function sendParentInvitationEmail(parent, student, token) {
@@ -1491,6 +1515,54 @@ app.use((req, res, next) => {
   next();
 });
 
+// ---- Shared input checks (same rules as lib/utils/validators.dart) ----
+function isPersonName(value) {
+  const text = String(value || "").trim();
+  return text.length >= 2 && text.length <= 160 && /^[A-Za-z\u0600-\u06FF .'-]+$/.test(text);
+}
+function isPkPhone(value) { return /^03\d{9}$/.test(String(value || "").trim()); }
+function isCnic(value) { return /^\d{13}$/.test(String(value || "").replace(/-/g, "").trim()); }
+function isEmailAddress(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim()); }
+
+// Girls see only girls' hostels and boys only boys' hostels. A hostel with no
+// type is shown to everyone. Applied to every student-facing hostel list.
+function hostelMatchesGender(hostelType, gender) {
+  const type = String(hostelType || "").toLowerCase();
+  if (!type || !gender) return true;
+  if (gender === "male") return !type.includes("girl");
+  if (gender === "female") return !type.includes("boy");
+  return true;
+}
+async function studentGender(userId) {
+  try {
+    const result = await pool.query("SELECT lower(gender) AS gender FROM student_profiles WHERE user_id=$1", [userId]);
+    const gender = result.rows[0]?.gender;
+    return gender === "male" || gender === "female" ? gender : null;
+  } catch (_) { return null; }
+}
+app.use(async (req, res, next) => {
+  if (req.method !== "GET" || !/^\/api\/(hostels|student\/hostels|student\/recommendations)/.test(req.path)) return next();
+  const token = String(req.headers.authorization || "").replace("Bearer ", "").trim();
+  const user = token ? verifyAuthToken(token) : null;
+  if (!user || user.role !== "student") return next();
+  const gender = await studentGender(user.id);
+  if (!gender) return next();
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    const looksLikeHostel = (item) => item && typeof item === "object" && ("hostel_type" in item);
+    const filterList = (list) => list.filter((item) => !looksLikeHostel(item) || hostelMatchesGender(item.hostel_type, gender));
+    let out = body;
+    if (Array.isArray(body)) out = filterList(body);
+    else if (body && typeof body === "object") {
+      out = { ...body };
+      for (const key of Object.keys(out)) if (Array.isArray(out[key])) out[key] = filterList(out[key]);
+      if (looksLikeHostel(body) && !hostelMatchesGender(body.hostel_type, gender)) out.hostel_gender_blocked = true;
+    }
+    return originalJson(out);
+  };
+  next();
+});
+
 app.post("/api/notifications/devices", requireAuth, async (req, res) => {
   const token = String(req.body?.token || "").trim();
   const platform = String(req.body?.platform || "unknown").trim().toLowerCase();
@@ -1569,6 +1641,7 @@ registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isValidInt, 
 registerDiscoveryCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel });
 registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage(), notifyUserSafe, notifyHostelStaff });
 registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt });
+require("./round9_routes").registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt, notifyUserSafe, notifyHostelStaff, releaseHostelCapacity, documentStorage: createLocalDocumentStorage() });
 registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
 registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
 
@@ -1994,6 +2067,7 @@ app.post(
       // ----------------------------------------------------------------------
 
       await client.query("COMMIT");
+      const credentialEmailSent = await emailLoginCredentials({ to: email, name: warden.name, roleLabel: "Warden", username: loginEmail.split("@")[0], password: temporaryPassword, where: hostel.name });
 
       console.log(
         "âœ… WARDEN CREATED:",
@@ -2018,6 +2092,8 @@ app.post(
 
         message:
             "Warden account created successfully",
+
+        email_sent: credentialEmailSent,
 
         warden: {
           ...warden,
@@ -2098,7 +2174,7 @@ app.post("/api/owner/send-otp", async (req, res) => {
 
     if (!isPassword(password)) {
       return res.status(400).json({
-        error: "Password must be at least 8 characters long",
+        error: "Password must be at least 8 characters and include a letter and a number",
       });
     }
 
@@ -2692,7 +2768,7 @@ app.get("/api/bookings", requireAuth, async (req, res) => {
               h.name AS hostel_name, h.city AS hostel_city, h.area AS hostel_area, h.single_room_price
        FROM bookings b
        JOIN hostels h ON h.id = b.hostel_id
-       WHERE b.user_id=$1
+       WHERE b.user_id=$1 AND b.student_hidden_at IS NULL
        ORDER BY b.created_at DESC, b.id DESC`,
       [userId]
     );
@@ -2714,10 +2790,29 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     }
     if (!idempotencyKey || idempotencyKey.length > 160) return res.status(400).json({ error: "An idempotency-key header of up to 160 characters is required" });
     if (req.body.status != null && normalizeBookingStatus(req.body.status) !== "pending") return res.status(400).json({ error: "Booking status is controlled by the server" });
-    if (!check_in || !check_out || !isValidDateInput(check_in) || !isValidDateInput(check_out)) {
+    // The stay-duration page was removed: the request no longer carries dates,
+    // so the stay defaults to one month from today until the student joins.
+    const today = new Date();
+    const checkIn = check_in || today.toISOString().slice(0, 10);
+    const checkOut = check_out || new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+    if (!isValidDateInput(checkIn) || !isValidDateInput(checkOut)) {
       return res.status(400).json({ error: "check_in and check_out must be valid dates" });
     }
-    if (new Date(check_out) <= new Date(check_in)) {
+    if (application) {
+      const a = application;
+      if (a.student_name && !isPersonName(a.student_name)) return res.status(400).json({ error: "Student name can contain letters and spaces only" });
+      if (a.student_phone && !isPkPhone(a.student_phone)) return res.status(400).json({ error: "Student phone must be 11 digits, e.g. 03001234567" });
+      if (a.student_cnic && !isCnic(a.student_cnic)) return res.status(400).json({ error: "Student CNIC must be 13 digits" });
+      if (a.student_email && !isEmailAddress(a.student_email)) return res.status(400).json({ error: "Student email is not valid" });
+      if (a.parent_name && !isPersonName(a.parent_name)) return res.status(400).json({ error: "Guardian name can contain letters and spaces only" });
+      if (a.parent_phone && !isPkPhone(a.parent_phone)) return res.status(400).json({ error: "Guardian phone must be 11 digits, e.g. 03001234567" });
+      if (a.parent_cnic && !isCnic(a.parent_cnic)) return res.status(400).json({ error: "Guardian CNIC must be 13 digits" });
+      if (a.parent_email && !isEmailAddress(a.parent_email)) return res.status(400).json({ error: "Guardian email is not valid" });
+      if (a.secondary_guardian_phone && !isPkPhone(a.secondary_guardian_phone)) return res.status(400).json({ error: "Second guardian phone must be 11 digits" });
+      if (a.secondary_guardian_cnic && !isCnic(a.secondary_guardian_cnic)) return res.status(400).json({ error: "Second guardian CNIC must be 13 digits" });
+      if (a.secondary_guardian_email && !isEmailAddress(a.secondary_guardian_email)) return res.status(400).json({ error: "Second guardian email is not valid" });
+    }
+    if (new Date(checkOut) <= new Date(checkIn)) {
       return res.status(400).json({ error: "check_out must be after check_in" });
     }
     const roomType = requested_room_type == null ? null : String(requested_room_type).trim().toLowerCase();
@@ -2734,12 +2829,20 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     if (previous.rowCount) { await client.query("COMMIT"); return res.json({ booking: previous.rows[0], duplicate: true }); }
 
     const hostelResult = await client.query(
-      "SELECT h.id,h.name FROM hostels h WHERE h.id=$1 FOR UPDATE",
+      "SELECT h.id,h.name,h.hostel_type FROM hostels h WHERE h.id=$1 FOR UPDATE",
       [hostelId]
     );
     if (hostelResult.rows.length === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Hostel not found" });
+    }
+    {
+      const appGender = String(application?.gender || "").trim().toLowerCase();
+      const gender = (await studentGender(userId)) || (["male", "female"].includes(appGender) ? appGender : null);
+      if (!hostelMatchesGender(hostelResult.rows[0].hostel_type, gender)) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: gender === "female" ? "This is a boys' hostel. Girls can book girls' hostels only." : "This is a girls' hostel. Boys can book boys' hostels only." });
+      }
     }
 
     const userResult = await client.query(
@@ -2757,7 +2860,7 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     const bookingResult = await client.query(
       `INSERT INTO bookings (user_id,hostel_id,check_in,check_out,status,idempotency_key,requested_room_type,currency,updated_at)
        VALUES ($1,$2,$3,$4,'pending',$5,$6,'PKR',NOW()) RETURNING *`,
-      [userId, hostelId, check_in, check_out, idempotencyKey, roomType]
+      [userId, hostelId, checkIn, checkOut, idempotencyKey, roomType]
     );
     if (application) {
       const value = (key, max = 240) => String(application[key] || '').trim().slice(0, max) || null;
@@ -2955,7 +3058,10 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,'cancelled',$3,$4)", [bookingId,currentStatus,req.user.id,String(req.body.reason||'student cancellation').slice(0,2000)]);
 
     await client.query("COMMIT");
-    res.json({ message: "Booking cancelled âœ…", booking: updatedResult.rows[0] });
+    await notifyHostelStaff(booking.hostel_id, "booking_cancelled", "Student cancelled a booking",
+      `${req.user.name || "A student"} cancelled booking #${bookingId}.`, { booking_id: bookingId, hostel_id: booking.hostel_id });
+    if (booking.room_id) await app.locals.notifyBedFree?.(booking.hostel_id, booking.room_id);
+    res.json({ message: "Booking cancelled", booking: updatedResult.rows[0] });
   } catch (err) {
     await client.query("ROLLBACK");
     res.status(500).json({ error: "Failed to cancel booking: " + err.message });
@@ -3483,7 +3589,7 @@ app.post("/api/auth/login", async (req, res) => {
     );
 
     if (result.rows.length === 0)
-      return res.status(401).json({ error: "Invalid email or password" });
+      return res.status(404).json({ error: "You don't exist in the system. Please register.", code: "account_not_found" });
 
     const user = result.rows[0];
     if (user.account_status !== "active") return res.status(403).json({ error: "Account is disabled" });
@@ -3516,11 +3622,15 @@ app.post("/api/auth/register", async (req, res) => {
     const { name, email, password, role = "student" } = req.body;
     if (!name || !email || !password)
       return res.status(400).json({ error: "name, email and password are required" });
+    const gender = String(req.body.gender || "").trim().toLowerCase();
+    if (!["male", "female"].includes(gender)) return res.status(400).json({ error: "Please choose Male or Female" });
+    if (!isPersonName(name)) return res.status(400).json({ error: "Name can contain letters and spaces only" });
+    if (!isEmailAddress(email)) return res.status(400).json({ error: "Invalid email address" });
     if (role !== "student") {
       return res.status(403).json({ error: "Public registration is available for students only" });
     }
     if (!isPassword(password)) {
-      return res.status(400).json({ error: "password must be at least 8 characters long" });
+      return res.status(400).json({ error: "Password must be at least 8 characters and include a letter and a number" });
     }
 
     const exists = await pool.query("SELECT id FROM public.users WHERE email=$1", [email]);
@@ -3533,10 +3643,33 @@ app.post("/api/auth/register", async (req, res) => {
       [name, email, passwordHash, role]
     );
     const user = result.rows[0];
+    await pool.query(
+      `INSERT INTO student_profiles (user_id, gender) VALUES ($1,$2)
+       ON CONFLICT (user_id) DO UPDATE SET gender=EXCLUDED.gender`, [user.id, gender]);
     const token = await signAuthToken(user, req);
     res.json({ success: true, token, user });
   } catch (err) {
     res.status(500).json({ error: "Registration failed: " + err.message });
+  }
+});
+
+// POST /api/auth/change-password  Body: { current_password, new_password }
+app.post("/api/auth/change-password", requireAuth, async (req, res) => {
+  try {
+    const current = String(req.body.current_password || "");
+    const next = String(req.body.new_password || "");
+    if (!current || !next) return res.status(400).json({ error: "Current and new password are required" });
+    if (!isPassword(next)) return res.status(400).json({ error: "Password must be at least 8 characters and include a letter and a number" });
+    if (current === next) return res.status(400).json({ error: "The new password must be different from the current one" });
+    const result = await pool.query("SELECT password_hash FROM users WHERE id=$1", [req.user.id]);
+    if (!result.rowCount || !await verifyPassword(current, result.rows[0].password_hash)) {
+      return res.status(400).json({ error: "Current password is incorrect" });
+    }
+    await pool.query("UPDATE users SET password_hash=$1 WHERE id=$2", [await hashPassword(next), req.user.id]);
+    res.json({ success: true, message: "Password changed" });
+  } catch (error) {
+    console.error("Change password failed:", error);
+    res.status(500).json({ error: "Unable to change password" });
   }
 });
 
@@ -3545,7 +3678,7 @@ app.post("/api/auth/register", async (req, res) => {
 app.post("/api/auth/password-reset/request", async (req, res) => {
   try {
     const email = String(req.body.email || "").trim().toLowerCase();
-    const genericResponse = { success: true, message: "If an account exists, a password reset link has been sent." };
+    const genericResponse = { success: true, message: "If an account exists for this email, a reset code has been sent to it." };
     if (!email) return res.status(400).json({ error: "email is required" });
 
     await passwordResetTableReady;
@@ -3556,7 +3689,7 @@ app.post("/api/auth/password-reset/request", async (req, res) => {
     if (userResult.rowCount === 0) return res.json(genericResponse);
 
     const user = userResult.rows[0];
-    const token = crypto.randomBytes(32).toString("base64url");
+    const token = newPasswordResetCode();
     const tokenHash = hashPasswordResetToken(token);
     const client = await pool.connect();
     try {
@@ -3600,7 +3733,7 @@ app.post("/api/auth/password-reset/request", async (req, res) => {
 app.post("/api/auth/password-reset/confirm", async (req, res) => {
   const { token, password } = req.body;
   if (!token || !isPassword(password)) {
-    return res.status(400).json({ error: "A valid reset token and password of at least 8 characters are required" });
+    return res.status(400).json({ error: "A valid reset link and a password of at least 8 characters with a letter and a number are required" });
   }
 
   const client = await pool.connect();
@@ -3655,6 +3788,7 @@ app.get("/api/auth/me", requireAuth, async (req, res) => {
 app.get("/api/student/access", requireAuth, requireRole("student"), async (req, res) => {
   try {
     await operationalTablesReady;
+    await ensureHostelAccessCredentialTable();
     const result = await pool.query(
       `SELECT b.id AS booking_id, b.status AS booking_status,
               b.bed_number, b.check_in, b.check_out,
@@ -3665,11 +3799,12 @@ app.get("/api/student/access", requireAuth, requireRole("student"), async (req, 
               r.monthly_rent, r.amenities AS room_amenities
          FROM bookings b
          JOIN hostels h ON h.id=b.hostel_id
-         JOIN rooms r ON r.id=b.room_id
+         LEFT JOIN rooms r ON r.id=b.room_id
         WHERE b.user_id=$1
-          AND b.status='confirmed'
-          AND b.room_id IS NOT NULL
-        ORDER BY b.created_at DESC`,
+          AND ((b.status='confirmed' AND b.room_id IS NOT NULL)
+            OR (b.status='pending' AND EXISTS (SELECT 1 FROM hostel_access_credentials c
+                  WHERE c.booking_id=b.id AND c.student_user_id=b.user_id AND c.activated_at IS NOT NULL)))
+        ORDER BY (b.room_id IS NOT NULL) DESC, b.updated_at DESC NULLS LAST, b.created_at DESC`,
       [req.user.id],
     );
     res.json({
@@ -4809,7 +4944,7 @@ app.get(
         u.id,
 u.name,
 u.email,
-u.phone,
+COALESCE(NULLIF(ba.student_phone,''),u.phone) AS phone,
 u.role,
 b.id AS booking_id,
 b.hostel_id,
@@ -4825,8 +4960,6 @@ ba.secondary_guardian_name,ba.secondary_guardian_phone,ba.secondary_guardian_rel
 COALESCE((SELECT json_agg(json_build_object('id',sg.id,'name',sg.name,'phone',sg.phone,'email',sg.email,'relation',sg.relation,'is_primary',sg.is_primary) ORDER BY sg.is_primary DESC,sg.id)
   FROM student_guardians sg WHERE sg.student_user_id=u.id),'[]'::json) AS guardians,
 (SELECT COUNT(*)::int FROM parent_student_links psl WHERE psl.student_user_id=u.id AND psl.status='active') AS linked_parents,
-COALESCE((SELECT json_build_object('institute_or_workplace',rp.institute_or_workplace,'daily_schedule',rp.daily_schedule,'sleep_schedule',rp.sleep_schedule,'cleanliness',rp.cleanliness,'roommate_notes',rp.roommate_notes)
-  FROM student_roommate_preferences rp WHERE rp.student_user_id=u.id),'{}'::json) AS roommate_preferences,
 ba.special_requirements,hac.id AS hostel_credential_id
         FROM hostel_owners ho
         JOIN hostels h
@@ -5379,7 +5512,7 @@ app.get("/api/owner/students/:id/roommate-matches", requireAuth, requireRole("ow
 app.get("/api/owner/bookings", requireAuth, requireRole("owner"), async (req, res) => {
   try {
     await operationalTablesReady;
-    const result = await pool.query(`SELECT b.*, u.name AS student_name, u.email AS student_email, h.name AS hostel_name FROM bookings b JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id WHERE ho.owner_user_id=$1 ORDER BY b.created_at DESC`, [req.user.id]);
+    const result = await pool.query(`SELECT b.*, u.name AS student_name, u.email AS student_email, h.name AS hostel_name FROM bookings b JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id WHERE ho.owner_user_id=$1 AND b.status<>'rejected' ORDER BY b.created_at DESC`, [req.user.id]);
     res.json(result.rows);
   } catch (error) { res.status(500).json({ error: "Failed to fetch owner bookings" }); }
 });
@@ -5404,6 +5537,9 @@ app.post("/api/owner/bookings/:id/hostel-access-credentials", requireAuth, requi
     );
     if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking request not found" }); }
     if (booking.rows[0].status !== "pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "Credentials can only be issued for a pending request" }); }
+    const free = await client.query(`SELECT LEAST(COALESCE((SELECT SUM(GREATEST(r.available_capacity,0)) FROM rooms r WHERE r.hostel_id=h.id),0), GREATEST(h.available_capacity,0))::int AS free
+      FROM hostels h WHERE h.id=$1`, [booking.rows[0].hostel_id]);
+    if (!free.rowCount || Number(free.rows[0].free) <= 0) { await client.query("ROLLBACK"); return res.status(409).json({ error: "No room is available in this hostel. Reject the request instead." }); }
 
     const temporaryPassword = `SBH-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
     const passwordHash = await hashPassword(temporaryPassword);
@@ -5423,10 +5559,24 @@ app.post("/api/owner/bookings/:id/hostel-access-credentials", requireAuth, requi
       [bookingId, req.user.id]
     );
     await client.query("COMMIT");
-    await notifyUserSafe(booking.rows[0].user_id, "booking_access", "Hostel access issued",
-      "Your hostel owner approved your request and issued your hostel access password. Use it in My Bookings to choose your room and bed.",
+    await notifyUserSafe(booking.rows[0].user_id, "booking_access", "Booking approved — hostel password sent",
+      "Your booking was approved. Your hostel password has been sent to your email. Tap Password on this booking in My Bookings to open the hostel's student portal and choose your room.",
       { booking_id: bookingId, hostel_id: booking.rows[0].hostel_id });
+    let emailSent = false;
+    try {
+      const contact = await pool.query(`SELECT COALESCE(NULLIF(ba.student_email,''),u.email) AS email,u.name,h.name AS hostel_name
+        FROM bookings b JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id
+        LEFT JOIN booking_applications ba ON ba.booking_id=b.id WHERE b.id=$1`, [bookingId]);
+      const c = contact.rows[0];
+      if (c?.email && !/@staybuddy\.local$/i.test(c.email)) {
+        await transporter.sendMail({ from: `"StayBuddy" <${process.env.EMAIL_USER}>`, to: c.email,
+          subject: `Your booking at ${c.hostel_name} was approved`,
+          text: `Hello ${c.name},\n\n${c.hostel_name} approved your booking request #${bookingId}.\n\nHostel password: ${temporaryPassword}\n\nOpen StayBuddy > My Bookings, tap Password on this booking and enter it to open the hostel's student portal, where you can choose your room and bed.\n\nStayBuddy` });
+        emailSent = true;
+      }
+    } catch (error) { console.error("Hostel password email failed:", error.message); }
     res.status(201).json({
+      email_sent: emailSent,
       credential: record.rows[0],
       student_name: booking.rows[0].name,
       temporary_password: temporaryPassword,
@@ -5458,15 +5608,13 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
       [bookingId, req.user.id]
     );
     if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Approve the student's booking first, then generate parent credentials" }); }
-    const parentName = String(booking.rows[0].parent_name || req.body?.parent_name || '').trim();
-    const parentEmail = String(booking.rows[0].parent_email || req.body?.parent_email || '').trim().toLowerCase();
-    if (!parentName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "This student's booking form needs a parent name and valid parent email" }); }
-    await client.query(
-      `INSERT INTO booking_applications (booking_id,parent_name,parent_email)
-       VALUES ($1,$2,$3)
-       ON CONFLICT (booking_id) DO UPDATE SET parent_name=EXCLUDED.parent_name,parent_email=EXCLUDED.parent_email,updated_at=NOW()`,
-      [bookingId, parentName, parentEmail]
-    );
+    // A student can have several guardians: the owner picks (or types) one
+    // guardian per request. The guardian's personal email is required because
+    // the login is emailed to them.
+    const parentName = String(req.body?.parent_name || booking.rows[0].parent_name || '').trim().replace(/\s+/g, ' ');
+    const parentEmail = String(req.body?.parent_email || booking.rows[0].parent_email || '').trim().toLowerCase();
+    if (!/^[A-Za-z][A-Za-z .'-]{1,79}$/.test(parentName)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Enter the guardian's full name (letters only)" }); }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail) || /@staybuddy\.local$/i.test(parentEmail)) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Enter the guardian's personal email; their login is sent there" }); }
     // One guardian account per person: reuse an existing guardian with the same
     // personal email (e.g. a parent with children in different hostels).
     const sameGuardian = await client.query(
@@ -5474,7 +5622,17 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
         WHERE u.role='parent' AND (LOWER(pp.personal_email)=LOWER($1) OR LOWER(u.email)=LOWER($1)) LIMIT 1`,
       [parentEmail]
     );
-    const loginEmail = sameGuardian.rowCount ? sameGuardian.rows[0].email : `parent.${booking.rows[0].user_id}@staybuddy.local`;
+    // Username is based on the guardian's name, e.g. ayesha.khan, ayesha.khan2.
+    let loginEmail = sameGuardian.rowCount ? sameGuardian.rows[0].email : null;
+    if (!loginEmail) {
+      const base = parentName.toLowerCase().replace(/[^a-z ]/g, '').trim().split(/\s+/).slice(0, 3).join('.') || 'guardian';
+      for (let n = 1; n < 500 && !loginEmail; n += 1) {
+        const candidate = `${base}${n > 1 ? n : ''}`;
+        const taken = await client.query("SELECT 1 FROM users WHERE LOWER(split_part(email,'@',1))=$1 LIMIT 1", [candidate]);
+        if (!taken.rowCount) loginEmail = `${candidate}@staybuddy.local`;
+      }
+      if (!loginEmail) loginEmail = `${base}.${crypto.randomBytes(3).toString('hex')}@staybuddy.local`;
+    }
     const existing = await client.query("SELECT id,role FROM users WHERE LOWER(email)=LOWER($1) FOR UPDATE", [loginEmail]);
     let parentId;
     let temporaryPassword = null;
@@ -5495,7 +5653,19 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
       [parentId, booking.rows[0].user_id, invitationHash]
     );
     await client.query("COMMIT");
-    res.status(201).json({ parent_name: parentName, parent_email: parentEmail, login_email: loginEmail, temporary_password: temporaryPassword, existing_account: temporaryPassword == null });
+    const username = loginEmail.split('@')[0];
+    let emailSent = false;
+    try {
+      const info = await pool.query(`SELECT u.name AS student_name,h.name AS hostel_name FROM bookings b JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id WHERE b.id=$1`, [bookingId]);
+      const i = info.rows[0] || {};
+      await transporter.sendMail({ from: `"StayBuddy" <${process.env.EMAIL_USER}>`, to: parentEmail,
+        subject: temporaryPassword ? "Your StayBuddy guardian login" : `${i.student_name || 'A student'} is now linked to your StayBuddy account`,
+        text: temporaryPassword
+          ? `Hello ${parentName},\n\n${i.hostel_name || 'The hostel'} created a StayBuddy guardian account for you so you can follow ${i.student_name || 'your student'}'s stay.\n\nUsername: ${username}\nPassword: ${temporaryPassword}\n\nOpen StayBuddy, choose Parent / Guardian and sign in. Please change your password after signing in.\n\nStayBuddy`
+          : `Hello ${parentName},\n\n${i.student_name || 'A student'} at ${i.hostel_name || 'a hostel'} is now linked to your StayBuddy guardian account (username: ${username}). Sign in with your existing password.\n\nStayBuddy` });
+      emailSent = true;
+    } catch (error) { console.error("Guardian login email failed:", error.message); }
+    res.status(201).json({ parent_name: parentName, parent_email: parentEmail, login_email: loginEmail, username, email_sent: emailSent, temporary_password: temporaryPassword, existing_account: temporaryPassword == null });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Parent credential generation failed:", error.message);
@@ -5541,9 +5711,11 @@ app.patch("/api/owner/bookings/:id", requireAuth, requireRole("owner"), async (r
     const updated = await client.query("UPDATE bookings SET status=$1,expires_at=NULL,updated_at=NOW() WHERE id=$2 RETURNING *", [nextStatus, bookingId]);
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,$3,$4,$5)", [bookingId,current,nextStatus,req.user.id,String(req.body.reason||'owner decision').slice(0,2000)]);
     await client.query("COMMIT");
-    await notifyUserSafe(booking.rows[0].user_id, "booking_status",
-      nextStatus === "confirmed" ? "Booking confirmed" : "Booking request declined",
-      nextStatus === "confirmed" ? "Your hostel booking has been confirmed." : `Your booking request was declined.${req.body.reason ? " Reason: " + String(req.body.reason).slice(0, 300) : ""}`,
+    if (nextStatus === "rejected") {
+      await app.locals.purgeRejectedRequest?.(bookingId);
+      return res.json({ booking: { ...updated.rows[0], status: "rejected" }, removed: true });
+    }
+    await notifyUserSafe(booking.rows[0].user_id, "booking_status", "Booking confirmed", "Your hostel booking has been confirmed.",
       { booking_id: bookingId, status: nextStatus });
     res.json({ booking: updated.rows[0] });
   } catch (error) { await client.query("ROLLBACK"); console.error("Warden booking update failed:", error.message); res.status(500).json({ error: "Failed to update booking" }); } finally { client.release(); }
@@ -6976,7 +7148,8 @@ app.post("/api/warden/students", requireAuth, requireRole("warden"), async (req,
     );
     await syncWardenStudentSharedRecords(client, student.rows[0].id, data);
     await client.query('COMMIT');
-    res.status(201).json({ student: student.rows[0], booking_id: booking.rows[0].id, temporary_password: temporaryPassword });
+    const credentialEmailSent = await emailLoginCredentials({ to: data.personal_email, name: data.name, roleLabel: "Student", username: generatedLogin.split('@')[0], password: temporaryPassword, where: "Your hostel" });
+    res.status(201).json({ student: student.rows[0], booking_id: booking.rows[0].id, temporary_password: temporaryPassword, email_sent: credentialEmailSent });
   } catch (error) { await client.query('ROLLBACK'); res.status(500).json({ error: 'Failed to create student record' }); }
   finally { client.release(); }
 });
@@ -7077,8 +7250,9 @@ app.patch("/api/warden/bookings/:id", requireAuth, requireRole("warden"), async 
     }
     const updated = await client.query("UPDATE bookings SET status=$1,expires_at=NULL,updated_at=NOW() WHERE id=$2 RETURNING *", [nextStatus, bookingId]);
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,$3,$4,$5)", [bookingId,currentStatus,nextStatus,req.user.id,String(req.body.reason||'warden decision').slice(0,2000)]);
-    await createNotification(client, booking.rows[0].user_id, "booking_status", "Booking status updated", `Your booking is now ${nextStatus}.`, { booking_id: bookingId, status: nextStatus }, "booking_updates");
+    if (nextStatus !== "rejected") await createNotification(client, booking.rows[0].user_id, "booking_status", "Booking status updated", `Your booking is now ${nextStatus}.`, { booking_id: bookingId, status: nextStatus }, "booking_updates");
     await client.query("COMMIT");
+    if (nextStatus === "rejected") await app.locals.purgeRejectedRequest?.(bookingId);
     res.json({ booking: updated.rows[0] });
   } catch (error) { await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to update booking" }); } finally { client.release(); }
 });
@@ -7955,6 +8129,7 @@ app.post("/api/warden/bookings/:id/check-out", requireAuth, requireRole("warden"
     await client.query("UPDATE bookings SET status='completed' WHERE id=$1", [bookingId]);
     await createNotification(client, booking.rows[0].user_id, "booking_status", "Move-out recorded", "Your hostel stay has been checked out.", { booking_id: bookingId, status: "completed" }, "booking_updates");
     await client.query("COMMIT");
+    await app.locals.notifyBedFree?.(booking.rows[0].hostel_id, booking.rows[0].room_id);
     res.json({ stay: updatedStay.rows[0] });
   } catch (error) { await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to check out booking" }); } finally { client.release(); }
 });

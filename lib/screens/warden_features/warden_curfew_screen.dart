@@ -83,7 +83,7 @@ class _CurfewTabState extends State<_CurfewTab> {
             Row(children: [
               Expanded(
                 child: Text('Curfew ${fmtDate(data['curfew_at'], time: true)}${data['curfew_passed'] == true ? '' : ' (upcoming)'}',
-                    style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15)),
+                    style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 16)),
               ),
               TextButton.icon(
                 onPressed: () async {
@@ -211,7 +211,7 @@ class _PatternsTabState extends State<_PatternsTab> {
                   ]),
                   const SizedBox(height: 6),
                   Text('Late returns ${s['late_returns']} • Night exits ${s['night_exits']} • Curfew absences ${s['absences']} • Active days ${s['active_days']}',
-                      style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub)),
+                      style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub)),
                   ...flags.map((f) => Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Row(children: [

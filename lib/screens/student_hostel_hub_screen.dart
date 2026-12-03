@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'notifications_inbox_screen.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -23,12 +24,12 @@ import 'student_bed_availability_screen.dart';
 import 'student_chats_screen.dart';
 import 'student_roommate_search_screen.dart';
 import 'chatbot_screen.dart';
-import 'student_features/student_complaints_screen.dart';
 import 'student_features/student_emergency_screen.dart';
 import 'student_features/student_search_screen.dart';
-import 'student_features/favourites_screen.dart';
-import 'parent_features/transport_screen.dart';
-import 'student_features/guardians_screen.dart';
+import 'student_features/leave_hostel_screen.dart';
+import 'student_features/student_complaints_screen.dart' show StudentComplaintDetailScreen;
+import 'student_hostel_access_screen.dart';
+import '../widgets/choose_room_sheet.dart';
 
 /// Resident-only tools. This screen receives a confirmed assignment from the
 /// access endpoint; every action is then checked again by the server.
@@ -145,7 +146,8 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
         ),
         const SizedBox(height: 16), Text(_greeting(), style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 13)),
         const SizedBox(height: 8),
-        Row(children: [CircleAvatar(radius: 35, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w700)), Text('Here is your stay at $_hostelName', maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12))]))]),
+        Row(children: [CircleAvatar(radius: 35, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)), Text('Here is your stay at $_hostelName', maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12))]))]),
+        if (_needsRoom) ...[const SizedBox(height: 24), _chooseRoomCard()],
         const SizedBox(height: 31), _residentStatusAndEmergency(),
         const SizedBox(height: 30), _section('Today at your hostel', 'Your live resident overview'), const SizedBox(height: 15), _liveStats(),
         const SizedBox(height: 30), _section('Quick access', 'Open the hostel tools you use most'), const SizedBox(height: 14), _quickAccess(),
@@ -154,6 +156,49 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
       ),
     ),
   );
+
+  /// Joined with the hostel password but no bed chosen yet.
+  bool get _needsRoom => widget.assignment['room_id'] == null && !_roomChosen;
+  bool _roomChosen = false;
+
+  Future<void> _chooseRoom() async {
+    final bookingId = int.tryParse('${widget.assignment['booking_id']}');
+    if (bookingId == null) return;
+    final done = await showChooseRoomSheet(context, bookingId: bookingId, hostelId: _hostelId);
+    if (!done || !mounted) return;
+    setState(() => _roomChosen = true);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your room and bed are confirmed.')));
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const StudentHostelAccessScreen(openHubImmediately: true)),
+      (_) => false,
+    );
+  }
+
+  Widget _chooseRoomCard() => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _chooseRoom,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [AppTheme.teal, AppTheme.tealDeep]),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppTheme.tealMint.withOpacity(.6)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.bed_rounded, color: Colors.white, size: 30),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Choose your room & bed', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text('You have joined $_hostelName. Pick a free bed to complete your stay.', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.85), fontSize: 12)),
+              ])),
+              const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
+            ]),
+          ),
+        ),
+      );
 
   Widget _residentStatusAndEmergency() {
     if (!ResponsiveShell.isWebPreview(context)) {
@@ -213,7 +258,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
           ),
           const SizedBox(width: 13),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Emergency Alert', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+            Text('Emergency Alert', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
             Text('Alert your warden and parent', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.82), fontSize: 11)),
           ])),
@@ -325,19 +370,16 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
           ),
         ),
       );
-  Widget _stat(IconData icon, String label, String value) => Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xE603383A), border: Border.all(color: const Color(0x668AD7BF)), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Container(width: 37, height: 33, decoration: BoxDecoration(color: const Color(0x1F4ED2AA), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: AppTheme.tealMint, size: 20)), const SizedBox(height: 8), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)), Text(label, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10))]));
+  Widget _stat(IconData icon, String label, String value) => Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xE603383A), border: Border.all(color: const Color(0x668AD7BF)), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Container(width: 37, height: 33, decoration: BoxDecoration(color: const Color(0x1F4ED2AA), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: AppTheme.tealMint, size: 20)), const SizedBox(height: 8), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)), Text(label, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10))]));
   Widget _studentDrawer() => Drawer(backgroundColor: const Color(0xFF003B39), child: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
     Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xD0002625), border: Border.all(color: const Color(0xFF2D6966)), borderRadius: BorderRadius.circular(24)), child: Row(children: [CircleAvatar(radius: 26, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)), Text('Hostel Resident', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)), const SizedBox(height: 7), Text(_hostelName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 11, fontWeight: FontWeight.w700))]))])),
     const SizedBox(height: 16),
     _drawerTile(Icons.grid_view_rounded, 'Dashboard', () {}),
+    _drawerTile(Icons.notifications_rounded, 'Notifications', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsInboxScreen()))),
     _drawerTile(Icons.badge_outlined, 'Personal records', () => _personalRecords(context)),
-    _drawerTile(Icons.family_restroom_rounded, 'My guardians', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GuardiansScreen()))),
     _drawerTile(Icons.report_problem_outlined, 'Submit complaint', () => _complaint(context)),
-    _drawerTile(Icons.forum_outlined, 'My complaints & updates', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudentComplaintsScreen()))),
-    _drawerTile(Icons.sos_rounded, 'Emergency SOS', _openEmergency),
     _drawerTile(Icons.travel_explore_rounded, 'Find hostels', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudentSearchScreen()))),
-    _drawerTile(Icons.favorite_border_rounded, 'Favourite hostels', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FavouritesScreen()))),
-    _drawerTile(Icons.directions_bus_outlined, 'My transport', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransportScreen(parentView: false)))),
+    _drawerTile(Icons.logout_rounded, 'Request to leave hostel', () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaveHostelScreen(hostelName: _hostelName)))),
     _drawerTile(Icons.qr_code_scanner_rounded, 'Gate attendance', () => _attendance(context)),
     _drawerTile(Icons.bed_outlined, 'Submit Room/Bed Change Request', () => _roomsAndBeds(context)),
     _drawerTile(Icons.campaign_rounded, 'Hostel announcements', () => _announcements(context)),
@@ -1172,7 +1214,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (title.isNotEmpty) ...[
-        Text(title, style: GoogleFonts.playfairDisplay(fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
+        Text(title, style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
         const SizedBox(height: 14),
       ],
       Expanded(child: body),
@@ -1312,7 +1354,7 @@ class _HubFormState extends State<_HubForm> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 16),
-          child: Text(widget.title, style: GoogleFonts.playfairDisplay(fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
+          child: Text(widget.title, style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
         ),
         Container(
           padding: const EdgeInsets.all(16),
@@ -1470,8 +1512,8 @@ class _StudentChatContactsScreenState extends State<_StudentChatContactsScreen> 
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(_title, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-                          Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10.5)),
+                          Text(_title, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                          Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
                         ],
                       ),
                     ),
@@ -1790,8 +1832,8 @@ class _StudentChatScreenState extends State<_StudentChatScreen> {
               IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white), style: IconButton.styleFrom(backgroundColor: const Color(0x33000000), minimumSize: const Size(44, 44))),
               const SizedBox(width: 10),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(widget.label, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
-                Text(widget.recipientName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10.5)),
+                Text(widget.label, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
+                Text(widget.recipientName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
               ])),
               IconButton(onPressed: _load, tooltip: 'Refresh messages', icon: const Icon(Icons.refresh_rounded, color: AppTheme.tealMint)),
             ]),

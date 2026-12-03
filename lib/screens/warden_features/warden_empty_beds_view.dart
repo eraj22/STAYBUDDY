@@ -35,12 +35,12 @@ class WardenEmptyBedsView extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Expanded(
-                        child: Text('Room ${r['room_number']} • ${r['floor_label']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15)),
+                        child: Text('Room ${r['room_number']} • ${r['floor_label']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 16)),
                       ),
                       StatusChip('${roomBeds.length} free', color: FX.ok),
                     ]),
                     Text('${titleCase(r['room_type'])} • capacity ${r['capacity']}${r['monthly_rent'] != null ? ' • PKR ${r['monthly_rent']}/mo' : ''}',
-                        style: GoogleFonts.dmSans(fontSize: 12.5, color: FX.sub)),
+                        style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub)),
                     const SizedBox(height: 8),
                     Wrap(spacing: 6, runSpacing: 6, children: roomBeds.map((b) => Chip(avatar: const Icon(Icons.bed_outlined, size: 16), label: Text('${b['bed_number']}'))).toList()),
                     Align(

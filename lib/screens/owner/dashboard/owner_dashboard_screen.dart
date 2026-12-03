@@ -639,7 +639,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                         subtitle,
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withValues(alpha: 0.58),
-                          fontSize: 8.5,
+                          fontSize: 9,
                         ),
                       ),
                     ],
@@ -683,7 +683,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 _ownerInitial,
                 style: GoogleFonts.playfairDisplay(
                   color: Colors.white,
-                  fontSize: 21,
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -713,7 +713,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: _glassTextMuted,
-                    fontSize: 10.5,
+                    fontSize: 11,
                   ),
                 ),
               ],
@@ -840,7 +840,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   Text(
                     'Everything looks good today.',
                     style: GoogleFonts.playfairDisplay(
-                      fontSize: 25,
+                      fontSize: 24,
                       height: 1.15,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
@@ -879,7 +879,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               _ownerInitial,
               style: GoogleFonts.playfairDisplay(
                 color: Colors.white,
-                fontSize: 21,
+                fontSize: 22,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -1347,7 +1347,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   softWrap: true,
                   overflow: TextOverflow.visible,
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: _glassTextMuted,
                   ),
                 ),
@@ -1437,7 +1437,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                             Text(
                               'PKR ${_formatAmount(revenue)}',
                               style: GoogleFonts.dmSans(
-                                fontSize: 21,
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
@@ -1494,7 +1494,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                       Text(
                         'from last month',
                         style: GoogleFonts.dmSans(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           color: Colors.white.withOpacity(0.50),
                         ),
                       ),
@@ -1573,7 +1573,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
@@ -1586,7 +1586,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: _glassTextMuted,
                   ),
                 ),
@@ -1598,7 +1598,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
           Text(
             item['time'].toString(),
-            style: GoogleFonts.dmSans(fontSize: 9.5, color: _glassTextMuted),
+            style: GoogleFonts.dmSans(fontSize: 10, color: _glassTextMuted),
           ),
         ],
       ),
@@ -1625,7 +1625,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               Text(
                 title,
                 style: GoogleFonts.playfairDisplay(
-                  fontSize: 19,
+                  fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -1637,7 +1637,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 Text(
                   subtitle,
                   style: GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color: Colors.white70,
                   ),
                 ),

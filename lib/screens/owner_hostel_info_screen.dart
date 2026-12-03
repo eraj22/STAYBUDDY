@@ -1,4 +1,5 @@
 import 'owner_registration_resume.dart';
+import '../utils/validators.dart';
 import '../models/owner_registration_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -44,6 +45,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
     '_selectedType': _selectedType,
     '_selectedCity': _selectedCity,
     '_selectedArea': _selectedArea,
+    '_areaCtrl': _areaCtrl.text,
   };
   @override
   void restoreDraftFields(Map<String, dynamic> d) {
@@ -65,7 +67,9 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
     if (d.containsKey('_selectedArea')) {
       _selectedArea = d['_selectedArea'] as String?;
     }
-    // StayBuddy currently operates in Islamabad only.
+    if (d.containsKey('_areaCtrl')) {
+      _areaCtrl.text = d['_areaCtrl'] as String? ?? '';
+    }
     if (!_availableCities.contains(_selectedCity)) {
       _selectedCity = _availableCities.first;
       _selectedArea = null;
@@ -82,6 +86,9 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   final _nameCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  /// Area typed by hand for cities without a sector list (all but Islamabad).
+  final _areaCtrl = TextEditingController();
+  final _areaFocus = FocusNode();
 
   final _nameFocus = FocusNode();
   final _addressFocus = FocusNode();
@@ -91,12 +98,10 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   String? _selectedArea;
   String? _error;
 
-  /// Cities owners can register in right now. StayBuddy is launching in
-  /// Islamabad; add cities here (with their areas in [_cityAreas]) to expand.
-  static const List<String> _availableCities = ['Islamabad'];
+  /// Pakistani cities for the drop-down. Only Islamabad has a sector list
+  /// ([_cityAreas]); for the others the owner types the area.
+  static const List<String> _availableCities = _pakistanCities;
 
-  /// Full list kept for the planned expansion to other cities.
-  // ignore: unused_field
   static const List<String> _pakistanCities = [
     'Abbottabad',
     'Attock',
@@ -354,6 +359,8 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
 
     _nameCtrl.dispose();
     _cityCtrl.dispose();
+    _areaCtrl.dispose();
+    _areaFocus.dispose();
     _addressCtrl.dispose();
 
     _nameFocus.dispose();
@@ -372,6 +379,8 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
     final name = _nameCtrl.text.trim();
     final city = _cityCtrl.text.trim();
     final address = _addressCtrl.text.trim();
+    final hasSectors = _cityAreas.containsKey(_selectedCity);
+    final area = hasSectors ? (_selectedArea ?? '') : _areaCtrl.text.trim();
 
     if (name.isEmpty ||
         city.isEmpty ||
@@ -381,6 +390,11 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
         _error = 'Please fill all fields and select a hostel type.';
       });
 
+      return;
+    }
+    final areaError = hasSectors ? null : Validators.place(area, label: 'area');
+    if (areaError != null) {
+      setState(() => _error = areaError);
       return;
     }
 
@@ -398,7 +412,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
           hostelName: name,
           hostelType: _selectedType!,
           city: city,
-          area: _selectedArea ?? '',
+          area: area,
           address: address,
         ),
       ),
@@ -623,10 +637,21 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
 
           const SizedBox(height: 14),
 
-          _buildLabel('Area / Sector'),
+          _buildLabel(_cityAreas.containsKey(_selectedCity) ? 'Area / Sector' : 'Area'),
 
           const SizedBox(height: 7),
 
+          if (!_cityAreas.containsKey(_selectedCity))
+            _field(
+              ctrl: _areaCtrl,
+              focusNode: _areaFocus,
+              hint: 'Type your area, e.g. Gulberg III',
+              icon: Icons.map_outlined,
+              capitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              nextFocus: _addressFocus,
+            )
+          else
           _selectionField(
             value: _selectedArea,
             hint: _selectedCity == null
@@ -732,7 +757,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                 'Step 3 of 9 · Basic hostel details',
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.52),
-                  fontSize: 9.7,
+                  fontSize: 10,
                 ),
               ),
             ],
@@ -751,7 +776,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
       text,
       style: GoogleFonts.dmSans(
         color: Colors.white.withOpacity(0.90),
-        fontSize: 11.5,
+        fontSize: 12,
         fontWeight: FontWeight.w700,
       ),
     );
@@ -893,7 +918,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.dmSans(
                 color: Colors.white.withOpacity(0.48),
-                fontSize: 8.3,
+                fontSize: 8,
                 height: 1.3,
               ),
             ),
@@ -964,7 +989,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.dmSans(
                             color: const Color(0xFF062F32),
-                            fontSize: 14.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1049,7 +1074,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                   }
                 },
             style: GoogleFonts.dmSans(
-              fontSize: 14.5,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
 
               // Input text DARK.
@@ -1059,7 +1084,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
               hintText: hint,
               hintStyle: GoogleFonts.dmSans(
                 color: const Color(0xFF889897),
-                fontSize: 12.3,
+                fontSize: 12,
               ),
 
               // Icon remains DARK TEAL.
@@ -1111,7 +1136,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
               _error!,
               style: GoogleFonts.dmSans(
                 color: const Color(0xFFFFB5B5),
-                fontSize: 10.3,
+                fontSize: 10,
                 height: 1.4,
               ),
             ),
@@ -1161,7 +1186,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                   'Hostel location comes next',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1172,7 +1197,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                   'Mark the hostel building, gate and entrance on the map in the next step.',
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.56),
-                    fontSize: 9.3,
+                    fontSize: 9,
                     height: 1.4,
                   ),
                 ),
@@ -1216,7 +1241,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),

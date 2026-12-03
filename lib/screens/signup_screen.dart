@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../theme.dart';
+import '../utils/validators.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'discover_hostel_home_page.dart';
@@ -18,6 +20,7 @@ class _SignupScreenState extends State<SignupScreen>
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _loading = false;
+  String? _gender; // 'male' or 'female'
 
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
@@ -68,12 +71,15 @@ class _SignupScreenState extends State<SignupScreen>
       _showMessage('Please fill in all fields.', error: true);
       return;
     }
-    if (!email.contains('@') || !email.contains('.')) {
-      _showMessage('Please enter a valid email address.', error: true);
+    final problem = Validators.personName(name, label: 'Full name') ??
+        Validators.email(email) ??
+        Validators.password(password);
+    if (problem != null) {
+      _showMessage(problem, error: true);
       return;
     }
-    if (password.length < 8) {
-      _showMessage('Password must be at least 8 characters.', error: true);
+    if (_gender == null) {
+      _showMessage('Please choose Male or Female.', error: true);
       return;
     }
     if (password != confirm) {
@@ -88,6 +94,7 @@ class _SignupScreenState extends State<SignupScreen>
         email,
         password,
         role: 'student',
+        gender: _gender,
       );
 
       if (!mounted) return;
@@ -241,7 +248,14 @@ class _SignupScreenState extends State<SignupScreen>
                             controller: _nameCtrl,
                             hint: 'Full name',
                             icon: Icons.person_outline_rounded,
+                            formatters: Validators.nameFormatters,
                           ),
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            Expanded(child: _genderChip('male', 'Male', Icons.male_rounded)),
+                            const SizedBox(width: 10),
+                            Expanded(child: _genderChip('female', 'Female', Icons.female_rounded)),
+                          ]),
                           const SizedBox(height: 12),
                           _buildField(
                             controller: _emailCtrl,
@@ -254,6 +268,7 @@ class _SignupScreenState extends State<SignupScreen>
                             hint: 'Password',
                             icon: Icons.lock_outline_rounded,
                             obscure: _obscurePassword,
+                            helper: Validators.passwordHint,
                             suffix: IconButton(
                               icon: Icon(
                                 _obscurePassword
@@ -350,12 +365,54 @@ class _SignupScreenState extends State<SignupScreen>
     );
   }
 
+  Widget _genderChip(String value, String label, IconData icon) {
+    final selected = _gender == value;
+    return InkWell(
+      onTap: () => setState(() => _gender = value),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.teal : AppTheme.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? AppTheme.tealMint : AppTheme.border, width: selected ? 1 : 0.5),
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 18, color: selected ? Colors.white : AppTheme.textMuted),
+          const SizedBox(width: 6),
+          Text(label, style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: selected ? Colors.white : AppTheme.textPrimary)),
+        ]),
+      ),
+    );
+  }
+
   Widget _buildField({
     required TextEditingController controller,
     required String hint,
     required IconData icon,
     bool obscure = false,
     Widget? suffix,
+    String? helper,
+    List<TextInputFormatter>? formatters,
+  }) {
+    final field = _buildFieldBox(controller: controller, hint: hint, icon: icon, obscure: obscure, suffix: suffix, formatters: formatters);
+    if (helper == null) return field;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      field,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+        child: Text(helper, style: GoogleFonts.dmSans(color: Colors.white.withOpacity(0.6), fontSize: 11)),
+      ),
+    ]);
+  }
+
+  Widget _buildFieldBox({
+    required TextEditingController controller,
+    required String hint,
+    required IconData icon,
+    bool obscure = false,
+    Widget? suffix,
+    List<TextInputFormatter>? formatters,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -366,6 +423,7 @@ class _SignupScreenState extends State<SignupScreen>
       child: TextField(
         controller: controller,
         obscureText: obscure,
+        inputFormatters: formatters,
         style: GoogleFonts.dmSans(fontSize: 14, color: AppTheme.textPrimary),
         decoration: InputDecoration(
           hintText: hint,

@@ -469,7 +469,7 @@ class _ParentAnnouncementsScreenState
             description,
             style: GoogleFonts.dmSans(
               color: Colors.white60,
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.5,
             ),
           ),

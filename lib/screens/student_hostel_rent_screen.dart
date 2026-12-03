@@ -177,7 +177,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
                             textAlign: TextAlign.center,
                             style: GoogleFonts.dmSans(
                               color: Colors.white,
-                              fontSize: 19,
+                              fontSize: 20,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -301,7 +301,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
         }
       }
       pdf.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4.landscape, build: (_) => [
-        pw.Text('StayBuddy - Hostel Rent History', style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold)),
+        pw.Text('StayBuddy - Hostel Rent History', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
         pw.Text('${widget.hostelName}  |  Student: ${student?['name'] ?? 'Student'}'),
         pw.Text('Generated: ${_fullDateTime(DateTime.now().toIso8601String())}'),
@@ -357,7 +357,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
         ];
       }).toList();
       pdf.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4.landscape, build: (_) => [
-        pw.Text('StayBuddy - Hostel Rent Payment Receipt', style: pw.TextStyle(fontSize: 21, fontWeight: pw.FontWeight.bold)),
+        pw.Text('StayBuddy - Hostel Rent Payment Receipt', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
         pw.Text('${widget.hostelName}  |  Student: ${student?['name'] ?? 'Student'}'),
         pw.SizedBox(height: 14),
@@ -519,7 +519,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
             _unpaidView ? 'Unpaid months (${invoices.length})' : 'Monthly invoices',
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -590,7 +590,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
               'Rent summary',
               style: GoogleFonts.dmSans(
                 color: Colors.white,
-                fontSize: 15,
+                fontSize: 16,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -851,7 +851,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
                 text,
                 style: GoogleFonts.dmSans(
                   color: const Color(0xFFB7D8D4),
-                  fontSize: 10.5,
+                  fontSize: 11,
                 ),
               ),
             ),

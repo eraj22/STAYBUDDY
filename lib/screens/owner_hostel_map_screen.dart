@@ -553,7 +553,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                     message,
                     style: GoogleFonts.dmSans(
                       color: Colors.white,
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -731,7 +731,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.dmSans(
                                       color: Colors.white.withOpacity(0.88),
-                                      fontSize: 11.5,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -899,7 +899,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                         controller: _searchCtrl,
                         focusNode: _searchFocus,
                         style: GoogleFonts.dmSans(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: const Color(0xFF062F32),
                           fontWeight: FontWeight.w700,
                         ),
@@ -1078,7 +1078,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white.withOpacity(0.48),
-                        fontSize: 8.5,
+                        fontSize: 9,
                       ),
                     ),
                   ],
@@ -1129,7 +1129,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
             widget.onSave == null ? 'Step 4' : 'Edit location',
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 9.5,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1278,7 +1278,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: Colors.white,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -1295,7 +1295,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.52),
-                          fontSize: 8.8,
+                          fontSize: 9,
                         ),
                       ),
                     ],
@@ -1326,7 +1326,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                           'Set',
                           style: GoogleFonts.dmSans(
                             color: const Color(0xFF78D9B5),
-                            fontSize: 8.5,
+                            fontSize: 9,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -1367,7 +1367,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 10.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1421,7 +1421,7 @@ class _OwnerHostelMapScreenState extends State<OwnerHostelMapScreen>
                           ? 'Saving…'
                           : 'Save location',
                       style: GoogleFonts.dmSans(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

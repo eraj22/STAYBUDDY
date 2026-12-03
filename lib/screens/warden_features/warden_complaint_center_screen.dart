@@ -178,7 +178,7 @@ class _WardenComplaintCenterScreenState extends State<WardenComplaintCenterScree
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, color: color, size: 18),
           const SizedBox(height: 4),
-          Text(value, style: GoogleFonts.dmSans(fontSize: 17, fontWeight: FontWeight.w800)),
+          Text(value, style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w800)),
           Text(label, style: GoogleFonts.dmSans(fontSize: 11, color: FX.sub)),
         ]),
       );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/forgot_password_dialog.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
@@ -439,7 +440,7 @@ class _WardenLoginScreenState
                   Colors.white.withOpacity(
                 0.74,
               ),
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               fontWeight:
                   FontWeight.w500,
@@ -736,6 +737,7 @@ class _WardenLoginScreenState
               },
             ),
           ),
+          ForgotPasswordLink(emailController: _emailCtrl),
 
           // ===============================================================
           // ERROR
@@ -815,7 +817,7 @@ class _WardenLoginScreenState
                               'Sign In',
                               style:
                                   GoogleFonts.dmSans(
-                                fontSize: 15,
+                                fontSize: 16,
                                 fontWeight:
                                     FontWeight
                                         .w800,
@@ -898,7 +900,7 @@ class _WardenLoginScreenState
                           .withOpacity(
                         0.60,
                       ),
-                      fontSize: 9.7,
+                      fontSize: 10,
                       height: 1.35,
                     ),
                   ),
@@ -922,7 +924,7 @@ class _WardenLoginScreenState
       text,
       style:
           GoogleFonts.dmSans(
-        fontSize: 11.5,
+        fontSize: 12,
         fontWeight:
             FontWeight.w700,
         color:
@@ -1003,7 +1005,7 @@ class _WardenLoginScreenState
           // ============================================================
 
           style: GoogleFonts.dmSans(
-            fontSize: 13.5,
+            fontSize: 14,
             fontWeight: FontWeight.w500,
             color: const Color(
               0xFF161616,

@@ -323,7 +323,7 @@ class _AddWardenScreenState
                         TextAlign.center,
                     style: GoogleFonts
                         .playfairDisplay(
-                      fontSize: 23,
+                      fontSize: 24,
                       fontWeight:
                           FontWeight.w700,
                       color: AppTheme
@@ -624,7 +624,7 @@ class _AddWardenScreenState
                   label,
                   style:
                       GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color:
                         AppTheme
                             .textMuted,
@@ -949,7 +949,7 @@ class _AddWardenScreenState
                                       GoogleFonts
                                           .dmSans(
                                     fontSize:
-                                        11.5,
+                                        12,
                                     height:
                                         1.5,
                                     color:
@@ -1138,7 +1138,7 @@ class _AddWardenScreenState
             'Add Warden',
             style: GoogleFonts
                 .playfairDisplay(
-              fontSize: 29,
+              fontSize: 28,
               fontWeight:
                   FontWeight.w700,
               color: Colors.white,
@@ -1153,7 +1153,7 @@ class _AddWardenScreenState
             widget.hostelName,
             style:
                 GoogleFonts.dmSans(
-              fontSize: 12.5,
+              fontSize: 13,
               color: Colors.white
                   .withOpacity(
                 0.70,
@@ -1177,7 +1177,7 @@ class _AddWardenScreenState
           title,
           style:
               GoogleFonts.dmSans(
-            fontSize: 15,
+            fontSize: 16,
             fontWeight:
                 FontWeight.w700,
             color:
@@ -1191,7 +1191,7 @@ class _AddWardenScreenState
           subtitle,
           style:
               GoogleFonts.dmSans(
-            fontSize: 11.5,
+            fontSize: 12,
             height: 1.45,
             color:
                 AppTheme.textMuted,
@@ -1270,7 +1270,7 @@ class _AddWardenScreenState
                   'Warden access is restricted to this hostel',
                   style:
                       GoogleFonts.dmSans(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     color:
                         AppTheme
                             .textMuted,
@@ -1432,7 +1432,7 @@ class _AddWardenScreenState
                     style:
                         GoogleFonts
                             .dmSans(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight:
                           FontWeight
                               .w600,
@@ -1481,7 +1481,7 @@ class _AddWardenScreenState
       textInputAction:
           TextInputAction.next,
       style: GoogleFonts.dmSans(
-        fontSize: 12.5,
+        fontSize: 13,
         color:
             AppTheme.textPrimary,
       ),
@@ -1499,13 +1499,13 @@ class _AddWardenScreenState
             AppTheme.card,
         labelStyle:
             GoogleFonts.dmSans(
-          fontSize: 11.5,
+          fontSize: 12,
           color:
               AppTheme.textMuted,
         ),
         hintStyle:
             GoogleFonts.dmSans(
-          fontSize: 11.5,
+          fontSize: 12,
           color:
               AppTheme.textMuted
                   .withOpacity(

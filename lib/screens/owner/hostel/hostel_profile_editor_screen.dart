@@ -617,7 +617,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
                       'Hostel address',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1336,7 +1336,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
                 _sections[_sectionName]?.$1 ?? 'Basic & Contact Details',
                 style: GoogleFonts.playfairDisplay(
                   color: Colors.white,
-                  fontSize: 25,
+                  fontSize: 24,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1344,7 +1344,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
                 _sections[_sectionName]?.$3 ?? 'Update your hostel details',
                 style: GoogleFonts.dmSans(
                   color: Colors.white70,
-                  fontSize: 10.5,
+                  fontSize: 11,
                 ),
               ),
             ],
@@ -1376,14 +1376,14 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
               Text(
                 title,
                 style: GoogleFonts.dmSans(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
               ),
               Text(
                 subtitle,
-                style: GoogleFonts.dmSans(fontSize: 9.5, color: Colors.white70),
+                style: GoogleFonts.dmSans(fontSize: 10, color: Colors.white70),
               ),
             ],
           ),
@@ -1696,7 +1696,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
                             ? 'Tap around building, gate and entrance (minimum 3 corners).'
                             : '${_attendanceBoundary.length} boundary corners saved',
                         style: GoogleFonts.dmSans(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           color: AppTheme.textMuted,
                         ),
                       ),
@@ -1772,7 +1772,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
       ),
       Text(
         label,
-        style: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 9.5),
+        style: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 10),
       ),
     ],
   );
@@ -1830,7 +1830,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
     child: SwitchListTile.adaptive(
       title: Text(
         title,
-        style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 12.5),
+        style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 13),
       ),
       value: _flag(key),
       activeColor: AppTheme.teal,

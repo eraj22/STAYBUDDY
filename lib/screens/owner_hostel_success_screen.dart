@@ -281,7 +281,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
               textAlign: TextAlign.center,
               style: GoogleFonts.playfairDisplay(
                 color: Colors.white,
-                fontSize: 31,
+                fontSize: 32,
                 height: 1.05,
                 fontWeight: FontWeight.w700,
               ),
@@ -410,7 +410,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                     textAlign: TextAlign.center,
                     style: GoogleFonts.dmSans(
                       color: Colors.white.withOpacity(0.34),
-                      fontSize: 8.5,
+                      fontSize: 9,
                     ),
                   ),
                 ),
@@ -555,7 +555,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -568,7 +568,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: AppTheme.tealMint,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -581,7 +581,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.dmSans(
                       color: Colors.white.withOpacity(0.44),
-                      fontSize: 8.5,
+                      fontSize: 9,
                     ),
                   ),
                 ],
@@ -633,7 +633,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                 'Your hostel is live',
                 style: GoogleFonts.dmSans(
                   color: Colors.white,
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -716,7 +716,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.dmSans(
               color: Colors.white,
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -730,7 +730,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.43),
-              fontSize: 7.8,
+              fontSize: 8,
               height: 1.3,
             ),
           ),

@@ -555,7 +555,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
-            child: Text('${hostel!['address'] ?? ''}', style: GoogleFonts.dmSans(fontSize: 12.5, color: AppTheme.textSecondary)),
+            child: Text('${hostel!['address'] ?? ''}', style: GoogleFonts.dmSans(fontSize: 13, color: AppTheme.textSecondary)),
           ),
           FilledButton.tonalIcon(onPressed: _openDirections, icon: const Icon(Icons.directions_rounded, size: 18), label: const Text('Directions')),
         ]),
@@ -586,7 +586,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                     Text('${h['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
                     Text('${h['area'] ?? h['city'] ?? ''}', maxLines: 1, style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textSecondary)),
                     const SizedBox(height: 4),
-                    Text(priceLabel(h), style: GoogleFonts.dmSans(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+                    Text(priceLabel(h), style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.teal)),
                   ]),
                 ),
               ]),
@@ -689,7 +689,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
     return Text(
       text,
       style: GoogleFonts.dmSans(
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w700,
         color: AppTheme.textPrimary,
       ),
@@ -960,7 +960,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                     Text(
                       'Book Now',
                       style: GoogleFonts.dmSans(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

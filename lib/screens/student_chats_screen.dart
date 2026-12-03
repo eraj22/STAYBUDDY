@@ -241,7 +241,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
       IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white), style: IconButton.styleFrom(backgroundColor: Colors.white.withOpacity(.09))),
       const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Messages', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19)),
+        Text('Messages', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20)),
         Text(widget.hostelName, style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 11)),
       ])),
       IconButton(onPressed: _loadingContacts ? null : _loadContacts, tooltip: 'Refresh contacts', icon: const Icon(Icons.refresh_rounded, color: AppTheme.tealMint)),
@@ -252,7 +252,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
     margin: const EdgeInsets.fromLTRB(10, 0, 8, 10),
     decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(22)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 4), child: Text('Your contacts', style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 17))),
+      Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 4), child: Text('Your contacts', style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 18))),
       Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 13), child: Text('Parents, hostel staff and roommates', style: GoogleFonts.dmSans(color: _muted, fontSize: 11))),
       if (_loadingContacts) const Expanded(child: Center(child: CircularProgressIndicator(color: AppTheme.tealMint)))
       else if (_error != null && _contacts.isEmpty) Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(18), child: Text(_error!, textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: _muted)))))
@@ -288,7 +288,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
   Widget _welcome() => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
     Container(width: 72, height: 72, decoration: const BoxDecoration(color: Color(0x224BD0AE), shape: BoxShape.circle), child: const Icon(Icons.forum_rounded, color: AppTheme.tealMint, size: 32)),
     const SizedBox(height: 16),
-    Text('A little closer, wherever you are.', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+    Text('A little closer, wherever you are.', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
     const SizedBox(height: 6),
     Text('Choose someone from your contacts to start chatting.', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12)),
   ]));
@@ -314,7 +314,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
         if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: GoogleFonts.dmSans(color: Colors.red.shade700, fontSize: 11))),
         Expanded(child: _opening || _loadingMessages
           ? const Center(child: CircularProgressIndicator(color: AppTheme.tealMint))
-          : _messages.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, color: const Color(0xFF61BFA5), size: 34), const SizedBox(height: 12), Text('Start the conversation', style: GoogleFonts.dmSans(color: _ink, fontSize: 15, fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text(type == 'roommates' ? 'Share a note with your hostelmates.' : 'Send the first message.', style: GoogleFonts.dmSans(color: _muted, fontSize: 11))]))
+          : _messages.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, color: const Color(0xFF61BFA5), size: 34), const SizedBox(height: 12), Text('Start the conversation', style: GoogleFonts.dmSans(color: _ink, fontSize: 16, fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text(type == 'roommates' ? 'Share a note with your hostelmates.' : 'Send the first message.', style: GoogleFonts.dmSans(color: _muted, fontSize: 11))]))
           : ListView.builder(controller: _scroll, padding: const EdgeInsets.fromLTRB(18, 15, 18, 12), itemCount: _messages.length, itemBuilder: (_, index) => Column(children: [if (_showDay(index)) _dateSeparator(_messageDate(_messages[index])), _bubble(_messages[index])]))),
         ChatComposer(onSendText: _sendText, onSendVoice: _sendVoice, onSendAttachments: _sendAttachments, sending: _sending, hint: 'Write a message…', lightSurface: true),
       ]),

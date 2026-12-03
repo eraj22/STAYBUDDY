@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/forgot_password_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -278,7 +279,14 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
 
     final keyboardOpen = keyboardHeight > 0;
 
-    return ResponsiveShell(
+    // The phone's Back button goes to the role screen (same as the on-screen
+    // back arrow) instead of closing the app on an empty page.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack();
+      },
+      child: ResponsiveShell(
       child: Scaffold(
         resizeToAvoidBottomInset: true,
         backgroundColor: Colors.transparent,
@@ -350,6 +358,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -412,7 +421,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
             'Sign in to manage your hostel workspace',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.74),
-              fontSize: 13.5,
+              fontSize: 14,
               height: 1.4,
               fontWeight: FontWeight.w500,
             ),
@@ -603,6 +612,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
               ),
             ),
           ),
+          ForgotPasswordLink(emailController: _emailCtrl),
 
           // ===============================================================
           // ERROR
@@ -662,7 +672,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
                     'Secure access to your hostel management account.',
                     style: GoogleFonts.dmSans(
                       color: Colors.white.withOpacity(0.60),
-                      fontSize: 9.7,
+                      fontSize: 10,
                       height: 1.35,
                     ),
                   ),
@@ -683,7 +693,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
     return Text(
       text,
       style: GoogleFonts.dmSans(
-        fontSize: 11.5,
+        fontSize: 12,
         fontWeight: FontWeight.w700,
         color: Colors.white.withOpacity(0.92),
       ),
@@ -746,7 +756,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
 
             // Typed input = BLACK
             style: GoogleFonts.dmSans(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w500,
               color: const Color(0xFF171A1A),
             ),
@@ -865,7 +875,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
                   Text(
                     'Sign In',
                     style: GoogleFonts.dmSans(
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -889,7 +899,7 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
         label: Text(
           'New Owner? Register Here',
           style: GoogleFonts.dmSans(
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
         ),

@@ -8,7 +8,9 @@ const SCRYPT_PARALLELIZATION = 1;
 const KEY_LENGTH = 64;
 
 function isPassword(value) {
-  return typeof value === "string" && value.length >= 8;
+  // One rule for every sign-up, reset and password change: 8+ characters with
+  // at least one letter and one number.
+  return typeof value === "string" && value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value);
 }
 
 async function hashPassword(password) {

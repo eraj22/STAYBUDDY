@@ -262,7 +262,7 @@ class _AiRoomSearchScreenState extends State<AiRoomSearchScreen>
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_selectedId ?? '',
-                style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
+                style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w700, color: color)),
             Text('${p['gender'] ?? ''}  ·  ${p['department'] ?? ''}  ·  ${p['university'] ?? ''}',
                 style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
           ])),

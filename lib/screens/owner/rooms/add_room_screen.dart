@@ -357,7 +357,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                   '${_currentStep + 1} of $_totalSteps',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -386,7 +386,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
           Text(
             _stepSubtitle,
             style: GoogleFonts.dmSans(
-              fontSize: 11.5,
+              fontSize: 12,
               color: Colors.white.withOpacity(0.62),
             ),
           ),
@@ -865,7 +865,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
@@ -952,7 +952,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                     Text(
                       'Total Beds',
                       style: GoogleFonts.dmSans(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
@@ -963,7 +963,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                     Text(
                       'Maximum 6 beds',
                       style: GoogleFonts.dmSans(
-                        fontSize: 8.5,
+                        fontSize: 9,
                         color: Colors.white.withOpacity(0.43),
                       ),
                     ),
@@ -993,7 +993,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                 child: Text(
                   '$_totalBeds',
                   style: GoogleFonts.dmSans(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.tealMint,
                   ),
@@ -1110,7 +1110,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dmSans(
-                              fontSize: 9.5,
+                              fontSize: 10,
                               height: 1.2,
                               fontWeight: FontWeight.w600,
                               color: enabled
@@ -1245,7 +1245,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                     child: Text(
                       item,
                       style: GoogleFonts.dmSans(
-                        fontSize: 8.5,
+                        fontSize: 9,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.tealMint,
                       ),
@@ -1299,7 +1299,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
                 child: Text(
                   'Everything looks ready. Tap Create Room to add this room to ${widget.hostelName}.',
                   style: GoogleFonts.dmSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     height: 1.4,
                     color: Colors.white.withOpacity(0.70),
                   ),
@@ -1388,7 +1388,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.dmSans(
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
               ),
@@ -1507,7 +1507,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
           child: Text(
             text,
             style: GoogleFonts.dmSans(
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w800,
               color: Colors.white,
             ),

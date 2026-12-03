@@ -214,7 +214,7 @@ class _StudentMessTimetableScreenState
                       'Weekly mess timetable',
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -352,7 +352,7 @@ class _StudentMessTimetableScreenState
                 dish.isEmpty ? 'Menu not posted yet' : dish,
                 style: GoogleFonts.dmSans(
                   color: Colors.white,
-                  fontSize: 11.5,
+                  fontSize: 12,
                   height: 1.35,
                 ),
               ),
@@ -364,7 +364,7 @@ class _StudentMessTimetableScreenState
                 textAlign: TextAlign.end,
                 style: GoogleFonts.dmSans(
                   color: const Color(0xFFB7D8D4),
-                  fontSize: 9.5,
+                  fontSize: 10,
                   height: 1.35,
                 ),
               ),

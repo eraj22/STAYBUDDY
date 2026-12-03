@@ -22,7 +22,6 @@ import 'owner/wardens/owner_wardens_screen.dart';
 import 'student_bed_availability_screen.dart';
 import 'student_features/favourites_screen.dart';
 import 'student_features/student_complaints_screen.dart';
-import 'student_features/student_emergency_screen.dart';
 import 'student_features/student_search_screen.dart';
 
 /// The authenticated StayBuddy AI assistant. The backend supplies the RAG
@@ -248,7 +247,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     try {
       final result = await _api.sendChatMessage(
         sessionId: sessionId,
-        message: _language == 'ur' ? 'Please reply in Urdu (اردو). $text' : text,
+        message: text,
         requestId: requestId,
         provider: _provider,
         client: client,
@@ -472,19 +471,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ])),
         ]),
         actions: [
-          if (_role == 'student')
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: FilledButton(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudentEmergencyScreen())),
-                style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(0, 34)),
-                child: const Text('SOS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
-              ),
-            ),
-          TextButton(
+          // The app is in English; the assistant answers in the language the
+          // user writes in. This switch only picks the language for speaking.
+          TextButton.icon(
             onPressed: () => setState(() => _language = _language == 'en' ? 'ur' : 'en'),
             style: TextButton.styleFrom(foregroundColor: Colors.white),
-            child: Text(_language == 'en' ? 'EN | اردو' : 'اردو | EN', style: const TextStyle(fontWeight: FontWeight.w700)),
+            icon: const Icon(Icons.mic_none_rounded, size: 16),
+            label: Text(_language == 'en' ? 'EN' : 'اردو', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
           if (_role != null)
             Builder(builder: (buttonContext) => IconButton(
@@ -597,7 +590,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         child: Row(children: [
           const Icon(Icons.info_outline_rounded, color: Color(0xFFFFB1A8), size: 18),
           const SizedBox(width: 9),
-          Expanded(child: Text(_error!, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11.5, height: 1.35))),
+          Expanded(child: Text(_error!, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, height: 1.35))),
         ]),
       );
 
@@ -613,7 +606,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           child: Row(children: [
             Container(width: 29, height: 29, decoration: BoxDecoration(color: AppTheme.tealMint.withOpacity(.13), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.verified_user_outlined, size: 16, color: AppTheme.tealMint)),
             const SizedBox(width: 10),
-            Expanded(child: Text('Answers use only records you are authorized to access.', style: GoogleFonts.dmSans(fontSize: 11.5, height: 1.3, color: Colors.white.withOpacity(.92)))),
+            Expanded(child: Text('Answers use only records you are authorized to access.', style: GoogleFonts.dmSans(fontSize: 12, height: 1.3, color: Colors.white.withOpacity(.92)))),
           ]),
         ),
       );
@@ -649,7 +642,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               child: Text(roleLabel, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
             ),
             const SizedBox(height: 12),
-            Text('How can I help?', style: GoogleFonts.dmSans(fontSize: 25, fontWeight: FontWeight.w800, color: Colors.white)),
+            Text('How can I help?', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
             const SizedBox(height: 7),
             Text('Ask about StayBuddy or your own authorized records.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 13, height: 1.4)),
             const SizedBox(height: 25),
@@ -666,7 +659,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 ),
                 onPressed: () { _composer.text = item; _send(); },
-                child: Text(item, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                child: Text(item, textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w600)),
               )).toList(),
             ),
           ]),
@@ -733,7 +726,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               style: action['urgent'] == true
                   ? OutlinedButton.styleFrom(foregroundColor: Colors.white, backgroundColor: Colors.red.shade700, side: BorderSide.none)
                   : OutlinedButton.styleFrom(foregroundColor: Colors.white, backgroundColor: AppTheme.teal.withOpacity(.55), side: const BorderSide(color: AppTheme.tealMint)),
-              icon: Icon(action['urgent'] == true ? Icons.sos_rounded : Icons.verified_user_outlined, size: 16),
+              icon: const Icon(Icons.verified_user_outlined, size: 16),
               label: Text(action['label']?.toString() ?? 'Confirm action'),
             )).toList()),
           ],

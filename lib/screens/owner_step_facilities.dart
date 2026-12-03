@@ -377,16 +377,6 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
             ],
           ),
         ),
-        OutlinedButton.icon(
-          onPressed: _addRoomFacility,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppTheme.tealMint,
-            side: const BorderSide(color: AppTheme.tealMint),
-            minimumSize: const Size(double.infinity, 46),
-          ),
-          icon: const Icon(Icons.add),
-          label: const Text('Add facility to this room'),
-        ),
         const SizedBox(height: 16),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
@@ -814,7 +804,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
         Text(
           'Facilities &\nAmenities',
           style: GoogleFonts.playfairDisplay(
-            fontSize: 35,
+            fontSize: 36,
             height: 1.03,
             fontWeight: FontWeight.w700,
             color: Colors.white,
@@ -827,7 +817,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
           'Choose the facilities available at your hostel.',
           style: GoogleFonts.dmSans(
             color: Colors.white.withOpacity(0.70),
-            fontSize: 12.5,
+            fontSize: 13,
             height: 1.4,
           ),
         ),
@@ -984,7 +974,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                 softWrap: true,
                 style: GoogleFonts.playfairDisplay(
                   color: Colors.white,
-                  fontSize: 19,
+                  fontSize: 20,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -996,7 +986,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                 softWrap: true,
                 style: GoogleFonts.dmSans(
                   color: Colors.white.withOpacity(0.50),
-                  fontSize: 8.8,
+                  fontSize: 9,
                 ),
               ),
             ],
@@ -1078,7 +1068,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.46),
-                    fontSize: 8.3,
+                    fontSize: 8,
                   ),
                 ),
               ],
@@ -1282,7 +1272,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                       name,
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
-                        fontSize: 9.5,
+                        fontSize: 10,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1421,7 +1411,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
               hintText: 'Add another facility',
               hintStyle: GoogleFonts.dmSans(
                 color: const Color(0xFF81908F),
-                fontSize: 10.5,
+                fontSize: 11,
               ),
               prefixIcon: Icon(
                 Icons.add_circle_outline_rounded,
@@ -1506,7 +1496,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                 'Next: Mess & Food',
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),

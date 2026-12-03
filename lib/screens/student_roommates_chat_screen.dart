@@ -142,7 +142,7 @@ class _StudentRoommatesChatScreenState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Chat with Roommates', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-                              Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10.5)),
+                              Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
                             ],
                           ),
                         ),
@@ -174,7 +174,7 @@ class _StudentRoommatesChatScreenState
                                     children: [
                                       Icon(Icons.groups_rounded, size: 42, color: AppTheme.tealMint.withOpacity(.8)),
                                       const SizedBox(height: 12),
-                                      Text('Start the roommate conversation', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                                      Text('Start the roommate conversation', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
                                       const SizedBox(height: 6),
                                       Text('Messages are shared with students in your hostel.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12)),
                                     ],
@@ -267,7 +267,7 @@ class _StudentRoommatesChatScreenState
               Text(name, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 10, fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
             ],
-            Text(message['body']?.toString() ?? '', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12.5, height: 1.4)),
+            Text(message['body']?.toString() ?? '', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, height: 1.4)),
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerRight,
