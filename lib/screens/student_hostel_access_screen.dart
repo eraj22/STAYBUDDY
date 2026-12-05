@@ -8,6 +8,8 @@ import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'student_hostel_hub_screen.dart';
+import '../widgets/web_centered.dart';
+import '../widgets/web_ink.dart';
 
 /// Internal student landing page. It is opened only when the backend reports
 /// a confirmed booking with an assigned room. All displayed values come from
@@ -83,6 +85,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: .48,
           tintColor: AppTheme.tealDeep,
@@ -106,7 +109,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
 
   Widget _content() {
     return RefreshIndicator(
-      color: AppTheme.teal,
+      color: WebInk.accent(context),
       onRefresh: _loadAccess,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
@@ -116,16 +119,16 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
               Expanded(
                 child: Text(
                   'My Hostel',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     fontSize: 28,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                    color: WebInk.primary(context),
                   ),
                 ),
               ),
               IconButton(
                 onPressed: _logout,
-                icon: const Icon(Icons.logout_rounded, color: AppTheme.teal),
+                icon: Icon(Icons.logout_rounded, color: WebInk.accent(context)),
               ),
             ],
           ),
@@ -134,7 +137,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
             'Internal access is unlocked for your confirmed room assignment.',
             style: GoogleFonts.dmSans(
               fontSize: 13,
-              color: AppTheme.textSecondary,
+              color: WebInk.secondary(context),
             ),
           ),
           const SizedBox(height: 18),
@@ -147,7 +150,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.verified_user_rounded, color: AppTheme.teal),
+                Icon(Icons.verified_user_rounded, color: WebInk.accent(context)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -155,7 +158,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                     style: GoogleFonts.dmSans(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.tealDeep,
+                      color: WebInk.primary(context),
                     ),
                   ),
                 ),
@@ -169,6 +172,11 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
             onPressed: () => Navigator.of(context).pushNamed(Routes.hostels),
             icon: const Icon(Icons.explore_rounded),
             label: const Text('Explore more hostels'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: WebInk.accent(context),
+              side: BorderSide(color: WebInk.accent(context)),
+              minimumSize: const Size.fromHeight(46),
+            ),
           ),
         ],
       ),
@@ -186,9 +194,9 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: WebInk.card(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.border),
+        border: Border.all(color: WebInk.border(context)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x12063E40),
@@ -209,9 +217,9 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                   color: AppTheme.teal.withOpacity(.10),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.apartment_rounded,
-                  color: AppTheme.teal,
+                  color: WebInk.accent(context),
                 ),
               ),
               const SizedBox(width: 12),
@@ -223,7 +231,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                   style: GoogleFonts.dmSans(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
+                    color: WebInk.primary(context),
                   ),
                 ),
               ),
@@ -255,13 +263,13 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
           const Divider(height: 24),
           Row(
             children: [
-              Icon(Icons.groups_rounded, size: 17, color: AppTheme.teal),
+              Icon(Icons.groups_rounded, size: 17, color: WebInk.accent(context)),
               const SizedBox(width: 7),
               Text(
                 roomType,
                 style: GoogleFonts.dmSans(
                   fontSize: 12,
-                  color: AppTheme.textSecondary,
+                  color: WebInk.secondary(context),
                 ),
               ),
               const Spacer(),
@@ -271,7 +279,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.tealDeep,
+                    color: WebInk.primary(context),
                   ),
                 ),
             ],
@@ -298,7 +306,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
     return Expanded(
       child: Row(
         children: [
-          Icon(icon, size: 16, color: AppTheme.teal),
+          Icon(icon, size: 16, color: WebInk.accent(context)),
           const SizedBox(width: 5),
           Flexible(
             child: Column(
@@ -308,7 +316,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                   label,
                   style: GoogleFonts.dmSans(
                     fontSize: 10,
-                    color: AppTheme.textMuted,
+                    color: WebInk.muted(context),
                   ),
                 ),
                 Text(
@@ -317,7 +325,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
                   style: GoogleFonts.dmSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                    color: WebInk.primary(context),
                   ),
                 ),
               ],
@@ -334,10 +342,10 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.lock_outline_rounded,
             size: 46,
-            color: AppTheme.teal,
+            color: WebInk.accent(context),
           ),
           const SizedBox(height: 12),
           Text(
@@ -349,7 +357,7 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
           Text(
             _error!,
             textAlign: TextAlign.center,
-            style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted),
+            style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.muted(context)),
           ),
           const SizedBox(height: 14),
           FilledButton(onPressed: _loadAccess, child: const Text('Try again')),

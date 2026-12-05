@@ -230,11 +230,11 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: summary, maxLines: 2, decoration: const InputDecoration(labelText: 'Resolution summary (shared with student)')),
           const SizedBox(height: 8),
           TextField(controller: actions, maxLines: 3, decoration: const InputDecoration(labelText: 'Actions taken')),
-        ]),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(style: FilledButton.styleFrom(backgroundColor: FX.ok), onPressed: () => Navigator.pop(ctx, true), child: const Text('Resolve')),
@@ -387,6 +387,8 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
                       ],
                     ]),
                   ),
+                  if ((c['description'] ?? '').toString().trim().isNotEmpty)
+                    _AiSuggestionCard(key: ValueKey('ai-$_id'), description: c['description'].toString()),
                   if (asPrimary.isNotEmpty || asSource.isNotEmpty)
                     FeatureCard(
                       color: FX.accent.withValues(alpha: 0.06),
@@ -444,6 +446,105 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
                   ]),
                 ),
               ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+/// AI suggestion for the warden: runs the complaint text through the trained
+/// complaint model (POST /api/warden/complaint-analysis) and shows the
+/// suggested category, priority, confidence and next step. Advice only – the
+/// warden still decides.
+class _AiSuggestionCard extends StatefulWidget {
+  final String description;
+  const _AiSuggestionCard({super.key, required this.description});
+
+  @override
+  State<_AiSuggestionCard> createState() => _AiSuggestionCardState();
+}
+
+class _AiSuggestionCardState extends State<_AiSuggestionCard> {
+  late Future<Map<String, dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = Api().analyzeWardenComplaint(description: widget.description);
+  }
+
+  void _retry() => setState(() => _future = Api().analyzeWardenComplaint(description: widget.description));
+
+  Widget _row(String label, String value, {Color? color}) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 118, child: Text(label, style: GoogleFonts.dmSans(color: FX.sub, fontSize: 13))),
+          Expanded(child: Text(value, style: GoogleFonts.dmSans(color: color ?? FX.text, fontSize: 14, fontWeight: FontWeight.w600))),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return FeatureCard(
+      child: FutureBuilder<Map<String, dynamic>>(
+        future: _future,
+        builder: (context, snap) {
+          final header = Row(children: [
+            const Icon(Icons.auto_awesome_rounded, color: FX.accent, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text('AI suggestion', style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w800, color: FX.text))),
+          ]);
+          if (snap.connectionState != ConnectionState.done) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              header,
+              const SizedBox(height: 10),
+              Row(children: [
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: FX.accent)),
+                const SizedBox(width: 10),
+                Text('Analysing the complaint…', style: GoogleFonts.dmSans(color: FX.sub)),
+              ]),
+            ]);
+          }
+          if (snap.hasError || snap.data == null) {
+            final msg = snap.error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              header,
+              const SizedBox(height: 8),
+              Text('No AI suggestion for this complaint. $msg', style: GoogleFonts.dmSans(color: FX.sub)),
+              TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh_rounded, size: 18), label: const Text('Try again')),
+            ]);
+          }
+          final a = snap.data!;
+          final conf = a['confidence'] is num ? (a['confidence'] as num).toDouble() : null;
+          final review = a['requires_human_review'] == true;
+          final priority = (a['priority'] ?? 'Medium').toString();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            header,
+            const SizedBox(height: 4),
+            _row('Category', titleCase(a['category'])),
+            _row('Priority', titleCase(priority), color: statusColor(priority.toLowerCase())),
+            _row('Confidence', conf == null ? 'Not available' : '${(conf * 100).round()}%'),
+            _row('Suggested action', (a['suggestion'] ?? '').toString()),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: review ? FX.warnTint : FX.okTint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(children: [
+                Icon(review ? Icons.visibility_rounded : Icons.check_circle_rounded, size: 18, color: review ? FX.warn : FX.ok),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    review ? 'Needs your review – the AI is not sure about this one.' : 'The AI is confident. Please still check before acting.',
+                    style: GoogleFonts.dmSans(color: FX.text, fontSize: 13),
+                  ),
+                ),
+              ]),
+            ),
           ]);
         },
       ),

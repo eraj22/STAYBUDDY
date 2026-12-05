@@ -14,6 +14,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_hostel_success_screen.dart';
 import '../widgets/step_next_arrow.dart';
+import '../widgets/web_centered.dart';
 
 // =============================================================================
 // COLORS
@@ -537,6 +538,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.28,
           cardMargin: const EdgeInsets.all(14),
@@ -622,7 +624,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
 
           Text(
             'Hostel Photos\n& Videos',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 32,
               height: 1.02,
@@ -742,7 +744,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
                     children: [
                       Text(
                         'Add Hostel Media',
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.dmSans(
                           color: Colors.white,
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
@@ -1609,7 +1611,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
 
           Text(
             'Review &\nSubmit',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 32,
               height: 1.02,
               fontWeight: FontWeight.w700,

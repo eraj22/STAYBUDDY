@@ -7,6 +7,7 @@ import '../widgets/video_background.dart';
 import '../widgets/three_d_container.dart';
 import 'hostel_detail_screen.dart';
 import 'ai_recommendation_screen.dart';
+import '../widgets/web_centered.dart';
 
 class HostelsScreen extends StatefulWidget {
   const HostelsScreen({super.key});
@@ -78,6 +79,7 @@ class _HostelsScreenState extends State<HostelsScreen> {
     return ResponsiveShell(
       child: Scaffold(
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.40,
           cardMargin: const EdgeInsets.all(14),
@@ -184,7 +186,7 @@ class _HostelsScreenState extends State<HostelsScreen> {
                         const SizedBox(height: 2),
                         Text(
                           'Discover Hostels',
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,

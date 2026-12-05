@@ -211,7 +211,7 @@ class _StudentBedAvailabilityScreenState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Submit Room/Bed Change Request', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-                              Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
+                              Text(widget.hostelName, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 13)),
                             ],
                           ),
                         ),
@@ -227,7 +227,7 @@ class _StudentBedAvailabilityScreenState
                     child: Center(
                       child: SizedBox(
                         width: ResponsiveShell.isWebPreview(context)
-                            ? 780
+                            ? 900
                             : double.infinity,
                         child: _loading
                             ? const Center(
@@ -293,7 +293,7 @@ class _StudentBedAvailabilityScreenState
             Expanded(
               child: Text(
                 'Compare room facilities and live bed availability, then submit or update your request for a different room or bed.',
-                style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12, height: 1.4),
+                style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 14, height: 1.4),
               ),
             ),
           ],
@@ -350,7 +350,7 @@ class _StudentBedAvailabilityScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$floor · Room ${room['room_number'] ?? '—'}', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
-                    Text('${room['room_type'] ?? 'Room'} · ${availableBeds.length} of $capacity beds free', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11)),
+                    Text('${room['room_type'] ?? 'Room'} · ${availableBeds.length} of $capacity beds free', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 13)),
                   ],
                 ),
               ),
@@ -361,10 +361,10 @@ class _StudentBedAvailabilityScreenState
             _detailLine(Icons.payments_outlined, 'Monthly rent', formatPkr(rent)),
           ],
           const SizedBox(height: 10),
-          Text('Room facilities', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+          Text('Room facilities', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
           const SizedBox(height: 7),
           if (otherAmenities.isEmpty)
-            Text('No room-specific facilities listed.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11))
+            Text('No room-specific facilities listed.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 13))
           else
             Wrap(
               spacing: 7,
@@ -374,12 +374,13 @@ class _StudentBedAvailabilityScreenState
           const SizedBox(height: 7),
           _facilityChip(hasAc ? 'AC included' : 'AC not listed'),
           const SizedBox(height: 10),
-          Text('Beds', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+          Text('Beds', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
           const SizedBox(height: 7),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: beds.map((bed) => _bedChip(bed, roomId)).toList(),
+            // Only free beds can be requested.
+            children: beds.where((bed) => bed['status'] == 'available').map((bed) => _bedChip(bed, roomId)).toList(),
           ),
           if ((room['notes']?.toString().trim().isNotEmpty ?? false)) ...[
             const SizedBox(height: 11),
@@ -400,7 +401,7 @@ class _StudentBedAvailabilityScreenState
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Submit Room/Bed Change Request', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
           const SizedBox(height: 5),
-          Text('Tap an available bed above, add a reason, and send it to your warden for review.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11, height: 1.35)),
+          Text('Tap an available bed above, add a reason, and send it to your warden for review.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 13, height: 1.35)),
           if (_selectedRoomId != null && _selectedBedNumber != null) ...[
             const SizedBox(height: 10),
             _message('Selected: ${_selectedRoomLabel()} · Bed $_selectedBedNumber', Icons.check_circle_outline_rounded),
@@ -413,11 +414,11 @@ class _StudentBedAvailabilityScreenState
             minLines: 2,
             maxLines: 3,
             maxLength: 2000,
-            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12),
+            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
               labelText: 'Reason for your request',
-              labelStyle: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11),
-              counterStyle: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10),
+              labelStyle: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 13),
+              counterStyle: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12),
               filled: true,
               fillColor: const Color(0xAA002423),
               enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: AppTheme.tealMint.withOpacity(.30))),
@@ -426,7 +427,7 @@ class _StudentBedAvailabilityScreenState
           ),
           if (_hasPendingRequest) ...[
             const SizedBox(height: 2),
-            Text('You have a request waiting for your warden. You can change the selected bed or reason and update it.', style: GoogleFonts.dmSans(color: const Color(0xFFFFD180), fontSize: 11)),
+            Text('You have a request waiting for your warden. You can change the selected bed or reason and update it.', style: GoogleFonts.dmSans(color: const Color(0xFFFFD180), fontSize: 13)),
           ],
           const SizedBox(height: 6),
           Align(
@@ -464,7 +465,7 @@ class _StudentBedAvailabilityScreenState
             IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded, color: AppTheme.tealMint, size: 19)),
           ]),
           if (_requests.isEmpty)
-            Text('No room or bed requests yet.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11))
+            Text('No room or bed requests yet.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 13))
           else
             ..._requests.take(5).map((request) {
               final room = request['room_number']?.toString();
@@ -475,9 +476,9 @@ class _StudentBedAvailabilityScreenState
               return ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: Text(target, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-                subtitle: Text(request['reason']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10)),
-                trailing: Text(status.toUpperCase(), style: GoogleFonts.dmSans(color: status.toLowerCase() == 'pending' ? const Color(0xFFFFD180) : AppTheme.tealMint, fontSize: 9, fontWeight: FontWeight.w800)),
+                title: Text(target, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+                subtitle: Text(request['reason']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 12)),
+                trailing: Text(status.toUpperCase(), style: GoogleFonts.dmSans(color: status.toLowerCase() == 'pending' ? const Color(0xFFFFD180) : AppTheme.tealMint, fontSize: 12, fontWeight: FontWeight.w800)),
               );
             }),
         ]),
@@ -488,8 +489,8 @@ class _StudentBedAvailabilityScreenState
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, color: AppTheme.tealMint, size: 15),
           const SizedBox(width: 7),
-          Text('$label: ', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11, fontWeight: FontWeight.w700)),
-          Expanded(child: Text(value, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11))),
+          Text('$label: ', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 13, fontWeight: FontWeight.w700)),
+          Expanded(child: Text(value, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13))),
         ]),
       );
 
@@ -499,7 +500,7 @@ class _StudentBedAvailabilityScreenState
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(label.startsWith('AC not') ? Icons.ac_unit_rounded : _facilityIcon(label), size: 13, color: label.startsWith('AC not') ? const Color(0xFFFFD180) : AppTheme.tealMint),
           const SizedBox(width: 5),
-          Text(label, style: GoogleFonts.dmSans(color: label.startsWith('AC not') ? const Color(0xFFFFD180) : AppTheme.tealMint, fontSize: 10, fontWeight: FontWeight.w700)),
+          Text(label, style: GoogleFonts.dmSans(color: label.startsWith('AC not') ? const Color(0xFFFFD180) : AppTheme.tealMint, fontSize: 12, fontWeight: FontWeight.w700)),
         ]),
       );
 
@@ -535,7 +536,7 @@ class _StudentBedAvailabilityScreenState
         selectedColor: AppTheme.teal,
         backgroundColor: const Color(0xFF0B4C4A),
         disabledColor: const Color(0xFF0B4C4A),
-        labelStyle: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+        labelStyle: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
         side: BorderSide(color: selected ? AppTheme.tealMint : AppTheme.tealMint.withOpacity(.28)),
       );
     }
@@ -544,13 +545,13 @@ class _StudentBedAvailabilityScreenState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(color: color.withOpacity(.10), borderRadius: BorderRadius.circular(18), border: Border.all(color: color.withOpacity(.28))),
-      child: Text('Bed $bedNumber · $label', style: GoogleFonts.dmSans(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+      child: Text('Bed $bedNumber · $label', style: GoogleFonts.dmSans(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
     );
   }
 
   Widget _message(String text, IconData icon) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: const Color(0xC900292A), borderRadius: BorderRadius.circular(17), border: Border.all(color: Colors.white.withOpacity(.1))),
-        child: Row(children: [Icon(icon, color: AppTheme.tealMint), const SizedBox(width: 10), Expanded(child: Text(text, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12))) ]),
+        child: Row(children: [Icon(icon, color: AppTheme.tealMint), const SizedBox(width: 10), Expanded(child: Text(text, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 14))) ]),
       );
 }

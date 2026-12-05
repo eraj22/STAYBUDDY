@@ -11,6 +11,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import '../widgets/chat_composer.dart';
 import 'warden_features/warden_empty_beds_view.dart';
+import '../widgets/web_centered.dart';
 
 // =============================================================================
 // THEME
@@ -113,11 +114,16 @@ class _WardenPage extends StatelessWidget {
   final Widget child;
   final Widget? floatingActionButton;
 
+  /// Web view only: width of the centred page column (parent portal style).
+  /// Null keeps the page full width (used by the two-pane chat).
+  final double? webMaxWidth;
+
   const _WardenPage({
     required this.title,
     required this.hostelName,
     required this.child,
     this.floatingActionButton,
+    this.webMaxWidth = WebCentered.page,
   });
 
   @override
@@ -132,6 +138,7 @@ class _WardenPage extends StatelessWidget {
           overlayOpacity: 0.58,
           cardMargin: const EdgeInsets.all(14),
           cardRadius: 32,
+          webMaxWidth: webMaxWidth,
           child: SafeArea(
             child: Column(
               children: [
@@ -3357,6 +3364,39 @@ class _WardenRoomAllocationScreenState
       hostelName: widget.hostelName,
       child: Column(
         children: [
+          // 10.38: room/bed change requests now live inside Rooms & Beds.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: _GlassCard(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => WardenRoomChangeRequestsScreen(hostelName: widget.hostelName)),
+                  );
+                  if (mounted) _loadRooms();
+                },
+                child: Row(children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: _mint.withOpacity(0.15), borderRadius: BorderRadius.circular(13)),
+                    child: Icon(Icons.swap_horiz_rounded, color: _mint),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Room / bed change requests', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                      const SizedBox(height: 2),
+                      Text("Review students' requests and move them to the bed they asked for", style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12.5)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+                ]),
+              ),
+            ),
+          ),
           Expanded(
             child: _loadingRooms
                 ? const Center(child: CircularProgressIndicator())
@@ -6657,6 +6697,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
     return _WardenPage(
       title: _activeName,
       hostelName: '$_activeType · ${widget.hostelName}',
+      webMaxWidth: null,
       child: LayoutBuilder(builder: (context, constraints) {
         final wide = constraints.maxWidth >= 920;
         final conversation = Column(
@@ -6700,7 +6741,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
                   Align(
                   alignment: me ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
+                    constraints: const BoxConstraints(maxWidth: 420),
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -6717,7 +6758,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
                       if (message['audio_data'] != null)
                         VoiceMessageBubble(audioData: '${message['audio_data']}', mimeType: '${message['audio_mime'] ?? 'audio/webm'}', darkSurface: !me),
                       if (message['audio_data'] == null || text != 'Voice message')
-                        Text(text, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, height: 1.4)),
+                        Text(text, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, height: 1.4)),
                       for (final raw in (message['attachments'] as List? ?? const []))
                         if (raw is Map) ChatAttachmentView(attachment: Map<String, dynamic>.from(raw), hostelChat: false, darkSurface: true),
                       const SizedBox(height: 3),

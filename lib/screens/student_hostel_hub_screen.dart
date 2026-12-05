@@ -30,6 +30,9 @@ import 'student_features/leave_hostel_screen.dart';
 import 'student_features/student_complaints_screen.dart' show StudentComplaintDetailScreen;
 import 'student_hostel_access_screen.dart';
 import '../widgets/choose_room_sheet.dart';
+import '../utils/validators.dart';
+import 'hostel_dataset_discovery.dart';
+import '../widgets/delete_account_dialog.dart';
 
 /// Resident-only tools. This screen receives a confirmed assignment from the
 /// access endpoint; every action is then checked again by the server.
@@ -108,7 +111,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: ResponsiveShell.isWebPreview(context) ? 1180 : double.infinity,
+            maxWidth: ResponsiveShell.isWebPreview(context) ? 1120 : double.infinity,
           ),
           child: ListView(padding: const EdgeInsets.fromLTRB(26, 28, 26, 42), children: [
         SizedBox(
@@ -146,7 +149,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
         ),
         const SizedBox(height: 16), Text(_greeting(), style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 13)),
         const SizedBox(height: 8),
-        Row(children: [CircleAvatar(radius: 35, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)), Text('Here is your stay at $_hostelName', maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12))]))]),
+        Row(children: [CircleAvatar(radius: 35, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.dmSans(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)), Text('Here is your stay at $_hostelName', maxLines: 2, overflow: TextOverflow.visible, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12))]))]),
         if (_needsRoom) ...[const SizedBox(height: 24), _chooseRoomCard()],
         const SizedBox(height: 31), _residentStatusAndEmergency(),
         const SizedBox(height: 30), _section('Today at your hostel', 'Your live resident overview'), const SizedBox(height: 15), _liveStats(),
@@ -372,13 +375,13 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
       );
   Widget _stat(IconData icon, String label, String value) => Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xE603383A), border: Border.all(color: const Color(0x668AD7BF)), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Container(width: 37, height: 33, decoration: BoxDecoration(color: const Color(0x1F4ED2AA), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: AppTheme.tealMint, size: 20)), const SizedBox(height: 8), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)), Text(label, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 10))]));
   Widget _studentDrawer() => Drawer(backgroundColor: const Color(0xFF003B39), child: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
-    Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xD0002625), border: Border.all(color: const Color(0xFF2D6966)), borderRadius: BorderRadius.circular(24)), child: Row(children: [CircleAvatar(radius: 26, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.playfairDisplay(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)), Text('Hostel Resident', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)), const SizedBox(height: 7), Text(_hostelName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 11, fontWeight: FontWeight.w700))]))])),
+    Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xD0002625), border: Border.all(color: const Color(0xFF2D6966)), borderRadius: BorderRadius.circular(24)), child: Row(children: [CircleAvatar(radius: 26, backgroundColor: AppTheme.teal, child: Text(_studentName.substring(0, 1).toUpperCase(), style: GoogleFonts.dmSans(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_studentName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)), Text('Hostel Resident', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)), const SizedBox(height: 7), Text(_hostelName, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 11, fontWeight: FontWeight.w700))]))])),
     const SizedBox(height: 16),
     _drawerTile(Icons.grid_view_rounded, 'Dashboard', () {}),
     _drawerTile(Icons.notifications_rounded, 'Notifications', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsInboxScreen()))),
     _drawerTile(Icons.badge_outlined, 'Personal records', () => _personalRecords(context)),
     _drawerTile(Icons.report_problem_outlined, 'Submit complaint', () => _complaint(context)),
-    _drawerTile(Icons.travel_explore_rounded, 'Find hostels', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudentSearchScreen()))),
+    _drawerTile(Icons.travel_explore_rounded, 'Find hostels', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HostelDatasetDiscovery(initialLat: 33.6844, initialLng: 73.0479, locationEnabled: false, returnOnBack: true)))),
     _drawerTile(Icons.logout_rounded, 'Request to leave hostel', () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaveHostelScreen(hostelName: _hostelName)))),
     _drawerTile(Icons.qr_code_scanner_rounded, 'Gate attendance', () => _attendance(context)),
     _drawerTile(Icons.bed_outlined, 'Submit Room/Bed Change Request', () => _roomsAndBeds(context)),
@@ -390,7 +393,8 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
     _drawerTile(Icons.share_location_rounded, 'Share my location', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudentLocationSharingScreen()))),
     _drawerTile(Icons.psychology_alt_rounded, 'Select Roommate Match', () => _roommateSearch(context), smart: true),
     _drawerTile(Icons.smart_toy_outlined, 'AI Assistant', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatbotScreen())), smart: true),
-    const SizedBox(height: 14), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: AppTheme.teal, minimumSize: const Size.fromHeight(53)), onPressed: _logout, icon: const Icon(Icons.logout_rounded), label: const Text('Logout'))
+    const SizedBox(height: 14), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: AppTheme.teal, minimumSize: const Size.fromHeight(53)), onPressed: _logout, icon: const Icon(Icons.logout_rounded), label: const Text('Logout')),
+    const SizedBox(height: 8), TextButton.icon(style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF8A80), minimumSize: const Size.fromHeight(44)), onPressed: () { Navigator.pop(context); showDeleteAccountDialog(context); }, icon: const Icon(Icons.delete_forever_rounded), label: const Text('Delete account'))
     ])));
   Widget _drawerTile(IconData icon, String label, VoidCallback onTap, {bool smart = false}) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Material(color: const Color(0xB0003030), borderRadius: BorderRadius.circular(15), child: InkWell(onTap: () { Navigator.pop(context); onTap(); }, borderRadius: BorderRadius.circular(15), child: Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14), decoration: BoxDecoration(border: Border.all(color: smart ? const Color(0xFF25807B) : const Color(0xFF15514E)), borderRadius: BorderRadius.circular(15)), child: Row(children: [Icon(icon, color: smart ? AppTheme.tealMint : const Color(0xFFBED3D0), size: 21), const SizedBox(width: 14), Expanded(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: smart ? AppTheme.tealMint : Colors.white, fontSize: 13, fontWeight: FontWeight.w700)))])))));
 
@@ -650,20 +654,18 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
         '',
         Center(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: isWeb ? 780 : double.infinity),
+            constraints: BoxConstraints(maxWidth: isWeb ? 900 : double.infinity),
             child: ListView(
               children: [
                 _recordSection('Student details', Icons.person_outline_rounded, {
                   'Name': p['name'],
-                  'Personal email': p['personal_email'],
+                  'Email': p['personal_email'],
                   'Phone number': p['phone'],
                   'CNIC': p['student_cnic'],
                 }),
                 _recordSection('Education', Icons.school_outlined, {
                   'University': p['university'],
-                  'Department': p['department'],
                   'Degree': p['degree'],
-                  'Semester': p['semester'],
                   'Admission date': p['admission_date'],
                 }),
                 _recordSection('Hostel accommodation', Icons.apartment_rounded, {
@@ -672,22 +674,19 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
                   'Room': assignment['room_number'],
                   'Bed': assignment['bed_number'],
                 }),
-                _recordSection('Parent / guardian', Icons.family_restroom_rounded, {
-                  'Name': p['parent_name'],
-                  'Relationship': p['parent_relation'],
-                  'Phone number': p['parent_phone'],
-                  'Personal email': p['parent_email'],
-                  'CNIC': p['parent_cnic'],
-                  'City': p['parent_city'],
-                }),
+                ..._guardianSections(p),
                 const SizedBox(height: 8),
                 Center(
                   child: SizedBox(
                     width: isWeb ? 260 : double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () {
+                      // Edit opens on top of this page, so Back returns here.
+                      // After saving, this page reopens with the new details.
+                      onPressed: () async {
+                        final saved = await _editPersonalRecords(p);
+                        if (!saved || !context.mounted) return;
                         Navigator.pop(context);
-                        _editPersonalRecords(p);
+                        _personalRecords(this.context);
                       },
                       icon: const Icon(Icons.edit_outlined),
                       label: const Text('Edit my student details'),
@@ -702,20 +701,47 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
     },
   ), title: 'Personal records');
 
-  void _editPersonalRecords(Map<String, dynamic> current) {
+  /// One section per guardian (linked logins and guardians on the booking form).
+  List<Widget> _guardianSections(Map<String, dynamic> p) {
+    final list = (p['guardians'] is List ? p['guardians'] as List : const [])
+        .whereType<Map>()
+        .map((g) => Map<String, dynamic>.from(g))
+        .toList();
+    if (list.isEmpty) {
+      list.add({'name': p['parent_name'], 'relation': p['parent_relation'], 'phone': p['parent_phone'], 'email': p['parent_email']});
+    }
+    return [
+      for (var i = 0; i < list.length; i++)
+        _recordSection(list.length == 1 ? 'Guardian' : 'Guardian ${i + 1}', Icons.family_restroom_rounded, {
+          'Name': list[i]['name'],
+          'Relationship': list[i]['relation'],
+          'Phone number': list[i]['phone'],
+          'Email': list[i]['email'],
+          if (i == 0) 'CNIC': p['parent_cnic'],
+          if (i == 0) 'City': p['parent_city'],
+        }),
+    ];
+  }
+
+  /// Returns true when the details were saved.
+  Future<bool> _editPersonalRecords(Map<String, dynamic> current) async {
+    var saved = false;
     final name = TextEditingController(text: current['name']?.toString() ?? '');
     final phone = TextEditingController(text: current['phone']?.toString() ?? '');
     final cnic = TextEditingController(text: current['student_cnic']?.toString() ?? '');
     final university = TextEditingController(text: current['university']?.toString() ?? '');
-    final department = TextEditingController(text: current['department']?.toString() ?? '');
-    final semester = TextEditingController(text: current['semester']?.toString() ?? '');
-    _panel(context, _form('Edit personal records', [
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')), TextField(controller: phone, decoration: const InputDecoration(labelText: 'Phone number')), TextField(controller: cnic, decoration: const InputDecoration(labelText: 'CNIC')),
-      TextField(controller: university, decoration: const InputDecoration(labelText: 'University')), TextField(controller: department, decoration: const InputDecoration(labelText: 'Department')), TextField(controller: semester, decoration: const InputDecoration(labelText: 'Semester')),
+    final email = TextEditingController(text: current['personal_email']?.toString() ?? '');
+    await _panel(context, _form('Edit personal records', [
+      TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')), TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone number')), TextField(controller: cnic, decoration: const InputDecoration(labelText: 'CNIC')),
+      TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')), TextField(controller: university, decoration: const InputDecoration(labelText: 'University')),
     ], 'Save details', () async {
-      await Api().updateStudentProfile({'name': name.text, 'phone': phone.text, 'student_cnic': cnic.text, 'university': university.text, 'department': department.text, 'semester': semester.text});
+      final mail = email.text.trim();
+      if (mail.isNotEmpty && Validators.email(mail) != null) throw Exception(Validators.email(mail));
+      await Api().updateStudentProfile({'name': name.text, 'phone': phone.text, 'student_cnic': cnic.text, 'university': university.text, if (mail.isNotEmpty) 'personal_email': mail});
+      saved = true;
       await _loadDashboard();
     }), title: 'Edit personal records');
+    return saved;
   }
 
   void _roomsAndBeds(BuildContext context) => Navigator.push(
@@ -1214,7 +1240,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (title.isNotEmpty) ...[
-        Text(title, style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+        Text(title, style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
         const SizedBox(height: 14),
       ],
       Expanded(child: body),
@@ -1318,7 +1344,7 @@ class _StudentFeaturePage extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: SizedBox(
                   width: ResponsiveShell.isWebPreview(context)
-                      ? 780
+                      ? 900
                       : double.infinity,
                   child: child,
                 ),
@@ -1354,7 +1380,7 @@ class _HubFormState extends State<_HubForm> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 16),
-          child: Text(widget.title, style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+          child: Text(widget.title, style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
         ),
         Container(
           padding: const EdgeInsets.all(16),

@@ -153,7 +153,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
                 widget.camera['name']?.toString() ?? 'Camera',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -489,7 +489,7 @@ class _CameraViewScreenState extends State<CameraViewScreen> {
       children: [
         Text(
           title,
-          style: GoogleFonts.playfairDisplay(
+          style: GoogleFonts.dmSans(
             fontSize: 20,
             fontWeight: FontWeight.w700,
             color: AppTheme.textPrimary,

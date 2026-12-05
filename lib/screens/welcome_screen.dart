@@ -515,24 +515,27 @@ class _FeaturePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On web the pills sit on the dark teal hero, so they use light colours.
+    final web = ResponsiveShell.isWebPreview(context);
+    final ink = web ? AppTheme.tealMint : AppTheme.teal;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: web ? 14 : 12, vertical: web ? 8 : 6),
       decoration: BoxDecoration(
-        color: AppTheme.teal.withOpacity(0.08),
+        color: web ? Colors.white.withOpacity(0.10) : AppTheme.teal.withOpacity(0.08),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.teal.withOpacity(0.2)),
+        border: Border.all(color: web ? Colors.white.withOpacity(0.28) : AppTheme.teal.withOpacity(0.2)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AppTheme.teal),
+          Icon(icon, size: web ? 16 : 14, color: ink),
           const SizedBox(width: 5),
           Text(
             label,
             style: GoogleFonts.dmSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppTheme.teal,
+              fontSize: web ? 13.5 : 12,
+              fontWeight: web ? FontWeight.w600 : FontWeight.w500,
+              color: web ? Colors.white : AppTheme.teal,
             ),
           ),
         ],

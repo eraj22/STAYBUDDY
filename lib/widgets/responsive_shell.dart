@@ -175,7 +175,12 @@ class ResponsiveShell extends StatelessWidget {
                 height: size.height - 72,
                 child: _ResponsiveShellScope(
                   mode: AppPreviewMode.web,
-                  child: child,
+                  // Small text is hard to read on a desktop screen: enlarge it
+                  // a little in the web view (large text stays as it is).
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(textScaler: const _WebTextScaler()),
+                    child: child,
+                  ),
                 ),
               ),
             ),
@@ -296,4 +301,23 @@ class _ResponsiveShellScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_ResponsiveShellScope oldWidget) =>
       mode != oldWidget.mode;
+}
+
+/// Web view only: small fonts grow (11 → ~13, 13 → ~14.5), fonts of 18 and
+/// above stay the same size.
+class _WebTextScaler extends TextScaler {
+  const _WebTextScaler();
+
+  @override
+  double scale(double fontSize) => fontSize >= 18 ? fontSize : fontSize + (18 - fontSize) * 0.3;
+
+  @override
+  // ignore: deprecated_member_use
+  double get textScaleFactor => 1.15;
+
+  @override
+  bool operator ==(Object other) => other is _WebTextScaler;
+
+  @override
+  int get hashCode => 7231;
 }

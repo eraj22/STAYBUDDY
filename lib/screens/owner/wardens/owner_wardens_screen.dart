@@ -491,7 +491,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
 
               Text(
                 'Wardens',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 32,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -605,7 +605,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
 
           Text(
             value,
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 24,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -905,7 +905,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
 
             Text(
               _searchCtrl.text.trim().isEmpty ? 'No Wardens Yet' : 'No Results',
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.dmSans(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: OwnerFeaturePalette.text,
@@ -946,7 +946,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
 
           Text(
             'Unable to load Wardens',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,

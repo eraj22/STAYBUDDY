@@ -14,6 +14,8 @@ import 'my_bookings_screen.dart';
 import '../widgets/feature_ui.dart';
 import 'student_features/hostel_card.dart';
 import 'student_features/photo_gallery.dart';
+import '../widgets/web_centered.dart';
+import '../widgets/web_ink.dart';
 
 class HostelDetailScreen extends StatefulWidget {
   final int id;
@@ -34,6 +36,8 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
   Map<String, dynamic>? _match;
   List<Map<String, dynamic>> _similar = [];
   bool _bookingOpened = false;
+  // 10.23: only students who stayed here may write a review.
+  bool _canReview = false;
 
   Future<void> _openBookingFlow() async {
     api.logInteraction(widget.id, 'book');
@@ -74,6 +78,17 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
     );
   }
 
+  Future<void> _checkCanReview() async {
+    try {
+      final bookings = await api.getBookings();
+      final ok = bookings.whereType<Map>().any((raw) {
+        final status = raw['status']?.toString().toLowerCase();
+        return raw['hostel_id']?.toString() == widget.id.toString() && (status == 'confirmed' || status == 'completed');
+      });
+      if (mounted && ok != _canReview) setState(() => _canReview = ok);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +110,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
         _loading = false;
       });
       _afterLoad();
+      _checkCanReview();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -110,6 +126,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: .48,
           tintColor: AppTheme.tealDeep,
@@ -142,19 +159,19 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
               color: AppTheme.teal.withOpacity(.10),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.wifi_off_rounded,
-              color: AppTheme.teal,
+              color: WebInk.accent(context),
               size: 32,
             ),
           ),
           const SizedBox(height: 14),
           Text(
             'Hostel details unavailable',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
+              color: WebInk.primary(context),
             ),
           ),
           const SizedBox(height: 7),
@@ -163,7 +180,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               fontSize: 12,
-              color: AppTheme.textSecondary,
+              color: WebInk.secondary(context),
             ),
           ),
           const SizedBox(height: 16),
@@ -206,7 +223,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                           Icon(
                             Icons.location_on_rounded,
                             size: 14,
-                            color: AppTheme.textMuted,
+                            color: WebInk.muted(context),
                           ),
                           const SizedBox(width: 4),
                           Expanded(
@@ -214,7 +231,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                               address,
                               style: GoogleFonts.dmSans(
                                 fontSize: 12,
-                                color: AppTheme.textMuted,
+                                color: WebInk.muted(context),
                               ),
                             ),
                           ),
@@ -240,7 +257,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                         description,
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
-                          color: AppTheme.textSecondary,
+                          color: WebInk.secondary(context),
                           height: 1.55,
                         ),
                       ),
@@ -270,6 +287,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                     Row(
                       children: [
                         Expanded(child: _sectionLabel('Reviews (${reviews.length})')),
+                        if (_canReview)
                         TextButton.icon(
                           onPressed: _writeReview,
                           icon: const Icon(Icons.rate_review_outlined, size: 18),
@@ -284,10 +302,10 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                       Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: AppTheme.card,
+                          color: WebInk.card(context),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: AppTheme.border,
+                            color: WebInk.border(context),
                             width: 0.5,
                           ),
                         ),
@@ -295,7 +313,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                           child: Text(
                             'No reviews yet.',
                             style: GoogleFonts.dmSans(
-                              color: AppTheme.textMuted,
+                              color: WebInk.muted(context),
                               fontSize: 13,
                             ),
                           ),
@@ -342,7 +360,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)]),
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(name, style: GoogleFonts.playfairDisplay(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
+                    Text(name, style: GoogleFonts.dmSans(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
                     Text(city, style: GoogleFonts.dmSans(fontSize: 13, color: Colors.white70)),
                   ]),
                 ),
@@ -379,7 +397,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                   const SizedBox(height: 12),
                   Text(
                     name,
-                    style: GoogleFonts.playfairDisplay(
+                    style: GoogleFonts.dmSans(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
@@ -546,7 +564,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
               children: [
                 TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'staybuddy_student'),
                 MarkerLayer(markers: [
-                  Marker(point: point, width: 44, height: 44, child: const Icon(Icons.location_on_rounded, color: AppTheme.teal, size: 44)),
+                  Marker(point: point, width: 44, height: 44, child: Icon(Icons.location_on_rounded, color: WebInk.accent(context), size: 44)),
                 ]),
               ],
             ),
@@ -555,7 +573,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
-            child: Text('${hostel!['address'] ?? ''}', style: GoogleFonts.dmSans(fontSize: 13, color: AppTheme.textSecondary)),
+            child: Text('${hostel!['address'] ?? ''}', style: GoogleFonts.dmSans(fontSize: 13, color: WebInk.secondary(context))),
           ),
           FilledButton.tonalIcon(onPressed: _openDirections, icon: const Icon(Icons.directions_rounded, size: 18), label: const Text('Directions')),
         ]),
@@ -577,16 +595,16 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HostelDetailScreen(id: asInt(h['id'])!))),
             child: Container(
               width: 180,
-              decoration: BoxDecoration(color: AppTheme.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.border)),
+              decoration: BoxDecoration(color: WebInk.card(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: WebInk.border(context))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 NetworkPhoto(photos.isEmpty ? null : photos.first, height: 105, width: 180, borderRadius: const BorderRadius.vertical(top: Radius.circular(16))),
                 Padding(
                   padding: const EdgeInsets.all(10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${h['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
-                    Text('${h['area'] ?? h['city'] ?? ''}', maxLines: 1, style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textSecondary)),
+                    Text('${h['area'] ?? h['city'] ?? ''}', maxLines: 1, style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.secondary(context))),
                     const SizedBox(height: 4),
-                    Text(priceLabel(h), style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+                    Text(priceLabel(h), style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700, color: WebInk.accent(context))),
                   ]),
                 ),
               ]),
@@ -691,7 +709,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
       style: GoogleFonts.dmSans(
         fontSize: 16,
         fontWeight: FontWeight.w700,
-        color: AppTheme.textPrimary,
+        color: WebInk.primary(context),
       ),
     );
   }
@@ -706,7 +724,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
     if (names.isEmpty) {
       return Text(
         'No amenities listed yet.',
-        style: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 13),
+        style: GoogleFonts.dmSans(color: WebInk.muted(context), fontSize: 13),
       );
     }
     IconData iconFor(String name) {
@@ -746,14 +764,14 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(iconFor(name), size: 15, color: AppTheme.teal),
+              Icon(iconFor(name), size: 15, color: WebInk.accent(context)),
               const SizedBox(width: 5),
               Text(
                 name,
                 style: GoogleFonts.dmSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: AppTheme.teal,
+                  color: WebInk.accent(context),
                 ),
               ),
             ],
@@ -800,9 +818,9 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.card,
+                      color: WebInk.card(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.border),
+                      border: Border.all(color: WebInk.border(context)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -811,15 +829,15 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                           item['label'].toString(),
                           style: GoogleFonts.dmSans(
                             fontSize: 11,
-                            color: AppTheme.textMuted,
+                            color: WebInk.muted(context),
                           ),
                         ),
                         Text(
                           '${formatPkr(item['value'])} / month',
                           style: GoogleFonts.dmSans(
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.tealDeep,
+                            color: ResponsiveShell.isWebPreview(context) ? Colors.white : AppTheme.tealDeep,
                           ),
                         ),
                       ],
@@ -834,7 +852,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
             'Available types: ${typeNames.join(' · ')}',
             style: GoogleFonts.dmSans(
               fontSize: 12,
-              color: AppTheme.textSecondary,
+              color: WebInk.secondary(context),
             ),
           ),
         ],
@@ -874,10 +892,10 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle_outline_rounded,
                     size: 16,
-                    color: AppTheme.teal,
+                    color: WebInk.accent(context),
                   ),
                   const SizedBox(width: 7),
                   Expanded(
@@ -885,7 +903,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
                       rule,
                       style: GoogleFonts.dmSans(
                         fontSize: 12,
-                        color: AppTheme.textSecondary,
+                        color: WebInk.secondary(context),
                       ),
                     ),
                   ),
@@ -909,14 +927,14 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 17, color: AppTheme.teal),
+        Icon(icon, size: 17, color: WebInk.accent(context)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
             style: GoogleFonts.dmSans(
               fontSize: 12,
-              color: AppTheme.textSecondary,
+              color: WebInk.secondary(context),
               height: 1.4,
             ),
           ),
@@ -933,10 +951,12 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
         20,
         14 + MediaQuery.of(context).padding.bottom,
       ),
-      decoration: BoxDecoration(
-        color: AppTheme.card,
-        border: Border(top: BorderSide(color: AppTheme.border, width: 0.5)),
-      ),
+      decoration: ResponsiveShell.isWebPreview(context)
+          ? null
+          : BoxDecoration(
+              color: AppTheme.card,
+              border: Border(top: BorderSide(color: AppTheme.border, width: 0.5)),
+            ),
       child: Row(
         children: [
           Expanded(
@@ -974,17 +994,17 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
             width: 50,
             height: 50,
             decoration: BoxDecoration(
-              color: AppTheme.bgSecondary,
+              color: WebInk.surfaceAlt(context),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.border, width: 0.5),
+              border: Border.all(color: WebInk.border(context), width: 0.5),
             ),
             child: IconButton(
               tooltip: 'Share',
               onPressed: _share,
-              icon: const Icon(
+              icon: Icon(
                 Icons.share_rounded,
                 size: 20,
-                color: AppTheme.textSecondary,
+                color: WebInk.secondary(context),
               ),
             ),
           ),
@@ -1013,30 +1033,30 @@ class _StatCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
         decoration: BoxDecoration(
-          color: AppTheme.card,
+          color: WebInk.card(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: highlight ? AppTheme.teal.withOpacity(0.3) : AppTheme.border,
+            color: highlight ? AppTheme.teal.withOpacity(0.3) : WebInk.border(context),
             width: 0.5,
           ),
         ),
         child: Column(
           children: [
-            Icon(icon, size: 20, color: AppTheme.teal),
+            Icon(icon, size: 20, color: WebInk.accent(context)),
             const SizedBox(height: 6),
             Text(
               value,
               style: GoogleFonts.dmSans(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.teal,
+                color: WebInk.accent(context),
               ),
             ),
             Text(
               label,
               style: GoogleFonts.dmSans(
                 fontSize: 11,
-                color: AppTheme.textMuted,
+                color: WebInk.muted(context),
               ),
             ),
           ],
@@ -1060,9 +1080,9 @@ class _ReviewCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppTheme.card,
+          color: WebInk.card(context),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.border, width: 0.5),
+          border: Border.all(color: WebInk.border(context), width: 0.5),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1096,7 +1116,7 @@ class _ReviewCard extends StatelessWidget {
                 text,
                 style: GoogleFonts.dmSans(
                   fontSize: 13,
-                  color: AppTheme.textSecondary,
+                  color: WebInk.secondary(context),
                   height: 1.5,
                 ),
               ),

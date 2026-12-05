@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
 import 'responsive_shell.dart';
 import 'video_background.dart';
+import 'web_centered.dart';
 
 /// Colours used by the original dark screens.
 class FX {
@@ -458,7 +459,9 @@ class FeatureScaffold extends StatelessWidget {
   final Widget? floatingActionButton;
   final PreferredSizeWidget? bottom;
   final bool showBack;
-  const FeatureScaffold({super.key, required this.title, required this.body, this.actions, this.floatingActionButton, this.bottom, this.showBack = true});
+  /// Web view only: width of the centred content column.
+  final double webMaxWidth;
+  const FeatureScaffold({super.key, required this.title, required this.body, this.actions, this.floatingActionButton, this.bottom, this.showBack = true, this.webMaxWidth = WebCentered.page});
 
   @override
   Widget build(BuildContext context) {
@@ -497,7 +500,7 @@ class FeatureScaffold extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: wide ? 620 : double.infinity),
+                  constraints: BoxConstraints(maxWidth: wide ? webMaxWidth : double.infinity),
                   child: Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: body,
@@ -539,11 +542,15 @@ Future<String?> promptText(BuildContext context, {required String title, String?
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLines: maxLines,
-        decoration: InputDecoration(hintText: hint),
+      // 10.36: a compact pop-up, not a full-width sheet, on web.
+      content: SizedBox(
+        width: 420,
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: maxLines,
+          decoration: InputDecoration(hintText: hint),
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),

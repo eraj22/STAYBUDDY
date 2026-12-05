@@ -207,7 +207,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               const SizedBox(height: 22),
               Text(
                 'Hostel Settings',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -264,7 +264,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
       children: [
         Text(
           title,
-          style: GoogleFonts.playfairDisplay(
+          style: GoogleFonts.dmSans(
             fontSize: 20,
             fontWeight: FontWeight.w700,
             color: Colors.white,
@@ -893,7 +893,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 children: [
                   Text(
                     'Change Password',
-                    style: GoogleFonts.playfairDisplay(
+                    style: GoogleFonts.dmSans(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: OwnerFeaturePalette.text,
@@ -1074,7 +1074,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 ),
                 Text(
                   'Logged In Devices',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
@@ -1230,7 +1230,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 ),
                 Text(
                   'Hostel Rules',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,
@@ -1425,7 +1425,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           ),
           title: Text(
             'Enable Maintenance Mode?',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -1487,7 +1487,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
           ),
           title: Text(
             'Logout?',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,

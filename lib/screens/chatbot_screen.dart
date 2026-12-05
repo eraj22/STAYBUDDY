@@ -48,7 +48,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   http.Client? _activeClient;
   int _sequence = 0;
   // UC13: reply language and hostels that replies can link to.
-  String _language = 'en';
+  // 10.15: 'auto' answers in the language the user types in.
+  String _language = 'auto';
   List<Map<String, dynamic>> _knownHostels = const [];
 
   @override
@@ -68,9 +69,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   Future<void> _voiceInput() async {
     final text = await showVoiceInputSheet(
       context,
-      title: _language == 'ur' ? 'بولیں' : 'Ask by voice',
-      hint: _language == 'ur' ? 'مثال: میری بکنگ کا اسٹیٹس کیا ہے؟' : 'e.g. What is the status of my booking?',
-      localeId: _language == 'ur' ? 'ur_PK' : 'en_US',
+      title: _language == 'ur' || _language == 'roman_ur' ? 'بولیں' : 'Ask by voice',
+      hint: _language == 'ur' || _language == 'roman_ur' ? 'مثال: میری بکنگ کا اسٹیٹس کیا ہے؟' : 'e.g. What is the status of my booking?',
+      localeId: _language == 'ur' || _language == 'roman_ur' ? 'ur_PK' : 'en_US',
       confirmLabel: 'Send',
     );
     if (text == null || !mounted) return;
@@ -250,6 +251,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         message: text,
         requestId: requestId,
         provider: _provider,
+        language: _language == 'auto' ? null : _language,
         client: client,
       );
       if (!mounted || sequence != _sequence) return;
@@ -471,13 +473,25 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ])),
         ]),
         actions: [
-          // The app is in English; the assistant answers in the language the
-          // user writes in. This switch only picks the language for speaking.
-          TextButton.icon(
-            onPressed: () => setState(() => _language = _language == 'en' ? 'ur' : 'en'),
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            icon: const Icon(Icons.mic_none_rounded, size: 16),
-            label: Text(_language == 'en' ? 'EN' : 'اردو', style: const TextStyle(fontWeight: FontWeight.w700)),
+          // 10.15: reply language. Auto answers in the language the user
+          // writes in (English, اردو or Roman Urdu); the others force one.
+          PopupMenuButton<String>(
+            tooltip: 'Reply language',
+            initialValue: _language,
+            color: const Color(0xFF063B3D),
+            onSelected: (value) => setState(() => _language = value),
+            itemBuilder: (_) => [
+              for (final o in const [('auto', 'Auto (same as my message)'), ('en', 'English'), ('ur', 'اردو (Urdu)'), ('roman_ur', 'Roman Urdu')])
+                PopupMenuItem(value: o.$1, child: Text(o.$2, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, fontWeight: o.$1 == _language ? FontWeight.w800 : FontWeight.w500))),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.translate_rounded, size: 17, color: Colors.white),
+                const SizedBox(width: 5),
+                Text(switch (_language) { 'en' => 'EN', 'ur' => 'اردو', 'roman_ur' => 'Roman', _ => 'Auto' }, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+              ]),
+            ),
           ),
           if (_role != null)
             Builder(builder: (buttonContext) => IconButton(
@@ -718,7 +732,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             ]),
             const SizedBox(height: 9),
           ],
-          Text(message['content']?.toString() ?? '', style: GoogleFonts.dmSans(height: 1.5, fontSize: 13, color: Colors.white)),
+          Text(message['content']?.toString() ?? '', textDirection: _directionOf(message['content']?.toString() ?? ''), style: GoogleFonts.dmSans(height: 1.5, fontSize: 13, color: Colors.white)),
           if (assistant && actions.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: actions.map((action) => OutlinedButton.icon(
@@ -754,6 +768,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
+  static final _urduScript = RegExp(r'[؀-ۿ]');
+  TextDirection _directionOf(String text) => _urduScript.hasMatch(text) ? TextDirection.rtl : TextDirection.ltr;
+
   Widget _composerBar() => SafeArea(
     top: false,
     child: Container(
@@ -768,6 +785,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             child: Container(
               child: TextField(
                 controller: _composer,
+                // Urdu typed here flows right-to-left automatically.
+                textDirection: _directionOf(_composer.text),
+                onChanged: (_) => setState(() {}),
                 minLines: 1,
                 maxLines: 5,
                 enabled: !_sending,

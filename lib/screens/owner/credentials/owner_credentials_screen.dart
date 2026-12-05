@@ -258,7 +258,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
               Text(
                 'Login Credentials',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -508,7 +508,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         Expanded(
           child: Text(
             'Accounts',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -804,7 +804,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
             _loadingCredentials
                 ? 'Loading database credentials…'
                 : 'No credentials found',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -910,7 +910,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                               children: [
                                 Text(
                                   item['name'].toString(),
-                                  style: GoogleFonts.playfairDisplay(
+                                  style: GoogleFonts.dmSans(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w700,
                                     color: OwnerFeaturePalette.text,
@@ -1193,7 +1193,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
                         Text(
                           'Generate Parent Credentials',
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
                             color: OwnerFeaturePalette.text,
@@ -1530,7 +1530,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 Text(
                   'Credentials Created',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                     color: OwnerFeaturePalette.text,

@@ -203,7 +203,7 @@ class _OwnerHostelProfileScreenState extends State<OwnerHostelProfileScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_hostelName,
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                               fontSize: 22,
                               fontWeight: FontWeight.w700,
                               color: Colors.white)),
@@ -694,7 +694,7 @@ class _OwnerHostelProfileScreenState extends State<OwnerHostelProfileScreen>
                   color: AppTheme.teal, size: 18),
               const SizedBox(width: 8),
               Text('Edit Hostel Details',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                       fontSize: 18, fontWeight: FontWeight.w700,
                       color: AppTheme.textPrimary)),
             ]),

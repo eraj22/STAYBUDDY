@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../api.dart';
 import '../../../theme.dart';
 import '../../../widgets/responsive_shell.dart';
+import '../../../widgets/web_centered.dart';
 
 class AddWardenScreen extends StatefulWidget {
   final int hostelId;
@@ -322,7 +323,7 @@ class _AddWardenScreenState
                     textAlign:
                         TextAlign.center,
                     style: GoogleFonts
-                        .playfairDisplay(
+                        .dmSans(
                       fontSize: 24,
                       fontWeight:
                           FontWeight.w700,
@@ -666,7 +667,7 @@ class _AddWardenScreenState
       child: Scaffold(
         backgroundColor:
             AppTheme.bg,
-        body: SafeArea(
+        body: WebCentered(maxWidth: WebCentered.page, child: SafeArea(
           child: Column(
             children: [
               _header(),
@@ -1053,7 +1054,7 @@ class _AddWardenScreenState
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }
@@ -1137,7 +1138,7 @@ class _AddWardenScreenState
           Text(
             'Add Warden',
             style: GoogleFonts
-                .playfairDisplay(
+                .dmSans(
               fontSize: 28,
               fontWeight:
                   FontWeight.w700,

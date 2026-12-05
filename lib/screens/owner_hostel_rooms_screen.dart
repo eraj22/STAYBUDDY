@@ -7,6 +7,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_step_facilities.dart';
 import '../widgets/step_next_arrow.dart';
+import '../widgets/web_centered.dart';
 
 class OwnerHostelRoomsScreen extends StatefulWidget {
   final String ownerEmail;
@@ -262,6 +263,7 @@ class _OwnerHostelRoomsScreenState
         resizeToAvoidBottomInset: true,
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath:
               'assets/images/background.mp4',
           overlayOpacity: 0.28,
@@ -442,7 +444,7 @@ class _OwnerHostelRoomsScreenState
         Text(
           'Room & Bed\nDetails',
           style:
-              GoogleFonts.playfairDisplay(
+              GoogleFonts.dmSans(
             fontSize: 36,
             height: 1.03,
             fontWeight:
@@ -853,7 +855,7 @@ class _OwnerHostelRoomsScreenState
                     TextOverflow
                         .ellipsis,
                 style:
-                    GoogleFonts.playfairDisplay(
+                    GoogleFonts.dmSans(
                   color:
                       Colors.white,
                   fontSize:

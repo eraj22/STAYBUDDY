@@ -5,6 +5,8 @@ import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../services/ai_recommendation_service.dart';
 import '../model/ai_recommendation.dart';
+import '../widgets/web_centered.dart';
+import '../widgets/web_ink.dart';
 
 class AiRecommendationScreen extends StatefulWidget {
   const AiRecommendationScreen({super.key});
@@ -106,8 +108,8 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
   Widget build(BuildContext context) {
     return ResponsiveShell(
       child: Scaffold(
-        backgroundColor: AppTheme.bg,
-        body: FadeTransition(
+        backgroundColor: WebInk.surface(context),
+        body: WebCentered(maxWidth: WebCentered.page, child: FadeTransition(
           opacity: _fade,
           child: CustomScrollView(
             slivers: [
@@ -161,7 +163,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
               const SliverPadding(padding: EdgeInsets.only(bottom: 20)),
             ],
           ),
-        ),
+        )),
       ),
     );
   }
@@ -205,7 +207,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('AI Recommendations',
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                               fontSize: 22,
                               fontWeight: FontWeight.w700,
                               color: Colors.white)),
@@ -347,12 +349,12 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             ),
             const SizedBox(height: 8),
             Row(children: [
-              const Icon(Icons.directions_bus_rounded,
-                  size: 16, color: AppTheme.textMuted),
+              Icon(Icons.directions_bus_rounded,
+                  size: 16, color: WebInk.muted(context)),
               const SizedBox(width: 8),
               Text('Needs transport nearby',
                   style: GoogleFonts.dmSans(
-                      fontSize: 13, color: AppTheme.textPrimary)),
+                      fontSize: 13, color: WebInk.primary(context))),
               const Spacer(),
               Switch(
                 value: _needsTransport,
@@ -424,17 +426,17 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(
-                      color: sel ? AppTheme.teal : AppTheme.bgSecondary,
+                      color: sel ? AppTheme.teal : WebInk.surfaceAlt(context),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                          color: sel ? AppTheme.teal : AppTheme.border,
+                          color: sel ? AppTheme.teal : WebInk.border(context),
                           width: 0.5),
                     ),
                     child: Text(a,
                         style: GoogleFonts.dmSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: sel ? Colors.white : AppTheme.textPrimary)),
+                            color: sel ? Colors.white : WebInk.primary(context))),
                   ),
                 );
               }).toList(),
@@ -478,11 +480,11 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         const SizedBox(height: 16),
         Text('Running Hybrid ML Engine...',
             style: GoogleFonts.dmSans(
-                color: AppTheme.textMuted, fontSize: 14)),
+                color: WebInk.muted(context), fontSize: 14)),
         const SizedBox(height: 6),
         Text('CB scoring + SVD collaborative filtering + fusion',
             style: GoogleFonts.dmSans(
-                color: AppTheme.textMuted, fontSize: 12)),
+                color: WebInk.muted(context), fontSize: 12)),
       ],
     );
   }
@@ -539,11 +541,11 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
   Widget _buildEmpty() {
     return Column(children: [
       Icon(Icons.search_off_rounded,
-          size: 56, color: AppTheme.textMuted.withOpacity(0.4)),
+          size: 56, color: WebInk.muted(context).withOpacity(0.4)),
       const SizedBox(height: 12),
       Text('No hostels found matching your preferences',
           style: GoogleFonts.dmSans(
-              color: AppTheme.textMuted, fontSize: 14),
+              color: WebInk.muted(context), fontSize: 14),
           textAlign: TextAlign.center),
     ]);
   }
@@ -589,7 +591,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             Text(
               'Adaptive α = ${_alpha?.toStringAsFixed(2)}  ·  CB ${cbPct}%  ·  CF ${cfPct}%  ·  Learned via 2-fold CV',
               style: GoogleFonts.dmSans(
-                  fontSize: 11, color: AppTheme.textMuted),
+                  fontSize: 11, color: WebInk.muted(context)),
             ),
           ],
         )),
@@ -614,9 +616,9 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: WebInk.card(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.border, width: 0.5),
+        border: Border.all(color: WebInk.border(context), width: 0.5),
         boxShadow: [
           BoxShadow(
               color: Colors.black.withOpacity(0.04),
@@ -665,16 +667,16 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                         style: GoogleFonts.dmSans(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary)),
+                            color: WebInk.primary(context))),
                     const SizedBox(height: 3),
                     Row(children: [
                       Icon(Icons.location_on_rounded,
-                          size: 12, color: AppTheme.textMuted),
+                          size: 12, color: WebInk.muted(context)),
                       const SizedBox(width: 3),
                       Text(
                         '${rec.area}  ·  ${rec.distanceFromFastKm.toStringAsFixed(1)} km from FAST',
                         style: GoogleFonts.dmSans(
-                            fontSize: 11, color: AppTheme.textMuted),
+                            fontSize: 11, color: WebInk.muted(context)),
                       ),
                     ]),
                   ],
@@ -689,7 +691,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                         color: scoreColor)),
                 Text('match',
                     style: GoogleFonts.dmSans(
-                        fontSize: 10, color: AppTheme.textMuted)),
+                        fontSize: 10, color: WebInk.muted(context))),
               ]),
             ]),
           ),
@@ -701,7 +703,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: rec.hybridScore.clamp(0.0, 1.0),
-                backgroundColor: AppTheme.bgSecondary,
+                backgroundColor: WebInk.surfaceAlt(context),
                 valueColor: AlwaysStoppedAnimation<Color>(scoreColor),
                 minHeight: 6,
               ),
@@ -730,9 +732,9 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppTheme.bg,
+              color: WebInk.surface(context),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.border, width: 0.5),
+              border: Border.all(color: WebInk.border(context), width: 0.5),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -771,28 +773,28 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                 fontSize: 13, fontWeight: FontWeight.w700, color: color)),
         Text(label,
             style: GoogleFonts.dmSans(
-                fontSize: 9, color: AppTheme.textMuted)),
+                fontSize: 9, color: WebInk.muted(context))),
       ]),
     );
   }
 
   Widget _metric(String label, String value, IconData icon) {
     return Column(children: [
-      Icon(icon, size: 15, color: AppTheme.textMuted),
+      Icon(icon, size: 15, color: WebInk.muted(context)),
       const SizedBox(height: 4),
       Text(value,
           style: GoogleFonts.dmSans(
               fontSize: 12, fontWeight: FontWeight.w600,
-              color: AppTheme.textPrimary)),
+              color: WebInk.primary(context))),
       Text(label,
           style: GoogleFonts.dmSans(
-              fontSize: 10, color: AppTheme.textMuted)),
+              fontSize: 10, color: WebInk.muted(context))),
     ]);
   }
 
   Widget _vDivider() => Container(
         width: 0.5, height: 36,
-        color: AppTheme.border,
+        color: WebInk.border(context),
       );
 
   Widget _sectionCard({
@@ -803,19 +805,19 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: WebInk.card(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.border, width: 0.5),
+        border: Border.all(color: WebInk.border(context), width: 0.5),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(icon, size: 15, color: AppTheme.teal),
+          Icon(icon, size: 15, color: WebInk.accent(context)),
           const SizedBox(width: 7),
           Text(title,
               style: GoogleFonts.dmSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary)),
+                  color: WebInk.primary(context))),
         ]),
         const SizedBox(height: 14),
         ...children,
@@ -833,22 +835,24 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
       Text(label,
           style: GoogleFonts.dmSans(
               fontSize: 11,
-              color: AppTheme.textMuted,
+              color: WebInk.muted(context),
               fontWeight: FontWeight.w500)),
       const SizedBox(height: 4),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: AppTheme.bg,
+          color: WebInk.surface(context),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppTheme.border, width: 0.5),
+          border: Border.all(color: WebInk.border(context), width: 0.5),
         ),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<String>(
             value: value,
             isExpanded: true,
+            dropdownColor: WebInk.surfaceAlt(context),
+            iconEnabledColor: WebInk.secondary(context),
             style: GoogleFonts.dmSans(
-                fontSize: 13, color: AppTheme.textPrimary),
+                fontSize: 13, color: WebInk.primary(context)),
             items: items
                 .map((i) => DropdownMenuItem(value: i, child: Text(i)))
                 .toList(),
@@ -869,11 +873,15 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     required ValueChanged<double> onChanged,
     Color? color,
   }) {
+    // On web the default/dark accent colours are too dim on the dark card.
+    if (ResponsiveShell.isWebPreview(context)) {
+      color = (color == null || color == AppTheme.teal) ? AppTheme.tealMint : Color.lerp(color, Colors.white, 0.35);
+    }
     return Column(children: [
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Text(label,
             style: GoogleFonts.dmSans(
-                fontSize: 12, color: AppTheme.textSecondary)),
+                fontSize: 13, color: WebInk.secondary(context))),
         Text(display,
             style: GoogleFonts.dmSans(
                 fontSize: 12,
@@ -884,7 +892,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         data: SliderTheme.of(context).copyWith(
           activeTrackColor: color ?? AppTheme.teal,
           thumbColor: color ?? AppTheme.teal,
-          inactiveTrackColor: AppTheme.bgSecondary,
+          inactiveTrackColor: WebInk.surfaceAlt(context),
           overlayColor: (color ?? AppTheme.teal).withOpacity(0.1),
           trackHeight: 3,
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),

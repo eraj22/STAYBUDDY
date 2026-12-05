@@ -8,6 +8,10 @@ import '../utils/validators.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'my_bookings_screen.dart';
+import '../widgets/web_centered.dart';
+import 'hostel_dataset_discovery.dart';
+import '../routes.dart';
+import '../widgets/web_ink.dart';
 
 /// Booking request: Your Details → Documents (CNIC upload + confirmation) →
 /// Booking Requested. There is no stay-duration, room or price step: the
@@ -39,6 +43,7 @@ class BookingScreen extends StatefulWidget {
   final String secondaryGuardianCnic;
   final String secondaryGuardianRelation;
   final String secondaryGuardianEmail;
+  final List<Map<String, String>> extraGuardians;
 
   const BookingScreen({
     super.key,
@@ -67,6 +72,7 @@ class BookingScreen extends StatefulWidget {
     this.secondaryGuardianCnic = '',
     this.secondaryGuardianRelation = '',
     this.secondaryGuardianEmail = '',
+    this.extraGuardians = const [],
   });
 
   @override
@@ -236,6 +242,7 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
             'secondary_guardian_cnic': widget.secondaryGuardianCnic,
             'secondary_guardian_relation': widget.secondaryGuardianRelation,
             'secondary_guardian_email': widget.secondaryGuardianEmail,
+            'extra_guardians': widget.extraGuardians,
             'special_requirements': _reqCtrl.text.trim(),
           },
         );
@@ -270,6 +277,7 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.48,
           tintColor: AppTheme.tealDeep,
@@ -322,7 +330,7 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Book Hostel', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
+                  Text('Book Hostel', style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
                   Text(widget.hostelName, style: GoogleFonts.dmSans(fontSize: 12, color: Colors.white60)),
                 ]),
               ),
@@ -388,7 +396,7 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
         _sectionLabel('Upload your documents', Icons.upload_file_rounded),
         const SizedBox(height: 6),
         Text('PDF, JPG or PNG, up to 5 MB each. The owner checks them before approving your request.',
-            style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted, height: 1.4)),
+            style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.muted(context), height: 1.4)),
         const SizedBox(height: 12),
         if (_loadingRequirements)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
@@ -404,11 +412,14 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
           CheckboxListTile(
             value: _confirmAccurate,
             onChanged: (v) => setState(() => _confirmAccurate = v ?? false),
-            activeColor: AppTheme.teal,
+            activeColor: WebInk.accent(context),
+            checkColor: ResponsiveShell.isWebPreview(context) ? const Color(0xFF053B3A) : Colors.white,
+            side: BorderSide(color: WebInk.secondary(context), width: 1.6),
             controlAffinity: ListTileControlAffinity.leading,
             contentPadding: EdgeInsets.zero,
             dense: true,
-            title: Text('I confirm my details are accurate and the documents I uploaded are mine.', style: GoogleFonts.dmSans(fontSize: 13)),
+            title: Text('I confirm my details are accurate and the documents I uploaded are mine.',
+                style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.primary(context))),
           ),
         ],
         const SizedBox(height: 10),
@@ -426,26 +437,26 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: WebInk.card(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: file != null ? AppTheme.teal : AppTheme.border, width: file != null ? 1 : 0.5),
+        border: Border.all(color: file != null ? AppTheme.teal : WebInk.border(context), width: file != null ? 1 : 0.5),
       ),
       child: Row(children: [
-        Icon(file != null ? Icons.check_circle_rounded : Icons.badge_outlined, color: file != null ? AppTheme.teal : AppTheme.textMuted),
+        Icon(file != null ? Icons.check_circle_rounded : Icons.badge_outlined, color: file != null ? WebInk.accent(context) : WebInk.muted(context)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${requirement['label']}${required ? ' *' : ' (optional)'}',
-                style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: WebInk.primary(context))),
             const SizedBox(height: 2),
             Text(file?.name ?? 'Not chosen yet', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dmSans(fontSize: 12, color: file != null ? AppTheme.teal : AppTheme.textMuted)),
+                style: GoogleFonts.dmSans(fontSize: 12, color: file != null ? WebInk.accent(context) : WebInk.muted(context))),
           ]),
         ),
         const SizedBox(width: 8),
         OutlinedButton(
           onPressed: _picking != null || _submitting ? null : () => _pick(requirement),
-          style: OutlinedButton.styleFrom(foregroundColor: AppTheme.teal, side: const BorderSide(color: AppTheme.teal)),
+          style: OutlinedButton.styleFrom(foregroundColor: WebInk.accent(context), side: BorderSide(color: WebInk.accent(context))),
           child: Text(_picking == code ? 'Opening…' : (file == null ? 'Upload' : 'Change')),
         ),
       ]),
@@ -474,30 +485,30 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
             ),
           ),
           const SizedBox(height: 24),
-          Text('Booking Requested!', style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+          Text('Booking Requested!', style: GoogleFonts.dmSans(fontSize: 28, fontWeight: FontWeight.w700, color: WebInk.primary(context))),
           const SizedBox(height: 8),
           Text(
             'Your request has been sent to ${widget.hostelName}.\nThe owner will confirm within 24 hours.',
             textAlign: TextAlign.center,
-            style: GoogleFonts.dmSans(fontSize: 14, color: AppTheme.textMuted, height: 1.5),
+            style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.muted(context), height: 1.5),
           ),
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
             decoration: BoxDecoration(
-              color: AppTheme.card,
+              color: WebInk.card(context),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.border, width: 0.5),
+              border: Border.all(color: WebInk.border(context), width: 0.5),
             ),
             child: Column(children: [
-              Text('Booking Reference', style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.textMuted)),
+              Text('Booking Reference', style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.muted(context))),
               const SizedBox(height: 4),
-              Text('${_bookingId ?? ''}', style: GoogleFonts.dmSans(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.teal)),
+              Text('${_bookingId ?? ''}', style: GoogleFonts.dmSans(fontSize: 22, fontWeight: FontWeight.w700, color: WebInk.accent(context))),
             ]),
           ),
           const SizedBox(height: 28),
           SizedBox(
-            width: double.infinity,
+            width: ResponsiveShell.isWebPreview(context) ? 360 : double.infinity,
             height: 52,
             child: ElevatedButton.icon(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBookingsScreen())),
@@ -511,6 +522,39 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
               label: Text('View My Bookings', style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w600)),
             ),
           ),
+          // 10.26: keep looking for hostels, or sign out.
+          const SizedBox(height: 12),
+          SizedBox(
+            width: ResponsiveShell.isWebPreview(context) ? 360 : double.infinity,
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const HostelDatasetDiscovery(initialLat: 33.6844, initialLng: 73.0479, locationEnabled: false)),
+                (_) => false,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: WebInk.accent(context),
+                side: BorderSide(color: WebInk.accent(context).withOpacity(.7)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              icon: const Icon(Icons.travel_explore_rounded, size: 18),
+              label: Text('Continue searching for hostels', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: ResponsiveShell.isWebPreview(context) ? 360 : double.infinity,
+            height: 50,
+            child: TextButton.icon(
+              onPressed: () async {
+                await Api().logout();
+                if (context.mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+              },
+              style: TextButton.styleFrom(foregroundColor: WebInk.secondary(context)),
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: Text('Log out', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+          ),
         ]),
       ),
     );
@@ -521,9 +565,9 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
     final enabled = !_submitting && (!onDocuments || (_allRequiredPicked && _confirmAccurate));
     return Container(
       padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
-      decoration: BoxDecoration(
-        color: AppTheme.card,
-        border: Border(top: BorderSide(color: AppTheme.border, width: 0.5)),
+      decoration: ResponsiveShell.isWebPreview(context) ? null : BoxDecoration(
+        color: WebInk.card(context),
+        border: Border(top: BorderSide(color: WebInk.border(context), width: 0.5)),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10, offset: const Offset(0, -2))],
       ),
       child: SizedBox(
@@ -568,16 +612,16 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
           border: const Border(left: BorderSide(color: AppTheme.teal, width: 3)),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.info_outline_rounded, color: AppTheme.teal, size: 16),
+          Icon(Icons.info_outline_rounded, color: WebInk.accent(context), size: 16),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: GoogleFonts.dmSans(fontSize: 12, color: AppTheme.teal, height: 1.4))),
+          Expanded(child: Text(text, style: GoogleFonts.dmSans(fontSize: 13, color: WebInk.secondary(context), height: 1.4))),
         ]),
       );
 
   Widget _sectionLabel(String text, IconData icon) => Row(children: [
-        Icon(icon, size: 14, color: AppTheme.teal),
+        Icon(icon, size: 14, color: WebInk.accent(context)),
         const SizedBox(width: 7),
-        Text(text, style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+        Text(text, style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: WebInk.primary(context))),
       ]);
 
   Widget _field(
@@ -599,17 +643,17 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
       onChanged: (_) {
         if (_fieldErrors.containsKey(ctrl)) setState(() => _fieldErrors.remove(ctrl));
       },
-      style: GoogleFonts.dmSans(fontSize: 14, color: AppTheme.textPrimary),
+      style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.primary(context)),
       decoration: InputDecoration(
         filled: true,
-        fillColor: AppTheme.card,
+        fillColor: WebInk.card(context),
         hintText: hint,
-        hintStyle: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 13),
-        prefixIcon: Icon(icon, size: 18, color: AppTheme.textMuted),
+        hintStyle: GoogleFonts.dmSans(color: WebInk.muted(context), fontSize: 13),
+        prefixIcon: Icon(icon, size: 18, color: WebInk.muted(context)),
         errorText: error,
         errorStyle: GoogleFonts.dmSans(fontSize: 10, color: Colors.red.shade700),
-        border: border(error == null ? AppTheme.border : Colors.red.shade400),
-        enabledBorder: border(error == null ? AppTheme.border : Colors.red.shade400),
+        border: border(error == null ? WebInk.border(context) : Colors.red.shade400),
+        enabledBorder: border(error == null ? WebInk.border(context) : Colors.red.shade400),
         focusedBorder: border(error == null ? AppTheme.teal : Colors.red.shade600, 1.4),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),

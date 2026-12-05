@@ -194,7 +194,7 @@ class _SignupScreenState extends State<SignupScreen>
                 Center(
                   child: SizedBox(
                     width: ResponsiveShell.isWebPreview(context)
-                        ? 720
+                        ? 440
                         : double.infinity,
                     child: AnimatedBuilder(
                       animation: _controller,
@@ -204,7 +204,9 @@ class _SignupScreenState extends State<SignupScreen>
                       ),
                       child: Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                        padding: ResponsiveShell.isWebPreview(context)
+                            ? const EdgeInsets.fromLTRB(28, 32, 28, 34)
+                            : const EdgeInsets.fromLTRB(26, 22, 26, 28),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
@@ -250,19 +252,19 @@ class _SignupScreenState extends State<SignupScreen>
                             icon: Icons.person_outline_rounded,
                             formatters: Validators.nameFormatters,
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: ResponsiveShell.isWebPreview(context) ? 16 : 12),
                           Row(children: [
                             Expanded(child: _genderChip('male', 'Male', Icons.male_rounded)),
                             const SizedBox(width: 10),
                             Expanded(child: _genderChip('female', 'Female', Icons.female_rounded)),
                           ]),
-                          const SizedBox(height: 12),
+                          SizedBox(height: ResponsiveShell.isWebPreview(context) ? 16 : 12),
                           _buildField(
                             controller: _emailCtrl,
                             hint: 'Email address',
                             icon: Icons.mail_outline_rounded,
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: ResponsiveShell.isWebPreview(context) ? 16 : 12),
                           _buildField(
                             controller: _passwordCtrl,
                             hint: 'Password',
@@ -281,7 +283,7 @@ class _SignupScreenState extends State<SignupScreen>
                                   () => _obscurePassword = !_obscurePassword),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: ResponsiveShell.isWebPreview(context) ? 16 : 12),
                           _buildField(
                             controller: _confirmCtrl,
                             hint: 'Confirm password',
@@ -302,8 +304,8 @@ class _SignupScreenState extends State<SignupScreen>
 
                           const SizedBox(height: 24),
 
-                          SizedBox(
-                            width: double.infinity,
+                          Center(child: SizedBox(
+                            width: ResponsiveShell.isWebPreview(context) ? 240 : double.infinity,
                             height: 52,
                             child: ElevatedButton(
                               onPressed: _loading ? null : _createAccount,
@@ -323,7 +325,7 @@ class _SignupScreenState extends State<SignupScreen>
                                 ),
                               ),
                             ),
-                          ),
+                          )),
 
                           const SizedBox(height: 18),
 

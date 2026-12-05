@@ -155,7 +155,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
                       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                       padding: const EdgeInsets.fromLTRB(18, 10, 18, 32),
                       child: Center(child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 600),
+                        constraints: const BoxConstraints(maxWidth: 900),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           if (_children.length > 1) ...[_studentPicker(), const SizedBox(height: 14)],
                           _statusCard(childName, sharingStatus, hasLocation, _location?['stale'] != true),

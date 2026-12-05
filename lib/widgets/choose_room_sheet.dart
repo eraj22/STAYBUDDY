@@ -71,7 +71,7 @@ class _ChooseRoomState extends State<_ChooseRoom> {
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: AppTheme.teal));
         final rooms = snapshot.data!.whereType<Map>().map((r) => Map<String, dynamic>.from(r)).toList();
         return ListView(padding: const EdgeInsets.all(20), children: [
-          Text('Choose your room & bed', style: GoogleFonts.playfairDisplay(fontSize: 22, fontWeight: FontWeight.w700)),
+          Text('Choose your room & bed', style: GoogleFonts.dmSans(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text('Tap a free bed to make it yours.', style: GoogleFonts.dmSans(color: AppTheme.textMuted)),
           const SizedBox(height: 16),

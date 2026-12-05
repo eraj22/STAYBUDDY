@@ -142,6 +142,53 @@ function registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt,
     finally { client.release(); }
   });
 
+  // ---- 10.17: a student deletes their own account (before or after booking) ----
+  // The account is anonymised rather than hard-deleted so paid rent history and
+  // hostel records stay intact; the login stops working and any bed is freed.
+  app.post("/api/student/account/delete", requireAuth, requireRole("student"), async (req, res) => {
+    await ready;
+    const password = String(req.body.password || "");
+    if (!password) return res.status(400).json({ error: "Enter your password to confirm" });
+    const { verifyPassword, hashPassword } = require("./passwords");
+    const user = await pool.query("SELECT id,name,password_hash FROM users WHERE id=$1 AND role='student'", [req.user.id]);
+    if (!user.rowCount || !await verifyPassword(password, user.rows[0].password_hash)) return res.status(401).json({ error: "Password is not correct" });
+    const living = await pool.query("SELECT b.id,b.hostel_id,b.room_id,h.name AS hostel_name FROM bookings b JOIN hostels h ON h.id=b.hostel_id WHERE b.user_id=$1 AND b.status IN ('pending','confirmed')", [req.user.id]);
+    for (const b of living.rows) {
+      if (!b.room_id) continue;
+      const dues = await duesFor(req.user.id, b.hostel_id);
+      if (!dues.clear) return res.status(409).json({ error: `Please clear your pending dues at ${b.hostel_name} first (${dues.unpaid_rent_count} unpaid rent invoice(s), ${dues.unpaid_penalty_count} unpaid penalty(ies)).`, dues });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const open = await client.query("SELECT b.*,h.name AS hostel_name FROM bookings b JOIN hostels h ON h.id=b.hostel_id WHERE b.user_id=$1 AND b.status IN ('pending','confirmed') FOR UPDATE OF b", [req.user.id]);
+      for (const b of open.rows) {
+        const next = b.status === "confirmed" && b.room_id ? "completed" : "cancelled";
+        if (b.status === "confirmed") await releaseHostelCapacity(client, b.hostel_id);
+        if (b.status === "confirmed" && b.room_id) {
+          await client.query("UPDATE rooms SET available_capacity=LEAST(available_capacity+1,capacity) WHERE id=$1", [b.room_id]);
+          await client.query("UPDATE booking_stays SET checked_out_at=COALESCE(checked_out_at,NOW()) WHERE booking_id=$1", [b.id]).catch(() => {});
+        }
+        await client.query("UPDATE bookings SET status=$1,updated_at=NOW() WHERE id=$2", [next, b.id]);
+        await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,$3,$4,'student deleted their account')", [b.id, b.status, next, req.user.id]);
+      }
+      await client.query("DELETE FROM hostel_access_credentials WHERE booking_id IN (SELECT id FROM bookings WHERE user_id=$1)", [req.user.id]).catch(() => {});
+      await client.query("UPDATE parent_student_links SET status='revoked',revoked_at=NOW() WHERE student_user_id=$1 AND status<>'revoked'", [req.user.id]).catch(() => {});
+      await client.query("UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL", [req.user.id]);
+      const scrambled = await hashPassword(require("crypto").randomBytes(24).toString("hex") + "Aa1!");
+      await client.query("UPDATE users SET name='Deleted student',email=$1,phone=NULL,password_hash=$2 WHERE id=$3",
+        [`deleted-${req.user.id}-${Date.now()}@deleted.staybuddy.local`, scrambled, req.user.id]);
+      await client.query("COMMIT");
+      for (const b of open.rows) {
+        await notifyHostelStaff(b.hostel_id, "student_account_deleted", "A student deleted their account",
+          `${user.rows[0].name} deleted their StayBuddy account. Booking #${b.id} at ${b.hostel_name} was closed${b.room_id ? " and the bed is free again" : ""}.`, { booking_id: b.id, hostel_id: b.hostel_id }).catch(() => {});
+        if (b.room_id && b.status === "confirmed") await notifyBedFree(b.hostel_id, b.room_id).catch(() => {});
+      }
+      res.json({ success: true });
+    } catch (error) { await client.query("ROLLBACK"); console.error("Account delete failed:", error.message); res.status(500).json({ error: "Failed to delete account" }); }
+    finally { client.release(); }
+  });
+
   // ---- Leave-hostel requests ----
   async function currentStay(studentId) {
     const r = await pool.query(`SELECT b.id,b.hostel_id,b.room_id,h.name AS hostel_name FROM bookings b JOIN hostels h ON h.id=b.hostel_id
@@ -161,13 +208,25 @@ function registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt,
     await ready;
     const reason = String(req.body.reason || "").trim();
     if (reason.length < 3 || reason.length > 1000) return res.status(400).json({ error: "Please give a short reason (3–1000 characters)" });
+    // Optional feedback about the hostel; saved as a review that shows on the
+    // hostel's reviews.
+    const rating = req.body.rating == null || req.body.rating === "" ? null : Number(req.body.rating);
+    const feedback = String(req.body.feedback || "").trim();
+    if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) return res.status(400).json({ error: "Rating must be from 1 to 5 stars" });
+    if (feedback.length > 2000) return res.status(400).json({ error: "Feedback can be at most 2000 characters" });
+    if (feedback && rating == null) return res.status(400).json({ error: "Choose a star rating for your feedback" });
     const stay = await currentStay(req.user.id);
     if (!stay) return res.status(409).json({ error: "You don't have a room in a hostel yet" });
     try {
       const created = await pool.query("INSERT INTO hostel_leave_requests (booking_id,student_user_id,hostel_id,reason) VALUES ($1,$2,$3,$4) RETURNING *", [stay.id, req.user.id, stay.hostel_id, reason]);
+      let reviewSaved = false;
+      if (rating != null) {
+        await pool.query("INSERT INTO reviews (user_id, hostel_id, overall_rating, cleanliness, facilities, management, text_review) VALUES ($1,$2,$3,$3,$3,$3,$4)",
+          [req.user.id, stay.hostel_id, rating, feedback || null]).then(() => { reviewSaved = true; }).catch((e) => console.error("Leave feedback not saved:", e.message));
+      }
       await notifyHostelStaff(stay.hostel_id, "leave_request", "Request to leave hostel",
         `${req.user.name || "A student"} asked to leave ${stay.hostel_name}. Check their dues and approve or reject.`, { leave_request_id: created.rows[0].id, booking_id: stay.id });
-      res.status(201).json({ request: created.rows[0] });
+      res.status(201).json({ request: created.rows[0], review_saved: reviewSaved });
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ error: "You already have a pending leave request" });
       res.status(500).json({ error: "Failed to send leave request" });

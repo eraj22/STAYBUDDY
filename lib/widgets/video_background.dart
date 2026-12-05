@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'web_centered.dart';
 import 'responsive_shell.dart';
 import 'static_background.dart';
 
@@ -43,7 +44,12 @@ class VideoBackground extends StatefulWidget {
     this.cardMargin,
     this.cardRadius = 28,
     this.cardColor = Colors.transparent,
+    this.webMaxWidth,
   });
+
+  /// Web view only: centre the page content in a column this wide, like the
+  /// parent portal. Null keeps the content full width.
+  final double? webMaxWidth;
 
   @override
   State<VideoBackground> createState() => _VideoBackgroundState();
@@ -70,6 +76,10 @@ class _VideoBackgroundState extends State<VideoBackground> {
           child: Container(color: widget.cardColor, child: widget.child),
         ),
       );
+    }
+
+    if (widget.webMaxWidth != null) {
+      content = WebCentered(maxWidth: widget.webMaxWidth!, child: content);
     }
 
     return Stack(

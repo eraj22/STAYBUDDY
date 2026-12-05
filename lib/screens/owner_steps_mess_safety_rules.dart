@@ -10,6 +10,7 @@ import '../widgets/video_background.dart';
 
 import 'owner_step_images.dart';
 import '../widgets/step_next_arrow.dart';
+import '../widgets/web_centered.dart';
 
 // =============================================================================
 // COLORS
@@ -66,6 +67,7 @@ class _StepShell extends StatelessWidget {
         backgroundColor: Colors.transparent,
         bottomNavigationBar: bottomBar,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.28,
           cardMargin: const EdgeInsets.all(14),
@@ -190,7 +192,7 @@ class _StepHeader extends StatelessWidget {
 
         Text(
           title,
-          style: GoogleFonts.playfairDisplay(
+          style: GoogleFonts.dmSans(
             color: Colors.white,
             fontSize: 36,
             height: 1.03,
@@ -331,7 +333,7 @@ class _GlassStepCard extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.playfairDisplay(
+                      style: GoogleFonts.dmSans(
                         color: Colors.white,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,

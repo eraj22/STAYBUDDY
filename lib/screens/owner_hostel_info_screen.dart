@@ -9,6 +9,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_hostel_map_screen.dart';
 import '../widgets/step_next_arrow.dart';
+import '../widgets/web_centered.dart';
 
 class OwnerHostelInfoScreen extends StatefulWidget {
   final String ownerEmail;
@@ -432,6 +433,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
         resizeToAvoidBottomInset: true,
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.24,
           cardMargin: const EdgeInsets.all(14),
@@ -508,7 +510,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
 
           Text(
             'Hostel Details',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 36,
               height: 1.05,
               fontWeight: FontWeight.w700,
@@ -743,7 +745,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
             children: [
               Text(
                 'Hostel Information',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   color: Colors.white,
                   fontSize: 22,
                   height: 1.05,

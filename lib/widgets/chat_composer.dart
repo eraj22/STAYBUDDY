@@ -13,6 +13,7 @@ import '../api.dart';
 import '../services/chat_voice_recording_native.dart'
     if (dart.library.html) '../services/chat_voice_recording_web.dart' as web_voice;
 import '../theme.dart';
+import 'responsive_shell.dart';
 
 class ChatUploadFile {
   const ChatUploadFile({required this.name, required this.bytes, required this.mimeType});
@@ -59,6 +60,11 @@ class _ChatComposerState extends State<ChatComposer> {
   final _attachKey = GlobalKey();
   final _emojiKey = GlobalKey();
   final _emojiLayerLink = LayerLink();
+  // 10.10: anchor for the web attachment menu (opens just above the 📎 button).
+  final _attachLayerLink = LayerLink();
+  OverlayEntry? _attachOverlay;
+  // 10.11: in the phone view the emoji panel opens inside the composer.
+  bool _inlineEmoji = false;
   final _recorder = AudioRecorder();
   final _audio = BytesBuilder(copy: false);
   StreamSubscription<Uint8List>? _subscription;
@@ -100,6 +106,7 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void dispose() {
     _emojiOverlay?.remove();
+    _attachOverlay?.remove();
     _timer?.cancel();
     _subscription?.cancel();
     _recorder.dispose();
@@ -127,8 +134,10 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Future<void> _chooseAttachments() async {
     if (_pickingFiles || widget.sending || _recording) return;
-    // A bottom sheet always opens fully on screen, whatever the chat layout.
-    final kind = await showModalBottomSheet<String>(
+    final kind = ResponsiveShell.isWebPreview(context)
+        ? await _attachMenuAboveButton()
+        // In the phone view a bottom sheet always opens fully on screen.
+        : await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
       backgroundColor: widget.lightSurface ? Colors.white : const Color(0xFF063E40),
@@ -183,6 +192,55 @@ class _ChatComposerState extends State<ChatComposer> {
     }
   }
 
+  /// Web: a small menu pinned just above the 📎 button.
+  Future<String?> _attachMenuAboveButton() {
+    final completer = Completer<String?>();
+    void close([String? value]) {
+      _attachOverlay?.remove();
+      _attachOverlay = null;
+      if (!completer.isCompleted) completer.complete(value);
+    }
+
+    Widget item(String title, String subtitle, IconData icon, Color color) => ListTile(
+          onTap: () => close(title),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          leading: CircleAvatar(radius: 19, backgroundColor: color.withOpacity(.14), child: Icon(icon, color: color, size: 20)),
+          title: Text(title, style: GoogleFonts.dmSans(color: widget.lightSurface ? const Color(0xFF163F3C) : Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+          subtitle: Text(subtitle, style: GoogleFonts.dmSans(color: widget.lightSurface ? const Color(0xFF708784) : Colors.white60, fontSize: 12)),
+        );
+
+    _attachOverlay = OverlayEntry(
+      builder: (_) => Stack(children: [
+        Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: close, child: const SizedBox.expand())),
+        CompositedTransformFollower(
+          link: _attachLayerLink,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.topLeft,
+          followerAnchor: Alignment.bottomLeft,
+          offset: const Offset(0, -8),
+          child: Material(
+            color: widget.lightSurface ? Colors.white : const Color(0xFF063E40),
+            elevation: 16,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: AppTheme.tealMint.withOpacity(.24))),
+            child: SizedBox(
+              width: 300,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  item('Document', 'PDF, Word, Excel or text', Icons.description_rounded, const Color(0xFF8870F2)),
+                  item('Photos & videos', 'Images and video clips', Icons.perm_media_rounded, const Color(0xFF1AA68D)),
+                  item('Audio', 'MP3, M4A, AAC, OGG or WAV', Icons.headphones_rounded, const Color(0xFFE29A3D)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+    Overlay.of(context).insert(_attachOverlay!);
+    return completer.future;
+  }
+
   Widget _attachmentMenuItem(BuildContext sheet, String title, String subtitle, IconData icon, Color color) => ListTile(
         onTap: () => Navigator.pop(sheet, title),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -218,6 +276,12 @@ class _ChatComposerState extends State<ChatComposer> {
   void _showEmojiPicker() {
     if (_emojiOverlay != null) {
       _closeEmojiPicker();
+      return;
+    }
+    // 10.11: phone view (mobile preview and the real app) shows the panel
+    // inside the composer, so it never spills outside the phone frame.
+    if (!ResponsiveShell.isWebPreview(context)) {
+      setState(() => _inlineEmoji = !_inlineEmoji);
       return;
     }
     final size = MediaQuery.sizeOf(context);
@@ -418,9 +482,24 @@ class _ChatComposerState extends State<ChatComposer> {
               ),
             ),
           ],
+          if (_inlineEmoji)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SizedBox(
+                height: 290,
+                child: _EmojiPickerPanel(
+                  categories: _emojiCategories,
+                  lightSurface: widget.lightSurface,
+                  onSelected: _insertEmoji,
+                  onClose: () => setState(() => _inlineEmoji = false),
+                ),
+              ),
+            ),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             if (!_recording)
-              IconButton(
+              CompositedTransformTarget(
+                link: _attachLayerLink,
+                child: IconButton(
                 key: _attachKey,
                 tooltip: 'Attach a file',
                 onPressed: widget.sending || _pickingFiles ? null : _chooseAttachments,
@@ -432,7 +511,7 @@ class _ChatComposerState extends State<ChatComposer> {
                 icon: _pickingFiles
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.tealMint))
                     : const Icon(Icons.attach_file_rounded),
-              ),
+              )),
             if (!_recording) const SizedBox(width: 5),
             if (_recording)
               Expanded(

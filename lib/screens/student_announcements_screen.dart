@@ -168,7 +168,7 @@ class _StudentAnnouncementsScreenState
                 child: Center(
                   child: SizedBox(
                     width: ResponsiveShell.isWebPreview(context)
-                        ? 780
+                        ? 900
                         : double.infinity,
                     child: RefreshIndicator(
                       color: AppTheme.tealMint,
@@ -179,7 +179,7 @@ class _StudentAnnouncementsScreenState
                 const SizedBox(height: 26),
                 Text(
                   'Hostel announcements',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     color: Colors.white,
                     fontSize: 28,
                     fontWeight: FontWeight.w700,

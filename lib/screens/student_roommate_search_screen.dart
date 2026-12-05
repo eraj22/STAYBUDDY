@@ -196,7 +196,7 @@ class _StudentRoommateSearchScreenState
                     child: Center(
                       child: SizedBox(
                         width: ResponsiveShell.isWebPreview(context)
-                            ? 780
+                            ? 900
                             : double.infinity,
                         child: _loading
                             ? const Center(

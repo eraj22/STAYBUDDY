@@ -1076,12 +1076,13 @@ function ensureBookingApplicationTable() {
       student_name VARCHAR(160), student_email VARCHAR(254), student_phone VARCHAR(32), student_cnic VARCHAR(32),
       university VARCHAR(240), department VARCHAR(240), semester VARCHAR(32), gender VARCHAR(32), occupation VARCHAR(80), degree VARCHAR(80),
       parent_name VARCHAR(160), parent_phone VARCHAR(32), parent_cnic VARCHAR(32), parent_relation VARCHAR(80), parent_city VARCHAR(240), parent_email VARCHAR(254),
-      secondary_guardian_name VARCHAR(160), secondary_guardian_phone VARCHAR(32), secondary_guardian_cnic VARCHAR(32), secondary_guardian_relation VARCHAR(80), secondary_guardian_email VARCHAR(254),
+      secondary_guardian_name VARCHAR(160), secondary_guardian_phone VARCHAR(32), secondary_guardian_cnic VARCHAR(32), secondary_guardian_relation VARCHAR(80), secondary_guardian_email VARCHAR(254), extra_guardians JSONB,
       special_requirements TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )`);
       await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS admission_date DATE");
       await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS planned_joining_date DATE");
       await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS student_city VARCHAR(240)");
+      await pool.query("ALTER TABLE booking_applications ADD COLUMN IF NOT EXISTS extra_guardians JSONB");
     })();
   }
   return bookingApplicationTableReady;
@@ -1452,7 +1453,7 @@ async function callAiComplaintCategorizer(description) {
 }
 function urgentComplaintSafeguard(description) {
   const text = String(description || '').toLowerCase();
-  const urgent = /\b(fire|smoke|gas leak|gas (?:is )?leaking|leaking gas|cylinder gas|electric shock|sparks?|flood|assault|harass(?:ment|ed)?|rape|violence|threat(?:en(?:ed|ing)?)?|suicid(?:e|al)|self[- ]?harm|medical emergency|unconscious|weapon)\b/.test(text);
+  const urgent = /\b(fire|smoke|gas leak|gas (?:is )?leaking|leaking gas|cylinder gas|electric shock|sparks?|sparking|short circuit|burning smell|smell of burning|flood|assault|harass(?:ment|ed)?|rape|violence|threat(?:en(?:ed|ing)?)?|suicid(?:e|al)|self[- ]?harm|medical emergency|unconscious|weapon)\b/.test(text);
   return urgent
     ? { category: 'Safety/Security', subcategory: 'Emergency', priority: 'Urgent', requires_review: true, suggestion: 'Escalate immediately to the owner and emergency services where appropriate. A warden must review this report now.' }
     : /\b(bang(?:ing|ed)? .*door|door .*bang(?:ing|ed)?|trying to enter|ran away|unknown person|stranger)\b/.test(text)
@@ -2811,6 +2812,17 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
       if (a.secondary_guardian_phone && !isPkPhone(a.secondary_guardian_phone)) return res.status(400).json({ error: "Second guardian phone must be 11 digits" });
       if (a.secondary_guardian_cnic && !isCnic(a.secondary_guardian_cnic)) return res.status(400).json({ error: "Second guardian CNIC must be 13 digits" });
       if (a.secondary_guardian_email && !isEmailAddress(a.secondary_guardian_email)) return res.status(400).json({ error: "Second guardian email is not valid" });
+      // 10.24: any number of further guardians.
+      if (a.extra_guardians != null && !Array.isArray(a.extra_guardians)) return res.status(400).json({ error: "extra_guardians must be a list" });
+      for (const [i, g] of (a.extra_guardians || []).entries()) {
+        const n = i + 3;
+        if (!g || typeof g !== "object") return res.status(400).json({ error: `Guardian ${n} is not valid` });
+        if (!g.name || !isPersonName(g.name)) return res.status(400).json({ error: `Guardian ${n} name can contain letters and spaces only` });
+        if (!g.phone || !isPkPhone(g.phone)) return res.status(400).json({ error: `Guardian ${n} phone must be 11 digits` });
+        if (g.cnic && !isCnic(g.cnic)) return res.status(400).json({ error: `Guardian ${n} CNIC must be 13 digits` });
+        if (g.email && !isEmailAddress(g.email)) return res.status(400).json({ error: `Guardian ${n} email is not valid` });
+      }
+      if ((a.extra_guardians || []).length > 20) return res.status(400).json({ error: "Up to 20 extra guardians can be added" });
     }
     if (new Date(checkOut) <= new Date(checkIn)) {
       return res.status(400).json({ error: "check_out must be after check_in" });
@@ -2864,10 +2876,16 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     );
     if (application) {
       const value = (key, max = 240) => String(application[key] || '').trim().slice(0, max) || null;
+      const extraGuardians = (Array.isArray(application.extra_guardians) ? application.extra_guardians : []).map((g) => ({
+        name: String(g.name || '').trim().slice(0, 160), relation: String(g.relation || '').trim().slice(0, 80) || null,
+        phone: String(g.phone || '').trim().slice(0, 32), cnic: String(g.cnic || '').trim().slice(0, 32) || null,
+        email: String(g.email || '').trim().slice(0, 254) || null,
+      }));
+      const extraGuardiansJson = extraGuardians.length ? JSON.stringify(extraGuardians) : null;
       await client.query(
-        `INSERT INTO booking_applications (booking_id,student_name,student_email,student_phone,student_cnic,university,department,semester,gender,occupation,degree,parent_name,parent_phone,parent_cnic,parent_relation,parent_city,parent_email,secondary_guardian_name,secondary_guardian_phone,secondary_guardian_cnic,secondary_guardian_relation,secondary_guardian_email,special_requirements)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
-        [bookingResult.rows[0].id, value('student_name',160), value('student_email',254), value('student_phone',32), value('student_cnic',32), value('university'), value('department'), value('semester',32), value('gender',32), value('occupation',80), value('degree',80), value('parent_name',160), value('parent_phone',32), value('parent_cnic',32), value('parent_relation',80), value('parent_city'), value('parent_email',254), value('secondary_guardian_name',160), value('secondary_guardian_phone',32), value('secondary_guardian_cnic',32), value('secondary_guardian_relation',80), value('secondary_guardian_email',254), value('special_requirements',2000)]
+        `INSERT INTO booking_applications (booking_id,student_name,student_email,student_phone,student_cnic,university,department,semester,gender,occupation,degree,parent_name,parent_phone,parent_cnic,parent_relation,parent_city,parent_email,secondary_guardian_name,secondary_guardian_phone,secondary_guardian_cnic,secondary_guardian_relation,secondary_guardian_email,special_requirements,extra_guardians)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::jsonb)`,
+        [bookingResult.rows[0].id, value('student_name',160), value('student_email',254), value('student_phone',32), value('student_cnic',32), value('university'), value('department'), value('semester',32), value('gender',32), value('occupation',80), value('degree',80), value('parent_name',160), value('parent_phone',32), value('parent_cnic',32), value('parent_relation',80), value('parent_city'), value('parent_email',254), value('secondary_guardian_name',160), value('secondary_guardian_phone',32), value('secondary_guardian_cnic',32), value('secondary_guardian_relation',80), value('secondary_guardian_email',254), value('special_requirements',2000), extraGuardiansJson]
       );
     }
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,NULL,'pending',$2,'student hostel enquiry')", [bookingResult.rows[0].id, userId]);
@@ -4262,7 +4280,40 @@ app.get("/api/student/profile", requireAuth, requireRole("student"), async (req,
        WHERE u.id=$1`,
       [req.user.id]
     );
-    res.json(result.rows[0]);
+    const profile = result.rows[0] || {};
+    // Every guardian: linked guardian logins first, then the guardians written
+    // on the latest booking form that have no login yet.
+    const linked = await pool.query(
+      `SELECT parent.name, profile.relation, COALESCE(NULLIF(profile.phone,''),NULLIF(parent.phone,'')) AS phone,
+              NULLIF(CASE WHEN profile.personal_email ILIKE '%@staybuddy.local' THEN NULL ELSE profile.personal_email END,'') AS email
+         FROM parent_student_links link
+         JOIN users parent ON parent.id=link.parent_user_id AND parent.role='parent'
+         LEFT JOIN parent_profiles profile ON profile.parent_user_id=parent.id
+        WHERE link.student_user_id=$1 AND link.status='active'
+        ORDER BY link.accepted_at NULLS LAST, link.id`, [req.user.id]);
+    const form = await pool.query(
+      `SELECT a.parent_name,a.parent_relation,a.parent_phone,a.parent_email,
+              a.secondary_guardian_name,a.secondary_guardian_relation,a.secondary_guardian_phone,a.secondary_guardian_email,
+              a.extra_guardians
+         FROM bookings b JOIN booking_applications a ON a.booking_id=b.id
+        WHERE b.user_id=$1 ORDER BY b.updated_at DESC NULLS LAST,b.id DESC LIMIT 1`, [req.user.id]).catch(() => ({ rows: [] }));
+    const guardians = linked.rows.map((g) => ({ name: g.name, relation: g.relation, phone: g.phone, email: g.email, has_login: true }));
+    const seen = new Set(guardians.map((g) => String(g.name || '').trim().toLowerCase()));
+    const f = form.rows[0];
+    if (f) {
+      const fromForm = [
+        { name: f.parent_name, relation: f.parent_relation, phone: f.parent_phone, email: f.parent_email },
+        { name: f.secondary_guardian_name, relation: f.secondary_guardian_relation, phone: f.secondary_guardian_phone, email: f.secondary_guardian_email },
+        ...(Array.isArray(f.extra_guardians) ? f.extra_guardians : []),
+      ];
+      for (const g of fromForm) {
+        const key = String(g?.name || '').trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        guardians.push({ name: g.name, relation: g.relation || null, phone: g.phone || null, email: g.email || null, has_login: false });
+      }
+    }
+    res.json({ ...profile, guardians });
   } catch (error) { res.status(500).json({ error: "Failed to fetch student profile" }); }
 });
 
@@ -4271,6 +4322,10 @@ app.put("/api/student/profile", requireAuth, requireRole("student"), async (req,
     await operationalTablesReady;
     await ensureBookingApplicationTable();
     const { name, phone, university, department, gender, budget_max, max_distance_km, study_preference, food_preference, student_cnic, semester, parent_name, parent_phone, parent_cnic, parent_relation, parent_email, parent_city } = req.body;
+    const personalEmail = req.body.personal_email == null ? null : String(req.body.personal_email).trim().toLowerCase();
+    if (personalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(personalEmail)) {
+      return res.status(400).json({ error: "Enter a valid email address" });
+    }
     for (const value of [budget_max, max_distance_km, study_preference]) {
       if (value != null && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
         return res.status(400).json({ error: "Numeric profile preferences must be non-negative" });
@@ -4300,6 +4355,12 @@ app.put("/api/student/profile", requireAuth, requireRole("student"), async (req,
          ON CONFLICT (booking_id) DO UPDATE SET student_cnic=COALESCE(EXCLUDED.student_cnic,booking_applications.student_cnic),semester=COALESCE(EXCLUDED.semester,booking_applications.semester),parent_name=COALESCE(EXCLUDED.parent_name,booking_applications.parent_name),parent_phone=COALESCE(EXCLUDED.parent_phone,booking_applications.parent_phone),parent_cnic=COALESCE(EXCLUDED.parent_cnic,booking_applications.parent_cnic),parent_relation=COALESCE(EXCLUDED.parent_relation,booking_applications.parent_relation),parent_email=COALESCE(EXCLUDED.parent_email,booking_applications.parent_email),parent_city=COALESCE(EXCLUDED.parent_city,booking_applications.parent_city),updated_at=NOW()`,
         [booking.rows[0].id, ...values],
       );
+      if (personalEmail) {
+        await pool.query("UPDATE booking_applications SET student_email=$2, updated_at=NOW() WHERE booking_id=$1", [booking.rows[0].id, personalEmail]);
+      }
+    }
+    if (personalEmail) {
+      await pool.query("UPDATE warden_student_records SET personal_email=$2, updated_at=NOW() WHERE student_user_id=$1", [req.user.id, personalEmail]).catch(() => {});
     }
     res.json({ success: true, profile: result.rows[0] });
   } catch (error) { res.status(500).json({ error: "Failed to update student profile" }); }

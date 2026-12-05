@@ -232,6 +232,7 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
     final incident = _api.mapOf(data['incident']);
     final timeline = _api.listOf(data['timeline']);
     final wardens = _api.listOf(data['wardens']);
+    final guardians = _api.listOf(data['guardians']);
     final status = incident['status']?.toString() ?? 'active';
     final open = ['active', 'acknowledged', 'escalated'].contains(status);
     final headline = switch (status) {
@@ -276,10 +277,28 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
                     trailing: w['phone'] == null
                         ? null
                         : IconButton.filled(
-                            style: IconButton.styleFrom(backgroundColor: FX.ok),
+                            style: IconButton.styleFrom(backgroundColor: FX.ok, foregroundColor: const Color(0xFF053B3A)),
                             onPressed: () => launchUrl(Uri.parse('tel:${w['phone']}')),
                             icon: const Icon(Icons.call),
                           ),
+                  ),
+                )),
+          ],
+          if (guardians.isNotEmpty) ...[
+            const SectionTitle('Call your guardians'),
+            ...guardians.map((g) => FeatureCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(backgroundColor: FX.surface, child: Icon(Icons.family_restroom_rounded, color: FX.accent)),
+                    title: Text('${g['name']}'),
+                    subtitle: Text('${(g['relation'] ?? '').toString().isEmpty ? '' : '${g['relation']} • '}${g['phone']}'),
+                    trailing: IconButton.filled(
+                      style: IconButton.styleFrom(backgroundColor: FX.ok, foregroundColor: const Color(0xFF053B3A)),
+                      tooltip: 'Call ${g['name']}',
+                      onPressed: () => launchUrl(Uri.parse('tel:${g['phone']}')),
+                      icon: const Icon(Icons.call),
+                    ),
                   ),
                 )),
           ],

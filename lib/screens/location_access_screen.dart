@@ -9,6 +9,7 @@ import '../widgets/responsive_shell.dart';
 
 // ✅ CHANGE THIS IMPORT to the correct path/filename you created
 import 'hostel_dataset_discovery.dart';
+import '../widgets/web_centered.dart';
 
 class LocationAccessScreen extends StatefulWidget {
   const LocationAccessScreen({super.key});
@@ -114,7 +115,7 @@ class _LocationAccessScreenState extends State<LocationAccessScreen> {
                   const SizedBox(height: 14),
 
                   // ✅ glass card
-                  Container(
+                  WebCentered(maxWidth: 520, child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
                     decoration: BoxDecoration(
@@ -151,7 +152,7 @@ class _LocationAccessScreenState extends State<LocationAccessScreen> {
                         Text(
                           "Allow your location",
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                             color: Colors.white,
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
@@ -240,7 +241,7 @@ class _LocationAccessScreenState extends State<LocationAccessScreen> {
                         ),
                       ],
                     ),
-                  ),
+                  )),
 
                   const SizedBox(height: 22),
                 ],

@@ -6,6 +6,7 @@ import '../../../theme.dart';
 import '../../../utils/currency.dart';
 import '../../../api.dart';
 import '../../../widgets/responsive_shell.dart';
+import '../../../widgets/web_centered.dart';
 
 class AddStudentScreen extends StatefulWidget {
   final String hostelName;
@@ -408,7 +409,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
       child: Scaffold(
         backgroundColor: AppTheme.bg,
         resizeToAvoidBottomInset: true,
-        body: Column(
+        body: WebCentered(maxWidth: WebCentered.page, child: Column(
           children: [
             _buildHeader(),
             Expanded(
@@ -420,7 +421,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             ),
             _buildBottomNavigation(),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -472,7 +473,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
               Text(
                 _stepTitle,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -1358,7 +1359,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
   Widget _sectionHeading(String text) {
     return Text(
       text,
-      style: GoogleFonts.playfairDisplay(
+      style: GoogleFonts.dmSans(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         color: AppTheme.textPrimary,

@@ -7,6 +7,7 @@ import '../../../widgets/video_background.dart';
 import '../../../api.dart';
 import 'hostel_profile_editor_screen.dart';
 import '../../owner_floor_room_setup_screen.dart';
+import '../../../widgets/web_centered.dart';
 
 class OwnerHostelScreen extends StatefulWidget {
   final String ownerName;
@@ -262,6 +263,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.52,
           cardMargin: const EdgeInsets.all(14),
@@ -454,7 +456,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
                             _hostelName,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.playfairDisplay(
+                            style: GoogleFonts.dmSans(
                               color: Colors.white,
                               fontSize: 28,
                               height: 1.08,
@@ -1427,7 +1429,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
 
                 Text(
                   'Hostel Rules',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     color: Colors.white,
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
@@ -1703,7 +1705,7 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
           ),
           title: Text(
             _isActive ? 'Deactivate Hostel?' : 'Activate Hostel?',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 20,
               fontWeight: FontWeight.w700,

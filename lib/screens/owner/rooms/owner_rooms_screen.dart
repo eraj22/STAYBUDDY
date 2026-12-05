@@ -11,6 +11,7 @@ import '../../../widgets/video_background.dart';
 
 import 'room_details_screen.dart';
 import 'add_room_screen.dart';
+import '../../../widgets/web_centered.dart';
 
 class OwnerRoomsScreen extends StatefulWidget {
   final String hostelName;
@@ -316,6 +317,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
         floatingActionButton: _buildFab(),
 
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.52,
           cardMargin: const EdgeInsets.all(14),
@@ -454,7 +456,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
                     children: [
                       Text(
                         'Rooms & Beds',
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.dmSans(
                           color: Colors.white,
                           fontSize: 28,
                           height: 1,
@@ -1426,7 +1428,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
 
             Text(
               'No rooms found',
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.dmSans(
                 color: Colors.white,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,

@@ -6,6 +6,9 @@ import '../api.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import 'student_hostel_access_screen.dart';
+import '../widgets/web_centered.dart';
+import '../widgets/video_background.dart';
+import '../widgets/web_ink.dart';
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -26,7 +29,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _loadBookings();
   }
 
@@ -319,7 +322,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                   Expanded(
                     child: Text(
                       'Submit Complaint',
-                      style: GoogleFonts.playfairDisplay(
+                      style: GoogleFonts.dmSans(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.textPrimary,
@@ -570,18 +573,40 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Hostel password'),
-          content: TextField(
-            controller: passwordCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'Password from the email the owner sent',
-              prefixIcon: Icon(Icons.key_rounded),
-            ),
+          // 10.27: bigger pop-up with well-sized buttons.
+          titlePadding: const EdgeInsets.fromLTRB(28, 26, 28, 6),
+          contentPadding: const EdgeInsets.fromLTRB(28, 10, 28, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(28, 10, 28, 24),
+          title: Text('Hostel password', style: GoogleFonts.dmSans(fontSize: 21, fontWeight: FontWeight.w800)),
+          content: SizedBox(
+            width: 440,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Enter the hostel password from the email the owner sent you.', style: GoogleFonts.dmSans(fontSize: 14, height: 1.4)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: passwordCtrl,
+                obscureText: true,
+                autofocus: true,
+                style: GoogleFonts.dmSans(fontSize: 15),
+                decoration: const InputDecoration(
+                  labelText: 'Hostel password',
+                  prefixIcon: Icon(Icons.key_rounded),
+                ),
+              ),
+            ]),
           ),
+          actionsAlignment: MainAxisAlignment.end,
           actions: [
-            TextButton(onPressed: submitting ? null : () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            SizedBox(
+              height: 46,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(120, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                onPressed: submitting ? null : () => Navigator.pop(dialogContext),
+                child: Text('Cancel', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+            ),
             ElevatedButton(
+              style: ElevatedButton.styleFrom(minimumSize: const Size(150, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               onPressed: submitting
                   ? null
                   : () async {
@@ -608,7 +633,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                         if (context.mounted) setDialogState(() => submitting = false);
                       }
                     },
-              child: Text(submitting ? 'Checking...' : 'Continue'),
+              child: Text(submitting ? 'Checking...' : 'Continue', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -627,7 +652,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               label,
               style: GoogleFonts.dmSans(
                 fontSize: 12,
-                color: AppTheme.textMuted,
+                color: WebInk.muted(context),
               ),
             ),
           ),
@@ -637,7 +662,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               style: GoogleFonts.dmSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
+                color: WebInk.primary(context),
               ),
               textAlign: TextAlign.right,
             ),
@@ -649,10 +674,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final web = ResponsiveShell.isWebPreview(context);
     return ResponsiveShell(
       child: Scaffold(
-        backgroundColor: AppTheme.bg,
+        backgroundColor: web ? AppTheme.tealDeep : WebInk.surface(context),
+        extendBodyBehindAppBar: false,
         appBar: AppBar(
+          backgroundColor: web ? const Color(0xFF063B3D) : null,
           title: const Text('My Bookings'),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
@@ -660,6 +688,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
           ),
           bottom: TabBar(
             controller: _tabs,
+            // 10.27: on web the tabs sit together in the centred column.
+            padding: web ? EdgeInsets.symmetric(horizontal: ((MediaQuery.of(context).size.width - WebCentered.page) / 2).clamp(0, 2000).toDouble()) : null,
+            labelStyle: GoogleFonts.dmSans(fontSize: web ? 15 : 13, fontWeight: FontWeight.w700),
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white60,
             indicatorColor: AppTheme.tealMint,
@@ -667,11 +698,19 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               Tab(text: 'All'),
               Tab(text: 'Pending'),
               Tab(text: 'Confirmed'),
-              Tab(text: 'Past'),
             ],
           ),
         ),
-        body: _buildBody(),
+        body: web
+            ? VideoBackground(
+                assetPath: 'assets/images/background.mp4',
+                overlayOpacity: .48,
+                tintColor: AppTheme.tealDeep,
+                tintOpacity: .28,
+                webMaxWidth: WebCentered.page,
+                child: _buildBody(),
+              )
+            : WebCentered(maxWidth: WebCentered.page, child: _buildBody()),
       ),
     );
   }
@@ -703,7 +742,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               style: GoogleFonts.dmSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
+                color: WebInk.primary(context),
               ),
             ),
             const SizedBox(height: 8),
@@ -712,7 +751,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
                 fontSize: 11,
-                color: AppTheme.textMuted,
+                color: WebInk.muted(context),
                 height: 1.5,
               ),
             ),
@@ -735,7 +774,6 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
         _buildList(_filtered('All')),
         _buildList(_filtered('Pending')),
         _buildList(_filtered('Confirmed')),
-        _buildList(_filtered('Past')),
       ],
     );
   }
@@ -751,14 +789,14 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
             Icon(
               Icons.hotel_outlined,
               size: 60,
-              color: AppTheme.textMuted.withOpacity(0.3),
+              color: WebInk.muted(context).withOpacity(0.3),
             ),
             const SizedBox(height: 14),
             Text(
               'No bookings here',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
-                color: AppTheme.textMuted,
+                color: WebInk.muted(context),
                 fontSize: 16,
               ),
             ),
@@ -767,7 +805,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               'Your database bookings will appear here',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
-                color: AppTheme.textMuted,
+                color: WebInk.muted(context),
                 fontSize: 12,
               ),
             ),
@@ -796,9 +834,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: WebInk.card(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.border, width: 0.5),
+        border: Border.all(color: WebInk.border(context), width: 0.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -842,16 +880,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                         style: GoogleFonts.dmSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          color: WebInk.primary(context),
                         ),
                       ),
                       const SizedBox(height: 3),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.location_on_rounded,
                             size: 12,
-                            color: AppTheme.textMuted,
+                            color: WebInk.muted(context),
                           ),
                           const SizedBox(width: 3),
                           Expanded(
@@ -861,7 +899,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.dmSans(
                                 fontSize: 11,
-                                color: AppTheme.textMuted,
+                                color: WebInk.muted(context),
                               ),
                             ),
                           ),
@@ -895,23 +933,23 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppTheme.bg,
+              color: WebInk.surface(context),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.border, width: 0.5),
+              border: Border.all(color: WebInk.border(context), width: 0.5),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.receipt_long_rounded,
                   size: 14,
-                  color: AppTheme.textMuted,
+                  color: WebInk.muted(context),
                 ),
                 const SizedBox(width: 6),
                 Text(
                   'Booking #${b['id']}',
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
-                    color: AppTheme.textMuted,
+                    color: WebInk.muted(context),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -936,9 +974,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                       ),
                     ),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.teal,
-                      side: const BorderSide(
-                        color: AppTheme.teal,
+                      foregroundColor: WebInk.accent(context),
+                      side: BorderSide(
+                        color: WebInk.accent(context),
                         width: 0.5,
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1017,14 +1055,14 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
   Widget _detailCol(IconData icon, String label, String value) {
     return Column(
       children: [
-        Icon(icon, size: 16, color: AppTheme.teal),
+        Icon(icon, size: 16, color: WebInk.accent(context)),
         const SizedBox(height: 4),
         Text(
           value,
           style: GoogleFonts.dmSans(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: AppTheme.textPrimary,
+            color: WebInk.primary(context),
           ),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -1034,7 +1072,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
           label,
           style: GoogleFonts.dmSans(
             fontSize: 10,
-            color: AppTheme.textMuted,
+            color: WebInk.muted(context),
           ),
         ),
       ],

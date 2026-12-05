@@ -155,7 +155,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -478,7 +478,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       children: [
         Text(
           title,
-          style: GoogleFonts.playfairDisplay(
+          style: GoogleFonts.dmSans(
             fontSize: 20,
             fontWeight: FontWeight.w700,
             color: Colors.white,
@@ -702,7 +702,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Assign room & bed', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                Text('Assign room & bed', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
                 const SizedBox(height: 5),
                 Text('Choose the exact room and free bed for this student.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
                 const SizedBox(height: 18),
@@ -1402,7 +1402,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             isActive
                 ? 'Deactivate Student?'
                 : 'Reactivate Student?',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: AppTheme.textPrimary,

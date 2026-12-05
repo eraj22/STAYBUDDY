@@ -4,6 +4,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import '../widgets/three_d_container.dart';
 import '../routes.dart';
+import '../widgets/web_centered.dart';
 
 class DiscoverHostelHomePage extends StatelessWidget {
   const DiscoverHostelHomePage({super.key});
@@ -15,6 +16,7 @@ class DiscoverHostelHomePage extends StatelessWidget {
     return ResponsiveShell(
       child: Scaffold(
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.35,
           cardMargin: const EdgeInsets.all(14),
@@ -29,13 +31,13 @@ class DiscoverHostelHomePage extends StatelessWidget {
                   flex: 6,
                   child: Center(
                     child: Transform.translate(
-                      offset: const Offset(0, 52),
+                      offset: Offset(0, ResponsiveShell.isWebPreview(context) ? 0 : 52),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            width: 142,
-                            height: 142,
+                            width: ResponsiveShell.isWebPreview(context) ? 280 : 142,
+                            height: ResponsiveShell.isWebPreview(context) ? 280 : 142,
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(24),
@@ -68,7 +70,7 @@ class DiscoverHostelHomePage extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 25),
                     child: Transform.translate(
-                      offset: const Offset(0, -46),
+                      offset: Offset(0, ResponsiveShell.isWebPreview(context) ? 0 : -46),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [

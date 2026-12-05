@@ -182,7 +182,7 @@ class _StudentLocationSharingScreenState
                 child: Center(
                   child: SizedBox(
                     width: ResponsiveShell.isWebPreview(context)
-                        ? 780
+                        ? 900
                         : double.infinity,
                     child: _loading
                         ? const Center(
@@ -240,42 +240,28 @@ class _StudentLocationSharingScreenState
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                Container(
-                                  height: 54,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Row(children: [
-                                    const Icon(Icons.timer_outlined, color: Color(0xFF858B88)),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: DropdownButtonHideUnderline(
-                                        child: DropdownButton<int>(
-                                          value: _duration,
-                                          isExpanded: true,
-                                          dropdownColor: Colors.white,
-                                          iconEnabledColor: const Color(0xFF858B88),
-                                          style: GoogleFonts.dmSans(
-                                            color: const Color(0xFF303735),
-                                            fontSize: 16,
-                                          ),
-                                          items: const [
-                                            DropdownMenuItem(value: 60, child: Text('1 hour')),
-                                            DropdownMenuItem(value: 480, child: Text('8 hours')),
-                                            DropdownMenuItem(value: 1440, child: Text('24 hours')),
-                                            DropdownMenuItem(value: 0, child: Text('Always (until stopped)')),
-                                          ],
-                                          onChanged: _saving
-                                              ? null
-                                              : (value) => setState(
-                                                    () => _duration = value ?? 480,
-                                                  ),
+                                // Duration choices as app-style buttons (no white drop-down).
+                                Center(
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    alignment: WrapAlignment.center,
+                                    children: [
+                                      for (final option in const [(60, '1 hour'), (480, '8 hours'), (1440, '24 hours'), (0, 'Until I stop')])
+                                        ChoiceChip(
+                                          label: Text(option.$2),
+                                          selected: _duration == option.$1,
+                                          onSelected: _saving ? null : (_) => setState(() => _duration = option.$1),
+                                          showCheckmark: false,
+                                          avatar: Icon(Icons.timer_outlined, size: 16, color: _duration == option.$1 ? Colors.white : AppTheme.tealMint),
+                                          selectedColor: AppTheme.teal,
+                                          backgroundColor: const Color(0xFF0A3C3B),
+                                          side: BorderSide(color: _duration == option.$1 ? AppTheme.tealMint : const Color(0x668AD7BF)),
+                                          labelStyle: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                         ),
-                                      ),
-                                    ),
-                                  ]),
+                                    ],
+                                  ),
                                 ),
                                 const SizedBox(height: 8),
                                 SwitchListTile.adaptive(
@@ -312,12 +298,12 @@ class _StudentLocationSharingScreenState
                             Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFF063A38), borderRadius: BorderRadius.circular(14), border: Border.all(color: AppTheme.tealMint.withOpacity(.25))), child: Text(_message!, style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 12, fontWeight: FontWeight.w600))),
                           ],
                           const SizedBox(height: 18),
-                          FilledButton.icon(
+                          Center(child: SizedBox(width: ResponsiveShell.isWebPreview(context) ? 320 : double.infinity, child: FilledButton.icon(
                             style: FilledButton.styleFrom(backgroundColor: active ? const Color(0xFF9F2C2C) : AppTheme.teal, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                             onPressed: _saving ? null : (active ? _stopSharing : _startSharing),
                             icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Icon(active ? Icons.stop_circle_outlined : Icons.share_location_rounded),
                             label: Text(_saving ? 'Please wait…' : active ? 'Stop sharing location' : 'Start sharing location', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
-                          ),
+                          ))),
                             ],
                           ),
                   ),

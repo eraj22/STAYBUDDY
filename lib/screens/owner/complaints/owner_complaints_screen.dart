@@ -99,7 +99,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
                   sliver: SliverToBoxAdapter(
                     child: Text(
                       'All complaints',
-                      style: GoogleFonts.playfairDisplay(
+                      style: GoogleFonts.dmSans(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -162,7 +162,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
                   _circleButton(Icons.refresh_rounded, _load),
                 ]),
                 const SizedBox(height: 22),
-                Text('Complaints', style: GoogleFonts.playfairDisplay(fontSize: 32, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text('Complaints', style: GoogleFonts.dmSans(fontSize: 32, fontWeight: FontWeight.w700, color: Colors.white)),
                 const SizedBox(height: 5),
                 Text('Track student complaints and warden resolutions', style: GoogleFonts.dmSans(fontSize: 13, color: Colors.white70)),
               ],
@@ -335,7 +335,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
           child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: OwnerFeaturePalette.border, borderRadius: BorderRadius.circular(3)))),
             const SizedBox(height: 18),
-            Text(complaint['category']?.toString() ?? 'Complaint', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: OwnerFeaturePalette.text)),
+            Text(complaint['category']?.toString() ?? 'Complaint', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: OwnerFeaturePalette.text)),
             const SizedBox(height: 6),
             Text(anonymous ? 'Submitted anonymously' : 'Submitted by ${complaint['student_name'] ?? 'Student'}', style: GoogleFonts.dmSans(fontSize: 11, color: OwnerFeaturePalette.textMuted)),
             const SizedBox(height: 16),

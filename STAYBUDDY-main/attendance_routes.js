@@ -278,7 +278,9 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
           WHERE exception_id=$1 AND status='issued'`, [item.id, req.user.id]);
       }
       if (classification?.kind) {
-        const policyDateSql = classification.policyDate ? "$2::date" : "($3::timestamptz AT TIME ZONE $4)::date";
+        // Every parameter must appear in the SQL with a type, or Postgres fails with
+        // "could not determine data type of parameter $3".
+        const policyDateSql = "COALESCE($2::date, ($3::timestamptz AT TIME ZONE $4::text)::date)";
         await client.query(`INSERT INTO attendance_exceptions(hostel_id,student_user_id,policy_date,exception_type,details)
           SELECT hostel_id,student_user_id,${policyDateSql},$5,$6::jsonb FROM attendance_events WHERE id=$1
           ON CONFLICT(hostel_id,student_user_id,policy_date,exception_type) DO UPDATE SET

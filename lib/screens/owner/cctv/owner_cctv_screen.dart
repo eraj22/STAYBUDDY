@@ -176,7 +176,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
               const SizedBox(height: 22),
               Text(
                 'CCTV Monitoring',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -383,7 +383,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
         Expanded(
           child: Text(
             'Live Cameras',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -662,7 +662,7 @@ class _OwnerCctvScreenState extends State<OwnerCctvScreen> {
           const SizedBox(height: 16),
           Text(
             'No cameras found',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,

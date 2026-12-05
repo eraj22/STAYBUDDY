@@ -5,6 +5,8 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'booking_screen.dart';
 import 'ai_room_search_screen.dart';
+import '../widgets/web_centered.dart';
+import '../widgets/web_ink.dart';
 
 /// Shown when a student taps "Book Now".
 /// Lets them choose between AI-assisted booking or browsing manually.
@@ -44,6 +46,7 @@ class BookingChoiceScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.48,
           tintColor: AppTheme.tealDeep,
@@ -103,7 +106,7 @@ class BookingChoiceScreen extends StatelessWidget {
               const SizedBox(height: 18),
               Text(
                 'How would you like\nto book?',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -208,20 +211,20 @@ class BookingChoiceScreen extends StatelessWidget {
           // Divider with OR label
           Row(
             children: [
-              Expanded(child: Divider(color: AppTheme.border, thickness: 0.5)),
+              Expanded(child: Divider(color: WebInk.border(context), thickness: 0.5)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Text(
                   'OR',
                   style: GoogleFonts.dmSans(
                     fontSize: 12,
-                    color: AppTheme.textMuted,
+                    color: WebInk.muted(context),
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.2,
                   ),
                 ),
               ),
-              Expanded(child: Divider(color: AppTheme.border, thickness: 0.5)),
+              Expanded(child: Divider(color: WebInk.border(context), thickness: 0.5)),
             ],
           ),
           const SizedBox(height: 18),
@@ -345,7 +348,7 @@ class _ChoiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: WebInk.card(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor.withOpacity(0.3), width: 1.5),
         boxShadow: [
@@ -403,7 +406,7 @@ class _ChoiceCard extends StatelessWidget {
                         style: GoogleFonts.dmSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          color: WebInk.primary(context),
                         ),
                       ),
                     ],
@@ -418,7 +421,7 @@ class _ChoiceCard extends StatelessWidget {
               subtitle,
               style: GoogleFonts.dmSans(
                 fontSize: 13,
-                color: AppTheme.textSecondary,
+                color: WebInk.secondary(context),
                 height: 1.5,
               ),
             ),
@@ -445,7 +448,7 @@ class _ChoiceCard extends StatelessWidget {
                         b,
                         style: GoogleFonts.dmSans(
                           fontSize: 12,
-                          color: AppTheme.textSecondary,
+                          color: WebInk.secondary(context),
                         ),
                       ),
                     ),

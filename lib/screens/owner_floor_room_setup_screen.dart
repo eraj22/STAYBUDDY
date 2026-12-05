@@ -10,6 +10,7 @@ import '../widgets/room_capacity_dialog.dart';
 import '../widgets/video_background.dart';
 import 'owner_step_facilities.dart';
 import '../widgets/step_next_arrow.dart';
+import '../widgets/web_centered.dart';
 
 class OwnerFloorRoomSetupScreen extends StatefulWidget {
   final String ownerEmail;
@@ -361,6 +362,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.28,
           cardMargin: const EdgeInsets.all(14),
@@ -419,7 +421,7 @@ class _OwnerFloorRoomSetupScreenState extends State<OwnerFloorRoomSetupScreen>
       const SizedBox(height: 16),
       Text(
         'Floor, Room\n& Bed Details',
-        style: GoogleFonts.playfairDisplay(
+        style: GoogleFonts.dmSans(
           color: Colors.white,
           fontSize: 36,
           height: 1.03,

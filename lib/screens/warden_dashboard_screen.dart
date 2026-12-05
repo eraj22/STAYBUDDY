@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
+import '../widgets/web_ink.dart';
 import '../widgets/video_background.dart';
 
 import 'warden_login_screen.dart';
@@ -18,6 +19,7 @@ import 'warden_features/warden_emergencies_screen.dart';
 import 'warden_features/warden_empty_beds_view.dart';
 import 'warden_features/warden_staff_tools_screen.dart';
 import 'student_features/guardians_screen.dart';
+import '../widgets/web_centered.dart';
 
 class WardenDashboardScreen extends StatefulWidget {
   final String wardenName;
@@ -241,6 +243,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
         body: VideoBackground(
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.46,
+          webMaxWidth: WebCentered.dashboard,
           cardMargin: const EdgeInsets.all(14),
           cardRadius: 32,
 
@@ -401,7 +404,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 child: Center(
                   child: Text(
                     _initial,
-                    style: GoogleFonts.playfairDisplay(
+                    style: GoogleFonts.dmSans(
                       color: Colors.white,
                       fontSize: 28,
                       fontWeight: FontWeight.w700,
@@ -430,7 +433,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                       _firstName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.playfairDisplay(
+                      style: GoogleFonts.dmSans(
                         color: Colors.white,
                         fontSize: 32,
                         height: 1,
@@ -696,6 +699,8 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
     );
   }
 
+  bool get _web => ResponsiveShell.isWebPreview(context);
+
   Widget _statCard({
     required IconData icon,
     required String value,
@@ -704,9 +709,9 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.92),
+        color: _web ? WebInk.card(context) : Colors.white.withOpacity(0.92),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.55)),
+        border: Border.all(color: _web ? WebInk.border(context) : Colors.white.withOpacity(0.55)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.10),
@@ -724,7 +729,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
               color: AppTheme.teal.withOpacity(0.10),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(icon, color: AppTheme.teal, size: 20),
+            child: Icon(icon, color: WebInk.accent(context), size: 20),
           ),
 
           const SizedBox(width: 11),
@@ -752,7 +757,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                             maxLines: 1,
                             softWrap: false,
                             style: GoogleFonts.dmSans(
-                              color: const Color(0xFF183636),
+                              color: _web ? Colors.white : const Color(0xFF183636),
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
                             ),
@@ -770,8 +775,8 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                     child: Text(
                       label,
                       style: GoogleFonts.dmSans(
-                        color: const Color(0xFF81908F),
-                        fontSize: 10,
+                        color: _web ? WebInk.muted(context) : const Color(0xFF81908F),
+                        fontSize: _web ? 12 : 10,
                       ),
                     ),
                   ),
@@ -869,8 +874,9 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.92),
+          color: _web ? WebInk.card(context) : Colors.white.withOpacity(0.92),
           borderRadius: BorderRadius.circular(18),
+          border: _web ? Border.all(color: WebInk.border(context)) : null,
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.08),
@@ -888,7 +894,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 color: AppTheme.teal.withOpacity(0.12),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: AppTheme.teal, size: 19),
+              child: Icon(icon, color: WebInk.accent(context), size: 19),
             ),
 
             const SizedBox(height: 8),
@@ -900,8 +906,8 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 child: Text(
                   title,
                   style: GoogleFonts.dmSans(
-                    color: const Color(0xFF183636),
-                    fontSize: 9,
+                    color: _web ? Colors.white : const Color(0xFF183636),
+                    fontSize: _web ? 12 : 9,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1256,7 +1262,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                           child: Center(
                             child: Text(
                               _initial,
-                              style: GoogleFonts.playfairDisplay(
+                              style: GoogleFonts.dmSans(
                                 color: Colors.white,
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
@@ -1462,18 +1468,6 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         onTap: () {
                           _openDrawerScreen(
                             WardenRoomAllocationScreen(
-                              hostelName: widget.hostelName,
-                            ),
-                          );
-                        },
-                      ),
-
-                      _drawerItem(
-                        icon: Icons.swap_horiz_rounded,
-                        title: 'Room change requests',
-                        onTap: () {
-                          _openDrawerScreen(
-                            WardenRoomChangeRequestsScreen(
                               hostelName: widget.hostelName,
                             ),
                           );

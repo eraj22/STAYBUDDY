@@ -15,7 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import 'student_booking_info_screen.dart';
 import 'ai_recommendation_screen.dart';
-import 'chatbot_screen.dart';
+import '../widgets/delete_account_dialog.dart';
 import 'hostel_detail_screen.dart';
 import 'my_bookings_screen.dart';
 import '../services/nearby_facilities_service.dart';
@@ -218,11 +218,16 @@ class HostelDatasetDiscovery extends StatefulWidget {
   final double initialLat, initialLng;
   final bool locationEnabled;
 
+  /// Opened from a portal (e.g. the student side panel's "Find hostels"):
+  /// the back arrow returns there instead of the location page.
+  final bool returnOnBack;
+
   const HostelDatasetDiscovery({
     super.key,
     required this.initialLat,
     required this.initialLng,
     required this.locationEnabled,
+    this.returnOnBack = false,
   });
 
   @override
@@ -578,10 +583,43 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
     );
   }
 
-  void _openChatbotPage() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const ChatbotScreen()),
+  /// 10.19/10.20: on web, map overlays (location banner, hostel pop-up)
+  /// keep a sensible width and sit centred instead of spanning the screen.
+  Widget _webNarrow(BuildContext context, double maxWidth, Widget child) => ResponsiveShell.isWebPreview(context)
+      ? Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child))
+      : child;
+
+  // 10.17/10.21: account menu replaces the old chatbot button so students
+  // can reach their bookings, log out or delete their account before booking.
+  void _openAccountMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF063B3D),
+      constraints: const BoxConstraints(maxWidth: 480),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) {
+        Widget item(IconData icon, String label, VoidCallback onTap, {Color color = Colors.white}) => ListTile(
+              leading: Icon(icon, color: color),
+              title: Text(label, style: GoogleFonts.dmSans(color: color, fontSize: 16, fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.pop(sheet);
+                onTap();
+              },
+            );
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              item(Icons.receipt_long_rounded, 'My bookings', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBookingsScreen()))),
+              item(Icons.logout_rounded, 'Log out', () async {
+                await Api().logout();
+                if (mounted) Navigator.of(context).pushNamedAndRemoveUntil(Routes.login, (_) => false);
+              }),
+              item(Icons.delete_forever_rounded, 'Delete account', () => showDeleteAccountDialog(context), color: const Color(0xFFFF8A80)),
+            ]),
+          ),
+        );
+      },
     );
   }
 
@@ -1466,10 +1504,12 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                     _SearchBar(
                       controller: _searchController,
                       focusNode: _searchFocus,
-                      onBack: () => Navigator.pushReplacementNamed(
-                        context,
-                        Routes.locationAccess,
-                      ),
+                      onBack: () => widget.returnOnBack
+                          ? Navigator.pop(context)
+                          : Navigator.pushReplacementNamed(
+                              context,
+                              Routes.locationAccess,
+                            ),
                       onSearch: () {
                         if (_suggestions.isNotEmpty)
                           _selectSuggestion(_suggestions.first);
@@ -1516,7 +1556,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                   left: 16,
                   right: 16,
                   bottom: 230,
-                  child: _LocationBanner(onEnable: _goToMyLocation),
+                  child: _webNarrow(context, 460, _LocationBanner(onEnable: _goToMyLocation)),
                 ),
 
               // ── Status toast ──────────────────────────────────────────────
@@ -1539,7 +1579,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                   left: 14,
                   right: 80,
                   bottom: 210,
-                  child: AnimatedBuilder(
+                  child: _webNarrow(context, 560, AnimatedBuilder(
                     animation: _previewSlide,
                     builder: (_, child) => Transform.translate(
                       offset: Offset(0, 30 * (1 - _previewSlide.value)),
@@ -1560,7 +1600,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                         _distanceKm(_currentCenter, _selectedHostel!.point),
                       ),
                     ),
-                  ),
+                  )),
                 ),
 
               // ── FABs ──────────────────────────────────────────────────────
@@ -1582,18 +1622,21 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                       ),
                       const SizedBox(height: 8),
                       _MapFab(
-                        icon: Icons.chat_bubble_outline_rounded,
-                        onTap: _openChatbotPage,
+                        icon: Icons.person_outline_rounded,
+                        tooltip: 'My account',
+                        onTap: _openAccountMenu,
                       ),
                       const SizedBox(height: 8),
                       _MapFab(
                         icon: _loadingFacilities ? Icons.hourglass_top_rounded : Icons.local_hospital_outlined,
+                        tooltip: _loadingFacilities ? 'Loading nearby hospitals & facilities…' : 'Nearby hospitals & facilities',
                         onTap: _toggleFacilities,
                         highlight: _showFacilities,
                       ),
                       const SizedBox(height: 8),
                       _MapFab(
                         icon: Icons.view_list_rounded,
+                        tooltip: 'Hostel list',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const StudentSearchScreen()),
@@ -1602,6 +1645,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                       const SizedBox(height: 8),
                       _MapFab(
                         icon: Icons.favorite_border_rounded,
+                        tooltip: 'Favourites',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const FavouritesScreen()),
@@ -1764,8 +1808,7 @@ class _SearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
+    final children = <Widget>[
         // Back button
         GestureDetector(
           onTap: onBack,
@@ -1859,8 +1902,22 @@ class _SearchBar extends StatelessWidget {
             ),
           ),
         ),
-      ],
-    );
+    ];
+    // 10.19: on web the search field is narrower and centred; the back
+    // button stays at the top-left.
+    if (!ResponsiveShell.isWebPreview(context)) return Row(children: children);
+    return Row(children: [
+      children[0],
+      Expanded(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Row(children: children.sublist(2)),
+          ),
+        ),
+      ),
+      const SizedBox(width: 46),
+    ]);
   }
 }
 
@@ -2397,15 +2454,17 @@ class _MapFab extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final bool highlight;
+  final String? tooltip;
   const _MapFab({
     required this.icon,
     required this.onTap,
     this.highlight = false,
+    this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final button = GestureDetector(
       onTap: onTap,
       child: Container(
         width: 44,
@@ -2429,6 +2488,7 @@ class _MapFab extends StatelessWidget {
         ),
       ),
     );
+    return tooltip == null ? button : Tooltip(message: tooltip!, preferBelow: false, child: button);
   }
 }
 
@@ -2470,6 +2530,8 @@ class _BottomPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 10.19: bigger "Explore near you" panel and chips on web.
+    final web = ResponsiveShell.isWebPreview(context);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -2506,15 +2568,15 @@ class _BottomPanel extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      width: 30,
-                      height: 30,
+                      width: web ? 40 : 30,
+                      height: web ? 40 : 30,
                       decoration: BoxDecoration(
                         color: _teal.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.home_work_rounded,
-                        size: 16,
+                        size: web ? 22 : 16,
                         color: _teal,
                       ),
                     ),
@@ -2524,8 +2586,8 @@ class _BottomPanel extends StatelessWidget {
                       children: [
                         Text(
                           'Explore near you',
-                          style: GoogleFonts.playfairDisplay(
-                            fontSize: 16,
+                          style: GoogleFonts.dmSans(
+                            fontSize: web ? 21 : 16,
                             fontWeight: FontWeight.w700,
                             color: _textPrimary,
                           ),
@@ -2533,7 +2595,7 @@ class _BottomPanel extends StatelessWidget {
                         Text(
                           '$hostelCount live listings · within ${radiusKm.toStringAsFixed(1)} km',
                           style: GoogleFonts.dmSans(
-                            fontSize: 11,
+                            fontSize: web ? 14 : 11,
                             color: _textMuted,
                           ),
                         ),
@@ -2569,7 +2631,7 @@ class _BottomPanel extends StatelessWidget {
 
           // Filter chips
           SizedBox(
-            height: 40,
+            height: web ? 50 : 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2663,13 +2725,14 @@ class _FilterChip extends StatelessWidget {
     final bg = accent ? _tealLight : (active ? _teal : const Color(0xFFF5F3EE));
     final fg = (accent || active) ? Colors.white : _textPrimary;
     final borderColor = (active || accent) ? Colors.transparent : _border;
+    final web = ResponsiveShell.isWebPreview(context);
 
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+        padding: EdgeInsets.symmetric(horizontal: web ? 18 : 14, vertical: 0),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(20),
@@ -2687,12 +2750,12 @@ class _FilterChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: fg),
+            Icon(icon, size: web ? 18 : 14, color: fg),
             const SizedBox(width: 5),
             Text(
               label,
               style: GoogleFonts.dmSans(
-                fontSize: 12,
+                fontSize: web ? 15 : 12,
                 fontWeight: FontWeight.w600,
                 color: fg,
               ),
@@ -2763,7 +2826,7 @@ class _StyledSheet extends StatelessWidget {
                   const SizedBox(width: 10),
                   Text(
                     title,
-                    style: GoogleFonts.playfairDisplay(
+                    style: GoogleFonts.dmSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                       color: _textPrimary,

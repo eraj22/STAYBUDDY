@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import 'booking_screen.dart';
+import '../widgets/web_centered.dart';
 
 const String _base = 'http://127.0.0.1:5000';
 
@@ -144,14 +145,14 @@ class _AiRoomSearchScreenState extends State<AiRoomSearchScreen>
     return ResponsiveShell(
       child: Scaffold(
         backgroundColor: AppTheme.bg,
-        body: Column(children: [
+        body: WebCentered(maxWidth: WebCentered.page, child: Column(children: [
           _buildHeader(),
           _buildResidentPicker(),
           if (_profile != null) _buildProfileCard(),
           if (_profile != null) _buildTabBar(),
           if (_profile != null && _tab == 2) _buildFilterOptions(),
           Expanded(child: _buildBody()),
-        ]),
+        ])),
       ),
     );
   }
@@ -172,7 +173,7 @@ class _AiRoomSearchScreenState extends State<AiRoomSearchScreen>
                 child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 18))),
             const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('AI Room Matching', style: GoogleFonts.playfairDisplay(
+              Text('AI Room Matching', style: GoogleFonts.dmSans(
                   fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
               Text('Select ID → Load Profile → Run Match',
                   style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white.withOpacity(0.6))),

@@ -9,6 +9,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'owner_steps_mess_safety_rules.dart';
 import '../widgets/step_next_arrow.dart';
+import '../widgets/web_centered.dart';
 
 class OwnerStepFacilities extends StatefulWidget {
   final OwnerSectionEdit? edit;
@@ -672,6 +673,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
             ? null
             : OwnerSaveChangesBar(onSave: _next, saving: savingSection),
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.28,
           cardMargin: const EdgeInsets.all(14),
@@ -803,7 +805,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
 
         Text(
           'Facilities &\nAmenities',
-          style: GoogleFonts.playfairDisplay(
+          style: GoogleFonts.dmSans(
             fontSize: 36,
             height: 1.03,
             fontWeight: FontWeight.w700,
@@ -972,7 +974,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
               Text(
                 'Shared Facilities',
                 softWrap: true,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   color: Colors.white,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,

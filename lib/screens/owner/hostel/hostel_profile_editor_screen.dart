@@ -18,6 +18,7 @@ import '../../../widgets/responsive_shell.dart';
 import '../../../models/owner_section_edit.dart';
 import '../../owner_step_facilities.dart';
 import '../../owner_steps_mess_safety_rules.dart';
+import '../../../widgets/web_centered.dart';
 
 class HostelProfileEditorScreen extends StatefulWidget {
   final String hostelName;
@@ -523,6 +524,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFF023336),
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.45,
           child: Column(
@@ -1334,7 +1336,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
             children: [
               Text(
                 _sections[_sectionName]?.$1 ?? 'Basic & Contact Details',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   color: Colors.white,
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
@@ -1954,17 +1956,22 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
     );
   }
 
+  // 10.29: on web there is no bar or outline; the button sits centred at the
+  // same size as the other portals' save buttons, inside the info window.
   Widget _bottomBar() => SafeArea(
     top: false,
     child: Container(
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF023336),
-        border: Border(top: BorderSide(color: AppTheme.border)),
-      ),
+      decoration: ResponsiveShell.isWebPreview(context)
+          ? null
+          : BoxDecoration(
+              color: const Color(0xFF023336),
+              border: Border(top: BorderSide(color: AppTheme.border)),
+            ),
+      alignment: Alignment.center,
       child: SizedBox(
-        height: 52,
-        width: double.infinity,
+        height: 50,
+        width: ResponsiveShell.isWebPreview(context) ? 320 : double.infinity,
         child: ElevatedButton.icon(
           onPressed: _loading || _saving ? null : _save,
           icon: _saving
@@ -1981,6 +1988,8 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
           style: ElevatedButton.styleFrom(
             backgroundColor: AppTheme.teal,
             foregroundColor: Colors.white,
+            elevation: 0,
+            side: BorderSide.none,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),

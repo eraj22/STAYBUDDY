@@ -363,7 +363,32 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
       pool.query("SELECT t.*, u.name AS actor_name, u.role AS actor_role FROM emergency_timeline_events t LEFT JOIN users u ON u.id=t.actor_user_id WHERE t.incident_id=$1 ORDER BY t.created_at, t.id", [id]),
       pool.query("SELECT u.id, u.name, u.phone FROM warden_assignments wa JOIN users u ON u.id=wa.warden_user_id WHERE wa.hostel_id=$1", [incident.rows[0].hostel_id]),
     ]);
-    res.json({ incident: incident.rows[0], timeline: events.rows, wardens: wardens.rows });
+    // 10.16: the student can also call their guardians from the SOS screen.
+    let guardians = [];
+    try {
+      const sid = incident.rows[0].student_user_id;
+      const [linked, forms] = await Promise.all([
+        pool.query("SELECT u.name, u.phone, 'Parent' AS relation FROM parent_student_links pl JOIN users u ON u.id=pl.parent_user_id WHERE pl.student_user_id=$1 AND pl.status='active'", [sid]),
+        pool.query(`SELECT a.parent_name,a.parent_phone,a.parent_relation,a.secondary_guardian_name,a.secondary_guardian_phone,a.secondary_guardian_relation,a.extra_guardians
+                      FROM booking_applications a JOIN bookings b ON b.id=a.booking_id WHERE b.user_id=$1 ORDER BY b.id DESC LIMIT 1`, [sid]).catch(() => ({ rows: [] })),
+      ]);
+      const list = linked.rows.map((g) => ({ name: g.name, phone: g.phone, relation: g.relation }));
+      const f = forms.rows[0];
+      if (f) {
+        list.push({ name: f.parent_name, phone: f.parent_phone, relation: f.parent_relation });
+        list.push({ name: f.secondary_guardian_name, phone: f.secondary_guardian_phone, relation: f.secondary_guardian_relation });
+        for (const g of Array.isArray(f.extra_guardians) ? f.extra_guardians : []) list.push({ name: g.name, phone: g.phone, relation: g.relation });
+      }
+      const seen = new Set();
+      guardians = list.filter((g) => {
+        if (!g.name || !g.phone) return false;
+        const key = String(g.phone).replace(/\D/g, "");
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    } catch (_) { guardians = []; }
+    res.json({ incident: incident.rows[0], timeline: events.rows, wardens: wardens.rows, guardians });
   });
 
   app.post("/api/emergencies/:id/notes", requireAuth, requireRole("warden", "owner"), async (req, res) => {

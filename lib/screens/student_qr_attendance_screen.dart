@@ -381,7 +381,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                         children: [
                           Text(
                             'QR Attendance',
-                            style: GoogleFonts.playfairDisplay(
+                            style: GoogleFonts.dmSans(
                               color: Colors.white,
                               fontSize: 28,
                               fontWeight: FontWeight.w700,
@@ -404,7 +404,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                 child: Center(
                   child: SizedBox(
                     width: ResponsiveShell.isWebPreview(context)
-                        ? 780
+                        ? 900
                         : double.infinity,
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(20, 24, 20, 35),
@@ -427,7 +427,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
               const SizedBox(height: 22),
               Text(
                 'Today’s gate activity',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   color: Colors.white,
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
@@ -444,7 +444,7 @@ class _StudentQrAttendanceScreenState extends State<StudentQrAttendanceScreen> {
                   Expanded(
                     child: Text(
                       'Attendance by date',
-                      style: GoogleFonts.playfairDisplay(
+                      style: GoogleFonts.dmSans(
                         color: Colors.white,
                         fontSize: 22,
                         fontWeight: FontWeight.w700,

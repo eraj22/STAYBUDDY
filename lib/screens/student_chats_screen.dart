@@ -20,9 +20,9 @@ class StudentChatsScreen extends StatefulWidget {
 }
 
 class _StudentChatsScreenState extends State<StudentChatsScreen> {
-  static const _ink = Color(0xFF073A3A);
-  static const _panel = Color(0xFFF8FBFA);
-  static const _muted = Color(0xFF708784);
+  static const _ink = Colors.white; // 10.40: parent-style dark chat
+  static const _panel = Color(0xF2063E40);
+  static const _muted = Color(0xFFB4CCC8);
 
   final _scroll = ScrollController();
   List<Map<String, dynamic>> _contacts = [];
@@ -274,10 +274,10 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
     final icon = type == 'roommates' ? Icons.groups_rounded : type == 'warden' ? Icons.support_agent_rounded : Icons.family_restroom_rounded;
     final subtitle = type == 'roommates' ? 'Shared hostel chat' : type == 'parent' ? (contact['relationship']?.toString() ?? 'Parent / guardian') : (contact['shift']?.toString().trim().isNotEmpty == true ? 'Warden · ${contact['shift']}' : 'Hostel warden');
     return Padding(padding: const EdgeInsets.only(bottom: 4), child: Material(
-      color: selected ? const Color(0xFFE2F4EF) : Colors.transparent,
+      color: selected ? const Color(0x332DBE9A) : Colors.transparent,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(onTap: _opening ? null : () => _select(contact), borderRadius: BorderRadius.circular(15), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10), child: Row(children: [
-        CircleAvatar(radius: 22, backgroundColor: selected ? const Color(0xFFC8EBE0) : const Color(0xFFEDF4F2), child: Icon(icon, color: const Color(0xFF138677), size: 20)),
+        CircleAvatar(radius: 22, backgroundColor: selected ? const Color(0x444ED2AA) : const Color(0x224ED2AA), child: Icon(icon, color: const Color(0xFF5DCAA5), size: 20)),
         const SizedBox(width: 11),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${contact['name'] ?? (type == 'roommates' ? 'Roommates' : 'Contact')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 12)), const SizedBox(height: 3), Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: _muted, fontSize: 10))])),
         if (selected) const Icon(Icons.circle, size: 8, color: Color(0xFF18A486)),
@@ -305,10 +305,10 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
       child: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(13, 11, 14, 11), child: Row(children: [
           if (showBack) IconButton(onPressed: () => setState(() => _mobileConversation = false), icon: const Icon(Icons.arrow_back_rounded, color: _ink)),
-          CircleAvatar(backgroundColor: const Color(0xFFE2F4EF), child: Icon(icon, color: const Color(0xFF138677), size: 20)),
+          CircleAvatar(backgroundColor: const Color(0x332DBE9A), child: Icon(icon, color: const Color(0xFF5DCAA5), size: 20)),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${active['name'] ?? 'Roommates'}', style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 13)), Text(type == 'roommates' ? 'Messages shared with hostel residents' : type == 'warden' ? 'Private chat · Hostel warden' : 'Private chat · ${active['relationship'] ?? 'Parent / guardian'}', style: GoogleFonts.dmSans(color: _muted, fontSize: 10))])),
-          IconButton(onPressed: _loadingMessages ? null : () => _loadMessages(), tooltip: 'Refresh messages', icon: const Icon(Icons.refresh_rounded, color: Color(0xFF138677))),
+          IconButton(onPressed: _loadingMessages ? null : () => _loadMessages(), tooltip: 'Refresh messages', icon: const Icon(Icons.refresh_rounded, color: Color(0xFF5DCAA5))),
         ])),
         Divider(height: 1, color: _ink.withOpacity(.08)),
         if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: GoogleFonts.dmSans(color: Colors.red.shade700, fontSize: 11))),
@@ -316,7 +316,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
           ? const Center(child: CircularProgressIndicator(color: AppTheme.tealMint))
           : _messages.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, color: const Color(0xFF61BFA5), size: 34), const SizedBox(height: 12), Text('Start the conversation', style: GoogleFonts.dmSans(color: _ink, fontSize: 16, fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text(type == 'roommates' ? 'Share a note with your hostelmates.' : 'Send the first message.', style: GoogleFonts.dmSans(color: _muted, fontSize: 11))]))
           : ListView.builder(controller: _scroll, padding: const EdgeInsets.fromLTRB(18, 15, 18, 12), itemCount: _messages.length, itemBuilder: (_, index) => Column(children: [if (_showDay(index)) _dateSeparator(_messageDate(_messages[index])), _bubble(_messages[index])]))),
-        ChatComposer(onSendText: _sendText, onSendVoice: _sendVoice, onSendAttachments: _sendAttachments, sending: _sending, hint: 'Write a message…', lightSurface: true),
+        ChatComposer(onSendText: _sendText, onSendVoice: _sendVoice, onSendAttachments: _sendAttachments, sending: _sending, hint: 'Write a message…', lightSurface: false),
       ]),
     );
   }
@@ -330,14 +330,14 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
       constraints: const BoxConstraints(maxWidth: 420),
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.fromLTRB(13, 10, 13, 7),
-      decoration: BoxDecoration(color: mine ? const Color(0xFF148A7C) : Colors.white, borderRadius: BorderRadius.only(topLeft: const Radius.circular(18), topRight: const Radius.circular(18), bottomLeft: Radius.circular(mine ? 18 : 5), bottomRight: Radius.circular(mine ? 5 : 18)), boxShadow: [BoxShadow(color: _ink.withOpacity(.06), blurRadius: 10, offset: const Offset(0, 3))]),
+      decoration: BoxDecoration(color: mine ? const Color(0xC70A6B6E) : const Color(0xDB074F51), borderRadius: BorderRadius.only(topLeft: const Radius.circular(18), topRight: const Radius.circular(18), bottomLeft: Radius.circular(mine ? 18 : 5), bottomRight: Radius.circular(mine ? 5 : 18)), boxShadow: [BoxShadow(color: _ink.withOpacity(.06), blurRadius: 10, offset: const Offset(0, 3))]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        if (!mine && typeIsRoommateMessage(message)) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${message['sender_name'] ?? 'Hostel resident'}', style: GoogleFonts.dmSans(color: const Color(0xFF138677), fontWeight: FontWeight.w800, fontSize: 9))),
-        if (audio != null) VoiceMessageBubble(audioData: audio, mimeType: '${message['audio_mime'] ?? 'audio/webm'}', darkSurface: !mine),
+        if (!mine && typeIsRoommateMessage(message)) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${message['sender_name'] ?? 'Hostel resident'}', style: GoogleFonts.dmSans(color: const Color(0xFF5DCAA5), fontWeight: FontWeight.w800, fontSize: 9))),
+        if (audio != null) VoiceMessageBubble(audioData: audio, mimeType: '${message['audio_mime'] ?? 'audio/webm'}', darkSurface: true),
         if (audio == null || '${message['body'] ?? ''}' != 'Voice message')
-          Align(alignment: Alignment.centerLeft, child: Text('${message['body'] ?? ''}', style: GoogleFonts.dmSans(color: mine ? Colors.white : _ink, fontSize: 12, height: 1.4))),
+          Text('${message['body'] ?? ''}', style: GoogleFonts.dmSans(color: mine ? Colors.white : _ink, fontSize: 14, height: 1.4)),
         for (final raw in (message['attachments'] as List? ?? const []))
-          if (raw is Map) ChatAttachmentView(key: ValueKey('hostel-${raw['id']}'), attachment: Map<String, dynamic>.from(raw), hostelChat: _roommates, darkSurface: mine),
+          if (raw is Map) ChatAttachmentView(key: ValueKey('hostel-${raw['id']}'), attachment: Map<String, dynamic>.from(raw), hostelChat: _roommates, darkSurface: true),
         const SizedBox(height: 4), Text(time, style: GoogleFonts.dmSans(color: mine ? Colors.white70 : _muted, fontSize: 9)),
       ]),
     ));

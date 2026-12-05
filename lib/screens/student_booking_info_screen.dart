@@ -8,6 +8,8 @@ import '../utils/currency.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'booking_screen.dart';
+import '../widgets/web_centered.dart';
+import '../widgets/web_ink.dart';
 
 class StudentBookingInfoScreen extends StatefulWidget {
   final int hostelId;
@@ -71,6 +73,8 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
   final _mPhoneCtrl = TextEditingController();
   final _mCnicCtrl = TextEditingController();
   final _mEmailCtrl = TextEditingController();
+  // 10.24: third guardian onwards (no limit).
+  final List<_ExtraGuardian> _more = [];
 
   late final AnimationController _anim;
   late final Animation<double> _fade;
@@ -101,13 +105,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       setState(() {
         fill(_sNameCtrl, p['name']);
         fill(_sEmailCtrl, p['personal_email']);
-        fill(_sPhoneCtrl, p['phone']);
+        fill(_sPhoneCtrl, _digits(p['phone']));
         fill(_sCnicCtrl, p['student_cnic']);
         fill(_sUniCtrl, p['university']);
         fill(_sDeptCtrl, p['department']);
         fill(_sSemCtrl, p['semester']);
         fill(_pNameCtrl, p['parent_name']);
-        fill(_pPhoneCtrl, p['parent_phone']);
+        fill(_pPhoneCtrl, _digits(p['parent_phone']));
         fill(_pCnicCtrl, p['parent_cnic']);
         fill(_pEmailCtrl, p['parent_email']);
         fill(_pCityCtrl, p['parent_city']);
@@ -150,6 +154,9 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       _mOtherCtrl,
     ]) {
       c.dispose();
+    }
+    for (final g in _more) {
+      g.dispose();
     }
     super.dispose();
   }
@@ -199,6 +206,16 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           secondaryGuardianCnic: _addMother ? _mCnicCtrl.text.trim() : '',
           secondaryGuardianRelation: _addMother ? _relationValue(_mRelation, _mOtherCtrl) : '',
           secondaryGuardianEmail: _addMother ? _mEmailCtrl.text.trim() : '',
+          extraGuardians: [
+            for (final g in _more)
+              {
+                'name': g.name.text.trim(),
+                'phone': g.phone.text.trim(),
+                'cnic': g.cnic.text.trim(),
+                'email': g.email.text.trim(),
+                'relation': _relationValue(g.relation, g.other),
+              },
+          ],
         ),
       ),
     );
@@ -208,6 +225,12 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
 
   bool _validPhone(String value) => Validators.phone(value) == null;
+
+  /// Profile phones may be stored as "0300-1234567"; the form wants digits only.
+  static String? _digits(dynamic v) {
+    final d = (v ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '');
+    return d.isEmpty ? null : d;
+  }
 
   bool _validCnic(String value) {
     final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
@@ -308,10 +331,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       _sDeptCtrl,
       _sOccupation == 'Student' ? 'Department' : 'Job Title / Role',
     );
-    if (_sOccupation != null) validate(
-      _sSemCtrl,
-      _sOccupation == 'Student' ? 'Semester / Year' : 'Years of Experience',
-    );
+    if (_sOccupation == 'Student') validate(_sSemCtrl, 'Semester / Year');
     if (_sGender.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please choose your gender.')));
       return false;
@@ -345,6 +365,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       validate(_mEmailCtrl, 'Email *');
       if (_mRelation == 'Other') validate(_mOtherCtrl, 'Describe the relationship *');
     }
+    for (final g in _more) {
+      validate(g.name, 'Full Name *');
+      validate(g.phone, 'Phone Number *');
+      validate(g.cnic, 'CNIC Number');
+      validate(g.email, 'Email *');
+      if (g.relation == 'Other') validate(g.other, 'Describe the relationship *');
+    }
     setState(() {
       _fieldErrors.removeWhere(
         (controller, _) => [
@@ -359,6 +386,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           _mPhoneCtrl,
           _mCnicCtrl,
           _mEmailCtrl,
+          for (final g in _more) ...g.controllers,
         ].contains(controller),
       );
       _fieldErrors.addAll(errors);
@@ -372,6 +400,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.46,
           tintColor: AppTheme.tealDeep,
@@ -420,7 +449,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       duration: const Duration(milliseconds: 200),
       height: 4,
       decoration: BoxDecoration(
-        color: active ? AppTheme.teal : AppTheme.border,
+        color: active ? AppTheme.teal : WebInk.border(context),
         borderRadius: BorderRadius.circular(4),
       ),
     );
@@ -470,7 +499,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                       children: [
                         Text(
                           'Booking Information',
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
@@ -570,7 +599,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
   // ── Tab bar ───────────────────────────────────────────────────────────────
   Widget _buildTabBar() {
     return Container(
-      color: AppTheme.bg,
+      color: ResponsiveShell.isWebPreview(context) ? Colors.transparent : WebInk.surface(context),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Row(
         children: [
@@ -613,9 +642,9 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: sel ? color : AppTheme.card,
+          color: sel ? color : WebInk.card(context),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: sel ? color : AppTheme.border, width: 0.5),
+          border: Border.all(color: sel ? color : WebInk.border(context), width: 0.5),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -623,7 +652,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
             Icon(
               icon,
               size: 16,
-              color: sel ? Colors.white : AppTheme.textMuted,
+              color: sel ? Colors.white : WebInk.muted(context),
             ),
             const SizedBox(width: 7),
             Text(
@@ -631,7 +660,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
               style: GoogleFonts.dmSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: sel ? Colors.white : AppTheme.textMuted,
+                color: sel ? Colors.white : WebInk.muted(context),
               ),
             ),
             if (sel) ...[
@@ -702,6 +731,9 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           const SizedBox(height: 10),
 
           // Gender selector
+          // 10.24: gender comes from sign-up, so the picker only shows
+          // for older accounts that have none saved.
+          if (!_genderLocked) ...[
           _label(_genderLocked ? 'Gender (from your sign-up)' : 'Gender', Icons.wc_rounded),
           const SizedBox(height: 6),
           Row(
@@ -717,10 +749,10 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                       duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       decoration: BoxDecoration(
-                        color: sel ? color : AppTheme.card,
+                        color: sel ? color : WebInk.card(context),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: sel ? color : AppTheme.border,
+                          color: sel ? color : WebInk.border(context),
                           width: 0.5,
                         ),
                       ),
@@ -732,7 +764,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                                 ? Icons.female_rounded
                                 : Icons.male_rounded,
                             size: 18,
-                            color: sel ? Colors.white : AppTheme.textMuted,
+                            color: sel ? Colors.white : WebInk.muted(context),
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -740,7 +772,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                             style: GoogleFonts.dmSans(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: sel ? Colors.white : AppTheme.textPrimary,
+                              color: sel ? Colors.white : WebInk.primary(context),
                             ),
                           ),
                         ],
@@ -751,6 +783,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
               );
             }).toList(),
           ),
+          ],
           const SizedBox(height: 16),
 
           // Occupation type
@@ -769,10 +802,10 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                       duration: const Duration(milliseconds: 160),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       decoration: BoxDecoration(
-                        color: sel ? color : AppTheme.card,
+                        color: sel ? color : WebInk.card(context),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: sel ? color : AppTheme.border,
+                          color: sel ? color : WebInk.border(context),
                           width: 0.5,
                         ),
                       ),
@@ -784,7 +817,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                                 ? Icons.school_rounded
                                 : Icons.work_rounded,
                             size: 16,
-                            color: sel ? Colors.white : AppTheme.textMuted,
+                            color: sel ? Colors.white : WebInk.muted(context),
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -792,7 +825,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                             style: GoogleFonts.dmSans(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: sel ? Colors.white : AppTheme.textPrimary,
+                              color: sel ? Colors.white : WebInk.primary(context),
                             ),
                           ),
                         ],
@@ -843,10 +876,10 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                       vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: sel ? AppTheme.teal : AppTheme.card,
+                      color: sel ? AppTheme.teal : WebInk.card(context),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: sel ? AppTheme.teal : AppTheme.border,
+                        color: sel ? AppTheme.teal : WebInk.border(context),
                         width: 0.5,
                       ),
                     ),
@@ -855,7 +888,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: sel ? Colors.white : AppTheme.textPrimary,
+                        color: sel ? Colors.white : WebInk.primary(context),
                       ),
                     ),
                   ),
@@ -892,25 +925,11 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
             const SizedBox(height: 10),
             _field(_sUniCtrl, 'Company / Organization', Icons.business_rounded),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _field(
-                    _sDeptCtrl,
-                    'Job Title / Role',
-                    Icons.badge_rounded,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _field(
-                    _sSemCtrl,
-                    'Years of Experience',
-                    Icons.timeline_rounded,
-                    type: TextInputType.number,
-                  ),
-                ),
-              ],
+            // 10.24: years of experience removed.
+            _field(
+              _sDeptCtrl,
+              'Job Title / Role',
+              Icons.badge_rounded,
             ),
           ],
           const SizedBox(height: 16),
@@ -994,10 +1013,10 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: sel ? AppTheme.teal : AppTheme.card,
+                        color: sel ? AppTheme.teal : WebInk.card(context),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: sel ? AppTheme.teal : AppTheme.border,
+                          color: sel ? AppTheme.teal : WebInk.border(context),
                           width: 0.5,
                         ),
                       ),
@@ -1006,7 +1025,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                         style: GoogleFonts.dmSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: sel ? Colors.white : AppTheme.textPrimary,
+                          color: sel ? Colors.white : WebInk.primary(context),
                         ),
                       ),
                     ),
@@ -1028,56 +1047,8 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           _field(_pCityCtrl, 'City / Address', Icons.location_city_rounded),
           const SizedBox(height: 20),
 
-          // ── Second Guardian (optional) ────────────────────────────
-          if (!_addMother)
-            GestureDetector(
-              onTap: () => setState(() => _addMother = true),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-                decoration: BoxDecoration(
-                  color: AppTheme.card,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppTheme.teal.withOpacity(0.42),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: AppTheme.teal.withOpacity(0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.add_rounded,
-                        size: 16,
-                        color: AppTheme.teal,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          "Add Another Guardian / Parent",
-                          maxLines: 1,
-                          style: GoogleFonts.dmSans(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.teal,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else ...[
+          // ── More guardians (optional, as many as needed) ─────────
+          if (_addMother) ...[
             Row(
               children: [
                 _sectionHeader(
@@ -1095,24 +1066,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                     _fieldErrors.remove(_mEmailCtrl);
                     _fieldErrors.remove(_mOtherCtrl);
                   }),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'Remove',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.red.shade600,
-                      ),
-                    ),
-                  ),
+                  child: _minusButton(),
                 ),
               ],
             ),
@@ -1145,10 +1099,10 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: sel ? AppTheme.teal : AppTheme.card,
+                          color: sel ? AppTheme.teal : WebInk.card(context),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: sel ? AppTheme.teal : AppTheme.border,
+                            color: sel ? AppTheme.teal : WebInk.border(context),
                             width: 0.5,
                           ),
                         ),
@@ -1157,7 +1111,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                           style: GoogleFonts.dmSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: sel ? Colors.white : AppTheme.textPrimary,
+                            color: sel ? Colors.white : WebInk.primary(context),
                           ),
                         ),
                       ),
@@ -1198,6 +1152,55 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
               type: TextInputType.emailAddress,
             ),
           ],
+          for (var i = 0; i < _more.length; i++) ..._extraGuardianBlock(i),
+          const SizedBox(height: 14),
+            GestureDetector(
+              onTap: _addGuardian,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                decoration: BoxDecoration(
+                  color: WebInk.card(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppTheme.teal.withOpacity(0.42),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: AppTheme.teal.withOpacity(0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 16,
+                        color: WebInk.accent(context),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Add Another Guardian / Parent",
+                          maxLines: 1,
+                          style: GoogleFonts.dmSans(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: WebInk.accent(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 14),
 
           _infoBox(
@@ -1212,6 +1215,81 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
     );
   }
 
+  void _addGuardian() => setState(() {
+        if (!_addMother) {
+          _addMother = true;
+        } else {
+          _more.add(_ExtraGuardian());
+        }
+      });
+
+  Widget _minusButton() => Tooltip(
+        message: 'Remove this guardian',
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: Colors.red.withOpacity(.14), shape: BoxShape.circle, border: Border.all(color: Colors.red.shade300.withOpacity(.6))),
+          child: Icon(Icons.remove_rounded, size: 18, color: Colors.red.shade300),
+        ),
+      );
+
+  List<Widget> _extraGuardianBlock(int i) {
+    final g = _more[i];
+    return [
+      const SizedBox(height: 20),
+      Row(children: [
+        _sectionHeader('Guardian ${i + 3}', Icons.people_alt_rounded, AppTheme.teal),
+        const Spacer(),
+        GestureDetector(
+          onTap: () => setState(() {
+            for (final c in g.controllers) {
+              _fieldErrors.remove(c);
+            }
+            _more.removeAt(i);
+            g.dispose();
+          }),
+          child: _minusButton(),
+        ),
+      ]),
+      const SizedBox(height: 10),
+      _field(g.name, 'Full Name *', Icons.person_outline_rounded),
+      const SizedBox(height: 10),
+      _label('Relationship', Icons.people_rounded),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: ['Mother', 'Father', 'Uncle', 'Aunt', 'Brother', 'Sister', 'Guardian', 'Other'].map((r) {
+          final sel = g.relation == r;
+          return GestureDetector(
+            onTap: () => setState(() => g.relation = r),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: sel ? AppTheme.teal : WebInk.card(context),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: sel ? AppTheme.teal : WebInk.border(context), width: 0.5),
+              ),
+              child: Text(r, style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w600, color: sel ? Colors.white : WebInk.primary(context))),
+            ),
+          );
+        }).toList(),
+      ),
+      const SizedBox(height: 10),
+      if (g.relation == 'Other') ...[
+        _field(g.other, 'Describe the relationship * (e.g. cousin)', Icons.edit_note_rounded),
+        const SizedBox(height: 10),
+      ],
+      Row(children: [
+        Expanded(child: _field(g.phone, 'Phone Number *', Icons.phone_rounded, type: TextInputType.phone)),
+        const SizedBox(width: 10),
+        Expanded(child: _field(g.cnic, 'CNIC Number', Icons.credit_card_rounded, type: TextInputType.number)),
+      ]),
+      const SizedBox(height: 10),
+      _field(g.email, 'Email *', Icons.email_outlined, type: TextInputType.emailAddress),
+    ];
+  }
+
   // ── Bottom bar ────────────────────────────────────────────────────────────
   Widget _buildBottomBar() {
     return Container(
@@ -1221,9 +1299,9 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
         16,
         12 + MediaQuery.of(context).padding.bottom,
       ),
-      decoration: BoxDecoration(
-        color: AppTheme.card,
-        border: Border(top: BorderSide(color: AppTheme.border, width: 0.5)),
+      decoration: ResponsiveShell.isWebPreview(context) ? null : BoxDecoration(
+        color: WebInk.card(context),
+        border: Border(top: BorderSide(color: WebInk.border(context), width: 0.5)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.06),
@@ -1248,13 +1326,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                 width: 48,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: AppTheme.bgSecondary,
+                  color: WebInk.surfaceAlt(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.border, width: 0.5),
+                  border: Border.all(color: WebInk.border(context), width: 0.5),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.arrow_back_rounded,
-                  color: AppTheme.textSecondary,
+                  color: WebInk.secondary(context),
                   size: 20,
                 ),
               ),
@@ -1343,7 +1421,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
       decoration: BoxDecoration(
-        color: AppTheme.card.withOpacity(0.97),
+        color: WebInk.card(context).withOpacity(0.97),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: AppTheme.teal.withOpacity(0.24)),
         boxShadow: [
@@ -1369,7 +1447,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
             borderRadius: BorderRadius.circular(11),
             border: Border.all(color: AppTheme.teal.withOpacity(0.16)),
           ),
-          child: Icon(icon, size: 18, color: AppTheme.teal),
+          child: Icon(icon, size: 18, color: WebInk.accent(context)),
         ),
         const SizedBox(width: 10),
         Text(
@@ -1377,7 +1455,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           style: GoogleFonts.dmSans(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
+            color: WebInk.primary(context),
           ),
         ),
       ],
@@ -1386,14 +1464,14 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
 
   Widget _label(String text, IconData icon) => Row(
     children: [
-      Icon(icon, size: 13, color: AppTheme.teal),
+      Icon(icon, size: 13, color: WebInk.accent(context)),
       const SizedBox(width: 6),
       Text(
         text,
         style: GoogleFonts.dmSans(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: AppTheme.textPrimary,
+          color: WebInk.primary(context),
         ),
       ),
     ],
@@ -1437,19 +1515,19 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           ? TextCapitalization.none
           : TextCapitalization.words,
       onChanged: (_) => _validateLive(ctrl, hint),
-      style: GoogleFonts.dmSans(fontSize: 14, color: AppTheme.textPrimary),
+      style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.primary(context)),
       decoration: InputDecoration(
         filled: true,
-        fillColor: AppTheme.card,
+        fillColor: WebInk.card(context),
         hintText: hint,
-        hintStyle: GoogleFonts.dmSans(color: AppTheme.textMuted, fontSize: 13),
+        hintStyle: GoogleFonts.dmSans(color: WebInk.muted(context), fontSize: 13),
         prefixIcon: Container(
           margin: const EdgeInsets.all(7),
           decoration: BoxDecoration(
             color: AppTheme.teal.withOpacity(0.10),
             borderRadius: BorderRadius.circular(9),
           ),
-          child: Icon(icon, size: 16, color: AppTheme.teal),
+          child: Icon(icon, size: 16, color: WebInk.accent(context)),
         ),
         errorText: error,
         errorMaxLines: 2,
@@ -1461,13 +1539,13 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
           borderSide: BorderSide(
-            color: error == null ? AppTheme.border : Colors.red.shade400,
+            color: error == null ? WebInk.border(context) : Colors.red.shade400,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
           borderSide: BorderSide(
-            color: error == null ? AppTheme.border : Colors.red.shade400,
+            color: error == null ? WebInk.border(context) : Colors.red.shade400,
           ),
         ),
         focusedBorder: OutlineInputBorder(
@@ -1496,20 +1574,20 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: AppTheme.card,
+          color: WebInk.card(context),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.border, width: 0.5),
+          border: Border.all(color: WebInk.border(context), width: 0.5),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 16, color: AppTheme.textMuted),
+            Icon(icon, size: 16, color: WebInk.muted(context)),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 label,
                 style: GoogleFonts.dmSans(
                   fontSize: 12,
-                  color: AppTheme.textPrimary,
+                  color: WebInk.primary(context),
                 ),
               ),
             ),
@@ -1551,5 +1629,23 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
         ],
       ),
     );
+  }
+}
+
+/// One extra guardian on the booking form (third guardian onwards).
+class _ExtraGuardian {
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final cnic = TextEditingController();
+  final email = TextEditingController();
+  final other = TextEditingController();
+  String relation = 'Guardian';
+
+  List<TextEditingController> get controllers => [name, phone, cnic, email, other];
+
+  void dispose() {
+    for (final c in controllers) {
+      c.dispose();
+    }
   }
 }

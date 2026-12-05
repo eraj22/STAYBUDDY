@@ -9,6 +9,7 @@ import '../../../theme.dart';
 import '../../../utils/currency.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/video_background.dart';
+import '../../../widgets/web_centered.dart';
 
 class OwnerFeesScreen extends StatefulWidget {
   final String hostelName;
@@ -92,26 +93,63 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
       useRootNavigator: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          // 10.32: readable on the dark dialog — labels above the boxes,
+          // light text, and a wider, clearer layout.
+          backgroundColor: const Color(0xFF063B3D),
+          titlePadding: const EdgeInsets.fromLTRB(26, 24, 26, 4),
+          contentPadding: const EdgeInsets.fromLTRB(26, 12, 26, 6),
+          actionsPadding: const EdgeInsets.fromLTRB(26, 8, 26, 22),
           title: Text(
             'Record cash rent payment',
-            style: GoogleFonts.dmSans(fontWeight: FontWeight.w800),
+            style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 20, color: Colors.white),
           ),
-          content: Column(
+          content: SizedBox(
+            width: 400,
+            child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('${record['student_name'] ?? 'Student'}', style: GoogleFonts.dmSans(color: const Color(0xFFD7E7E4), fontSize: 14)),
+              const SizedBox(height: 16),
+              Text('Amount (PKR)', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
               TextField(
                 controller: amount,
                 keyboardType: TextInputType.number,
                 inputFormatters: Validators.digitsOnly,
-                decoration: const InputDecoration(labelText: 'Amount (PKR)'),
+                style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: const Color(0xFF0A3C3B),
+                  prefixText: 'PKR  ',
+                  prefixStyle: GoogleFonts.dmSans(color: const Color(0xFFB4CCC8), fontSize: 15),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
               ),
-              const SizedBox(height: 10),
-              const InputDecorator(
-                decoration: InputDecoration(labelText: 'Payment method'),
-                child: Text('Cash'),
+              const SizedBox(height: 14),
+              Text('Payment method', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                decoration: BoxDecoration(color: const Color(0xFF0A3C3B), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  const Icon(Icons.payments_outlined, color: AppTheme.tealMint, size: 20),
+                  const SizedBox(width: 10),
+                  Text('Cash', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+                ]),
               ),
-              const SizedBox(height: 12),
-              TextButton.icon(
+              const SizedBox(height: 14),
+              Text('Received on', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: AppTheme.tealMint.withOpacity(.5)),
+                  minimumSize: const Size(double.infinity, 48),
+                  alignment: Alignment.centerLeft,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
                 onPressed: () async {
                   final picked = await showDatePicker(
                     context: context,
@@ -122,21 +160,24 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                   );
                   if (picked != null) setDialogState(() => receivedOn = picked);
                 },
-                icon: const Icon(Icons.calendar_today_outlined),
+                icon: const Icon(Icons.calendar_today_outlined, color: AppTheme.tealMint, size: 18),
                 label: Text(
                   '${receivedOn.day}/${receivedOn.month}/${receivedOn.year}',
+                  style: GoogleFonts.dmSans(fontSize: 15),
                 ),
               ),
             ],
           ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: Text('Cancel', style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 15, fontWeight: FontWeight.w700)),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.teal, minimumSize: const Size(140, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Mark paid'),
+              child: Text('Mark paid', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -209,6 +250,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
     child: Scaffold(
       backgroundColor: Colors.transparent,
       body: VideoBackground(
+          webMaxWidth: WebCentered.page,
         assetPath: 'assets/images/background.mp4',
         overlayOpacity: .52,
         cardMargin: const EdgeInsets.all(14),
@@ -232,7 +274,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                     Expanded(
                       child: Text(
                         'Hostel Rent',
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.dmSans(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
                           fontSize: 28,

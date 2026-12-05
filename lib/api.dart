@@ -181,6 +181,7 @@ class Api {
     required String message,
     String provider = 'groq',
     String? requestId,
+    String? language,
     http_raw.Client? client,
   }) async {
     final requester = client ?? http_raw.Client();
@@ -191,6 +192,7 @@ class Api {
         body: jsonEncode({
           'message': message.trim(),
           'provider': provider,
+          if (language != null) 'language': language,
           'request_id':
               requestId ?? DateTime.now().microsecondsSinceEpoch.toString(),
         }),
@@ -836,6 +838,17 @@ class Api {
     return Map<String, dynamic>.from(
       _parse(response, 'SubmitStudentPaymentProof') as Map,
     );
+  }
+
+  /// 10.17: student deletes their own account (password confirmed).
+  Future<void> deleteStudentAccount(String password) async {
+    final response = await http.post(
+      Uri.parse('$_base/api/student/account/delete'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'password': password}),
+    );
+    _parse(response, 'DeleteStudentAccount');
+    await AuthStore.clear();
   }
 
   Future<void> logout() async {

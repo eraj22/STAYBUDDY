@@ -248,7 +248,7 @@ class _LoginScreenState extends State<LoginScreen>
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
                           maxWidth: ResponsiveShell.isWebPreview(context)
-                              ? 560
+                              ? 420
                               : double.infinity,
                         ),
                         child: AnimatedBuilder(
@@ -262,7 +262,9 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                           child: Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.fromLTRB(26, 28, 26, 24),
+                            padding: ResponsiveShell.isWebPreview(context)
+                                ? const EdgeInsets.fromLTRB(28, 40, 28, 36)
+                                : const EdgeInsets.fromLTRB(26, 28, 26, 24),
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
@@ -303,13 +305,13 @@ class _LoginScreenState extends State<LoginScreen>
                                       color: Colors.white,
                                     ),
                                   ),
-                                  const SizedBox(height: 22),
+                                  SizedBox(height: ResponsiveShell.isWebPreview(context) ? 30 : 22),
                                   _buildField(
                                     controller: _emailCtrl,
                                     hint: 'Email address',
                                     icon: Icons.mail_outline_rounded,
                                   ),
-                                  const SizedBox(height: 12),
+                                  SizedBox(height: ResponsiveShell.isWebPreview(context) ? 18 : 12),
                                   _buildField(
                                     controller: _passwordCtrl,
                                     hint: 'Password',
@@ -330,12 +332,11 @@ class _LoginScreenState extends State<LoginScreen>
                                     ),
                                   ),
                                   const SizedBox(height: 10),
-                                  Align(
-                                    alignment: Alignment.centerRight,
+                                  Center(
                                     child: TextButton(
                                       onPressed: _forgotPassword,
                                       style: TextButton.styleFrom(
-                                        foregroundColor: AppTheme.teal,
+                                        foregroundColor: AppTheme.tealMint,
                                         padding: EdgeInsets.zero,
                                       ),
                                       child: Text(

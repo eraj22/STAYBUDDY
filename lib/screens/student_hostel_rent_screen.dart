@@ -42,10 +42,10 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
   ];
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  /// The screen opens on every unpaid month (up to and including this month);
-  /// "By month" browses one month at a time.
-  bool _unpaidView = true;
+  /// One "By month" view: the chosen month's invoices, with every unpaid
+  /// month (up to and including this month) shown inside it.
   Map<String, dynamic> _statement = const {};
+  Map<String, dynamic> _unpaid = const {};
   bool _loading = true;
   bool _uploading = false;
   bool _exporting = false;
@@ -66,15 +66,18 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
       });
     }
     try {
-      final Map<String, dynamic> statement;
-      if (_unpaidView) {
-        statement = _unpaidOnly(await Api().getStudentFeeStatement());
-      } else {
-        final start = DateTime(_month.year, _month.month);
-        final end = DateTime(_month.year, _month.month + 1, 0);
-        statement = await Api().getStudentFeeStatement(from: start, to: end);
+      final start = DateTime(_month.year, _month.month);
+      final end = DateTime(_month.year, _month.month + 1, 0);
+      final results = await Future.wait([
+        Api().getStudentFeeStatement(from: start, to: end),
+        Api().getStudentFeeStatement(),
+      ]);
+      if (mounted) {
+        setState(() {
+          _statement = results[0];
+          _unpaid = _unpaidOnly(results[1]);
+        });
       }
-      if (mounted) setState(() => _statement = statement);
     } catch (error) {
       if (mounted) {
         setState(() => _error = error
@@ -109,28 +112,6 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
     final remaining = unpaid.fold<double>(0, (sum, i) => sum + amount(i['remaining_amount'] ?? i['amount']));
     return {...statement, 'invoices': unpaid, 'totals': {'total': total, 'paid': paid, 'remaining': remaining}};
   }
-
-  Future<void> _setView(bool unpaid) async {
-    if (_unpaidView == unpaid) return;
-    setState(() => _unpaidView = unpaid);
-    await _loadMonth();
-  }
-
-  Widget _viewSwitch() => SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: true, label: Text('Unpaid'), icon: Icon(Icons.pending_actions_rounded)),
-          ButtonSegment(value: false, label: Text('By month'), icon: Icon(Icons.calendar_month_rounded)),
-        ],
-        selected: {_unpaidView},
-        showSelectedIcon: false,
-        onSelectionChanged: (value) => _setView(value.first),
-        style: SegmentedButton.styleFrom(
-          foregroundColor: Colors.white70,
-          selectedForegroundColor: Colors.white,
-          selectedBackgroundColor: AppTheme.tealMint.withOpacity(.28),
-          side: const BorderSide(color: Color(0x5532C4B5)),
-        ),
-      );
 
   Future<void> _moveMonth(int delta) async {
     final next = DateTime(_month.year, _month.month + delta);
@@ -407,7 +388,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
                     child: Center(
                       child: SizedBox(
                         width: ResponsiveShell.isWebPreview(context)
-                            ? 780
+                            ? 900
                             : double.infinity,
                         child: _loading
                             ? const Center(
@@ -497,26 +478,21 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
       children: [
-        _viewSwitch(),
-        const SizedBox(height: 12),
-        if (!_unpaidView) ...[
-          _monthSelector(),
-          const SizedBox(height: 15),
-        ],
+        _monthSelector(),
+        const SizedBox(height: 15),
+        if (_error == null) ..._unpaidSection(),
         if (_error != null)
           _infoCard(_error!, Icons.cloud_off_rounded)
         else if (invoices.isEmpty)
           _infoCard(
-            _unpaidView
-                ? 'You have no unpaid rent. All your invoices are paid.'
-                : 'No rent invoices were issued for ${_monthNames[_month.month - 1]} ${_month.year}.',
-            _unpaidView ? Icons.check_circle_rounded : Icons.receipt_long_rounded,
+            'No rent invoices were issued for ${_monthNames[_month.month - 1]} ${_month.year}.',
+            Icons.receipt_long_rounded,
           )
         else ...[
           _totalsCard(totals),
           const SizedBox(height: 18),
           Text(
-            _unpaidView ? 'Unpaid months (${invoices.length})' : 'Monthly invoices',
+            'Invoices for ${_monthNames[_month.month - 1]} ${_month.year}',
             style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 18,
@@ -528,6 +504,42 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
         ],
       ],
     );
+  }
+
+  /// Unpaid bills from any month, shown at the top of the month view.
+  List<Widget> _unpaidSection() {
+    final unpaid = (_unpaid['invoices'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    if (unpaid.isEmpty) {
+      return [
+        _infoCard('You have no unpaid rent. All your invoices are paid.', Icons.check_circle_rounded),
+        const SizedBox(height: 18),
+      ];
+    }
+    final remaining = (_unpaid['totals'] as Map?)?['remaining'];
+    return [
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xB0003030),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.orange.shade300.withOpacity(.6)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.pending_actions_rounded, color: Colors.orange.shade300),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Unpaid rent (${unpaid.length} month${unpaid.length == 1 ? '' : 's'})', style: GoogleFonts.dmSans(color: Colors.orange.shade200, fontSize: 17, fontWeight: FontWeight.w800))),
+            Text(formatPkr(remaining), style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 12),
+          ...unpaid.map(_invoiceCard),
+        ]),
+      ),
+      const SizedBox(height: 18),
+    ];
   }
 
   Widget _monthSelector() {

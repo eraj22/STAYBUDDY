@@ -57,8 +57,16 @@ function normalize(text) {
   return value.replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+// Common filler words carry no signal about the complaint type, and a light
+// suffix strip lets "leaking" match "leak" and "charges" match "charge".
+const STOP_WORDS = new Set(("a an the is are was were be been am i me my mine we our us you your he she it its they them their " +
+  "this that these those of in on at to for from by with and or but not no so very too also as if then than there here has have " +
+  "had do does did can could will would should just since still again every all any some into out up down over about after before " +
+  "while when where what which who whom how why yesterday today now").split(" "));
+const stem = (word) => (word.length > 4 ? word.replace(/(ing|ed|es|s)$/, "") : word);
+
 function tokens(text) {
-  return normalize(text).split(" ").filter((token) => token.length > 1);
+  return normalize(text).split(" ").filter((token) => token.length > 1 && !STOP_WORDS.has(token)).map(stem);
 }
 
 function buildModel() {
@@ -134,7 +142,7 @@ function analyzeCsvComplaint(description) {
 
   return {
     success: true,
-    model_version: "complaints.csv Naive Bayes + nearest-example v1",
+    model_version: "complaints.csv Naive Bayes + nearest-example v2",
     category,
     subcategory: closest?.row.subcategory || "General",
     priority: closest?.row.priority || "Medium",

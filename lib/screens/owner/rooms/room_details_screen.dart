@@ -6,6 +6,7 @@ import '../../../theme.dart';
 import '../../../api.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/video_background.dart';
+import '../../../widgets/web_centered.dart';
 
 class RoomDetailsScreen extends StatefulWidget {
   final String hostelName;
@@ -105,6 +106,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.52,
           cardMargin: const EdgeInsets.all(14),
@@ -262,7 +264,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                         'Room ${_room['roomNo'] ?? '-'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.dmSans(
                           fontSize: 28,
                           height: 1,
                           fontWeight: FontWeight.w700,
@@ -1322,7 +1324,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
                 Text(
                   'Bed $bedNo',
-                  style: GoogleFonts.playfairDisplay(
+                  style: GoogleFonts.dmSans(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
@@ -1429,7 +1431,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
                       Text(
                         'Assign Bed $bedNo',
-                        style: GoogleFonts.playfairDisplay(
+                        style: GoogleFonts.dmSans(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -1614,7 +1616,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
                         Text(
                           'Edit Room ${_room['roomNo']}',
-                          style: GoogleFonts.playfairDisplay(
+                          style: GoogleFonts.dmSans(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
@@ -1842,7 +1844,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             ),
             title: Text(
               'Enable Maintenance?',
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.dmSans(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: Colors.white,
@@ -2008,7 +2010,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
           ),
           title: Text(
             'Delete Room ${_room['roomNo']}?',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: Colors.white,

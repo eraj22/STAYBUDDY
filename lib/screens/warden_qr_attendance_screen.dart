@@ -11,6 +11,7 @@ import '../api.dart';
 import '../theme.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
+import '../widgets/web_centered.dart';
 
 /// Warden-facing QR gate console. The QR itself is generated and persisted by
 /// the backend; this screen never stores the secret locally.
@@ -204,6 +205,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: .48,
           tintColor: AppTheme.tealDeep,
@@ -247,7 +249,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
           children: [
             Text(
               'QR Attendance',
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.dmSans(
                 color: Colors.white,
                 fontSize: 28,
                 fontWeight: FontWeight.w700,
@@ -747,7 +749,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
           const SizedBox(height: 14),
           Text(
             'QR attendance is unavailable',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.w700,

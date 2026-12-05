@@ -122,7 +122,7 @@ class _HostelDetails extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 24), children: [
       Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: AppTheme.border, borderRadius: BorderRadius.circular(10)))),
       const SizedBox(height: 16),
-      Text(_text(h['name']), textAlign: TextAlign.center, style: GoogleFonts.playfairDisplay(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+      Text(_text(h['name']), textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
       if (_text(h['hostel_type']).isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 4),

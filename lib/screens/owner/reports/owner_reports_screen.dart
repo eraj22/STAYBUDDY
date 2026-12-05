@@ -355,7 +355,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
               Text(
                 'Reports & Analytics',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -568,7 +568,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       children: [
         Text(
           title,
-          style: GoogleFonts.playfairDisplay(
+          style: GoogleFonts.dmSans(
             fontSize: 20,
             fontWeight: FontWeight.w700,
             color: Colors.white,
@@ -1311,7 +1311,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                   const SizedBox(width: 9),
                   Text(
                     'All complaints',
-                    style: GoogleFonts.playfairDisplay(
+                    style: GoogleFonts.dmSans(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
                       color: OwnerFeaturePalette.text,
@@ -1471,13 +1471,28 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   Future<void> _exportPdf() async {
     final pdf = pw.Document();
     final currency = formatPkr;
+    // 10.30: the PDF carries every section shown on the Reports page.
     final reportRows = <List<String>>[
       ['Registered students', '$_totalStudents'],
+      ['New admissions', '$_newAdmissions'],
       ['Occupied beds', '$_occupiedBeds / $_totalBeds'],
+      ['Available beds', '${(_totalBeds - _occupiedBeds).clamp(0, 1 << 30)}'],
+      ['Occupancy', '$_occupancyPercent%'],
+      ['Revenue (period)', currency(_monthlyRevenueAmount)],
       ['Fees collected', currency(_feesCollected)],
       ['Fees pending', currency(_feesPending)],
-      ['Open complaints', '${_complaints.length}'],
+      ["Today's attendance", '$_attendancePercentage% ($_attendanceScanned of $_attendanceResidents residents)'],
+      ['Complaints', '${_complaints.length}'],
     ];
+    String status(Map<String, dynamic> c) => (c['status']?.toString() ?? 'open');
+    final complaintCounts = <String, int>{};
+    for (final c in _complaints) {
+      complaintCounts[status(c)] = (complaintCounts[status(c)] ?? 0) + 1;
+    }
+    pw.Widget heading(String text) => pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 16, bottom: 6),
+          child: pw.Text(text, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+        );
 
     pdf.addPage(
       pw.MultiPage(
@@ -1495,12 +1510,68 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             headers: const ['Metric', 'Value'],
             data: reportRows,
           ),
-          pw.SizedBox(height: 18),
-          pw.Text(
-            'Registered Students',
-            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          heading('Revenue trend'),
+          if (_monthlyRevenue.isEmpty)
+            pw.Text('No revenue recorded in this period.')
+          else
+            pw.Table.fromTextArray(
+              headers: const ['Month', 'Revenue'],
+              data: _monthlyRevenue.map((e) => ['${e['month'] ?? ''}', currency(_asInt(e['value']))]).toList(),
+            ),
+          heading('Student growth'),
+          if (_studentGrowth.isEmpty)
+            pw.Text('No admissions in this period.')
+          else
+            pw.Table.fromTextArray(
+              headers: const ['Month', 'Admissions'],
+              data: _studentGrowth.map((e) => ['${e['month'] ?? ''}', '${_asInt(e['value'])}']).toList(),
+            ),
+          heading('Fee collection'),
+          pw.Table.fromTextArray(
+            headers: const ['Collected', 'Pending', 'Collected share'],
+            data: [
+              [
+                currency(_feesCollected),
+                currency(_feesPending),
+                '${(_feesCollected + _feesPending) == 0 ? 0 : (_feesCollected * 100 / (_feesCollected + _feesPending)).round()}%',
+              ],
+            ],
           ),
-          pw.SizedBox(height: 6),
+          heading('Room performance'),
+          if (_roomPerformance.isEmpty)
+            pw.Text('No rooms found.')
+          else
+            pw.Table.fromTextArray(
+              headers: const ['Floor', 'Room', 'Occupied / capacity', 'Monthly rent', 'Revenue'],
+              data: _roomPerformance.map((item) {
+                final occupied = _asInt(item['occupied']);
+                return [
+                  item['floor_label']?.toString() ?? '—',
+                  item['room_number']?.toString() ?? '—',
+                  '$occupied / ${_asInt(item['capacity'])}',
+                  currency(_asInt(item['monthly_rent'])),
+                  currency(_asInt(item['monthly_rent']) * occupied),
+                ];
+              }).toList(),
+            ),
+          heading('Complaints'),
+          if (_complaints.isEmpty)
+            pw.Text('No complaints in this period.')
+          else ...[
+            pw.Text(complaintCounts.entries.map((e) => '${e.key}: ${e.value}').join('   ·   ')),
+            pw.SizedBox(height: 6),
+            pw.Table.fromTextArray(
+              headers: const ['Student', 'Category', 'Status', 'Room', 'Submitted'],
+              data: _complaints.map((c) => [
+                    c['student_name']?.toString() ?? '',
+                    c['category']?.toString() ?? 'Complaint',
+                    status(c),
+                    '${c['floor_label'] ?? ''} ${c['room_number'] ?? ''}'.trim(),
+                    (c['created_at']?.toString() ?? '').split('T').first,
+                  ]).toList(),
+            ),
+          ],
+          heading('Registered students'),
           if (_registeredStudents.isEmpty)
             pw.Text('No registered students found.')
           else
@@ -1536,6 +1607,29 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ['Total beds', _totalBeds],
       ['Fees collected (PKR)', _feesCollected],
       ['Fees pending (PKR)', _feesPending],
+      ['New admissions', _newAdmissions],
+      ['Occupancy (%)', _occupancyPercent],
+      ['Revenue in period (PKR)', _monthlyRevenueAmount],
+      ["Today's attendance (%)", _attendancePercentage],
+      [],
+      ['Revenue trend'],
+      ['Month', 'Revenue (PKR)'],
+      ..._monthlyRevenue.map((e) => ['${e['month'] ?? ''}', _asInt(e['value'])]),
+      [],
+      ['Student growth'],
+      ['Month', 'Admissions'],
+      ..._studentGrowth.map((e) => ['${e['month'] ?? ''}', _asInt(e['value'])]),
+      [],
+      ['Room performance'],
+      ['Floor', 'Room', 'Occupied', 'Capacity', 'Monthly rent (PKR)', 'Revenue (PKR)'],
+      ..._roomPerformance.map((item) => [
+            item['floor_label']?.toString() ?? '',
+            item['room_number']?.toString() ?? '',
+            _asInt(item['occupied']),
+            _asInt(item['capacity']),
+            _asInt(item['monthly_rent']),
+            _asInt(item['monthly_rent']) * _asInt(item['occupied']),
+          ]),
       [],
       ['Students'],
       ['Name', 'Floor', 'Room', 'Bed', 'Fee due (PKR)'],

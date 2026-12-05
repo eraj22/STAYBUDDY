@@ -24,8 +24,7 @@ class ForgotPasswordLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final email = emailController.text.trim();
-    return Align(
-      alignment: Alignment.centerRight,
+    return Center(
       child: TextButton(
         onPressed: () => showForgotPasswordDialog(context, initialEmail: email.contains('@') ? email : ''),
         child: Text('Forgot password?', style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 13, fontWeight: FontWeight.w700)),

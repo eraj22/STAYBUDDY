@@ -620,20 +620,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
           icon: const Icon(Icons.favorite_border_rounded),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FavouritesScreen())).then((_) => setState(() {})),
         ),
-        PopupMenuButton<String>(
-          onSelected: (v) {
-            if (v == 'save') _savePreset();
-            if (v == 'load') _loadPreset();
-            if (v == 'alerts') Navigator.push(context, MaterialPageRoute(builder: (_) => const AvailabilityAlertsScreen()));
-            if (v == 'request') _requestUniversity();
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'save', child: Text('Save filters as preset')),
-            PopupMenuItem(value: 'load', child: Text('Load filter preset')),
-            PopupMenuItem(value: 'alerts', child: Text('My availability alerts')),
-            PopupMenuItem(value: 'request', child: Text('Request a university')),
-          ],
-        ),
+        // 10.28: the ⋮ menu (presets, availability alerts, request a university) was removed.
       ],
       floatingActionButton: _compare.length >= 2
           ? FloatingActionButton.extended(

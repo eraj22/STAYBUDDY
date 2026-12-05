@@ -7,6 +7,7 @@ import '../../../api.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/room_capacity_dialog.dart';
 import '../../../widgets/video_background.dart';
+import '../../../widgets/web_centered.dart';
 
 class AddRoomScreen extends StatefulWidget {
   final String hostelName;
@@ -285,6 +286,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
         backgroundColor: Colors.transparent,
 
         body: VideoBackground(
+          webMaxWidth: WebCentered.page,
           assetPath: 'assets/images/background.mp4',
 
           overlayOpacity: 0.48,
@@ -373,7 +375,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
 
           Text(
             _stepTitle,
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 28,
               height: 1,
               fontWeight: FontWeight.w700,

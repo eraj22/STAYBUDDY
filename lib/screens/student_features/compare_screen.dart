@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../api.dart';
 import '../../theme.dart';
 import '../../widgets/feature_ui.dart';
+import '../../widgets/web_centered.dart';
 import '../hostel_detail_screen.dart';
 import 'hostel_card.dart';
 
@@ -29,6 +30,7 @@ class CompareScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return FeatureScaffold(
       title: 'Compare hostels',
+      webMaxWidth: WebCentered.dashboard,
       body: AsyncView<(List<Map<String, dynamic>>, Map<int, Map<String, dynamic>>)>(
         loader: _load,
         builder: (context, data, reload) {
@@ -52,15 +54,21 @@ class CompareScreen extends StatelessWidget {
           ];
           // Highlight the cheapest starting price.
           final cheapest = hostels.map(hostelPrice).whereType<num>().fold<num?>(null, (a, b) => a == null || b < a ? b : a);
+          // 10.28: columns share the page width (scrolls sideways only when
+          // the screen is too narrow), with readable light text.
+          return LayoutBuilder(builder: (context, box) {
+          const labelWidth = 130.0;
+          final available = box.maxWidth - 24;
+          final colWidth = ((available - labelWidth) / hostels.length).clamp(170.0, 360.0).toDouble();
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: MediaQuery.of(context).size.width - 24),
+              child: DefaultTextStyle.merge(
+                style: GoogleFonts.dmSans(color: Colors.white),
                 child: Table(
-                  defaultColumnWidth: const FixedColumnWidth(170),
-                  columnWidths: const {0: FixedColumnWidth(110)},
+                  defaultColumnWidth: FixedColumnWidth(colWidth),
+                  columnWidths: const {0: FixedColumnWidth(labelWidth)},
                   border: TableBorder.symmetric(inside: BorderSide(color: FX.border)),
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   children: [
@@ -72,9 +80,9 @@ class CompareScreen extends StatelessWidget {
                         return Padding(
                           padding: const EdgeInsets.all(6),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            NetworkPhoto(photos.isEmpty ? null : photos.first, height: 90, width: 160),
+                            NetworkPhoto(photos.isEmpty ? null : photos.first, height: 110, width: colWidth - 12),
                             const SizedBox(height: 6),
-                            Text(h['name']?.toString() ?? '', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
+                            Text(h['name']?.toString() ?? '', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15, color: Colors.white)),
                             Text(priceLabel(h), style: GoogleFonts.dmSans(color: FX.accent, fontWeight: FontWeight.w700, fontSize: 13)),
                             if (isCheapest) const StatusChip('Best price', color: FX.ok),
                           ]),
@@ -84,8 +92,8 @@ class CompareScreen extends StatelessWidget {
                     ...rows.map((r) => TableRow(
                           decoration: BoxDecoration(color: rows.indexOf(r).isEven ? FX.card : Colors.transparent),
                           children: [
-                            Padding(padding: const EdgeInsets.all(10), child: Text(r.$1, style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 13))),
-                            ...hostels.map((h) => Padding(padding: const EdgeInsets.all(10), child: Text(r.$2(h), style: GoogleFonts.dmSans(fontSize: 13)))),
+                            Padding(padding: const EdgeInsets.all(10), child: Text(r.$1, style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 14, color: Colors.white))),
+                            ...hostels.map((h) => Padding(padding: const EdgeInsets.all(10), child: Text(r.$2(h), style: GoogleFonts.dmSans(fontSize: 14, color: const Color(0xFFD7E7E4))))),
                           ],
                         )),
                     TableRow(children: [
@@ -104,6 +112,7 @@ class CompareScreen extends StatelessWidget {
               ),
             ),
           );
+          });
         },
       ),
     );

@@ -365,7 +365,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               const SizedBox(height: 22),
               Text(
                 'Students',
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -668,7 +668,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         Expanded(
           child: Text(
             'All Students',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -1010,7 +1010,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           const SizedBox(height: 16),
           Text(
             'No students found',
-            style: GoogleFonts.playfairDisplay(
+            style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
               color: OwnerFeaturePalette.text,
@@ -1189,7 +1189,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Export student list', style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+            Text('Export student list', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
             const SizedBox(height: 8),
             Text('Includes the currently saved student, room, bed and contact records.', style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70)),
             const SizedBox(height: 16),

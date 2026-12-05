@@ -439,7 +439,9 @@ class _OwnerLoginScreenState extends State<OwnerLoginScreen>
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(maxWidth: 410),
-      padding: const EdgeInsets.fromLTRB(21, 16, 21, 18),
+      padding: ResponsiveShell.isWebPreview(context)
+          ? const EdgeInsets.fromLTRB(24, 32, 24, 30)
+          : const EdgeInsets.fromLTRB(21, 16, 21, 18),
       decoration: BoxDecoration(
         // Dark teal translucent glass
         gradient: LinearGradient(

@@ -17,6 +17,7 @@ import '../complaints/owner_complaints_screen.dart';
 import '../../owner_login_screen.dart';
 import '../../chatbot_screen.dart';
 import '../../student_features/guardians_screen.dart';
+import '../../../widgets/web_centered.dart';
 
 class OwnerDashboardScreen extends StatefulWidget {
   final String ownerName;
@@ -467,7 +468,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
   Widget _buildOwnerDrawer() {
     return Drawer(
-      width: MediaQuery.of(context).size.width * 0.88,
+      width: ResponsiveShell.isWebPreview(context) ? 304 : MediaQuery.of(context).size.width * 0.88,
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: VideoBackground(
@@ -681,7 +682,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             child: Center(
               child: Text(
                 _ownerInitial,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   color: Colors.white,
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
@@ -738,6 +739,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         body: VideoBackground(
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.46,
+          webMaxWidth: WebCentered.dashboard,
           child: RefreshIndicator(
             color: AppTheme.tealMint,
             onRefresh: _refreshDashboard,
@@ -839,7 +841,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
                   Text(
                     'Everything looks good today.',
-                    style: GoogleFonts.playfairDisplay(
+                    style: GoogleFonts.dmSans(
                       fontSize: 24,
                       height: 1.15,
                       fontWeight: FontWeight.w700,
@@ -877,7 +879,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
           child: Center(
             child: Text(
               _ownerInitial,
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.dmSans(
                 color: Colors.white,
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -907,7 +909,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 widget.ownerName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
@@ -1624,7 +1626,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             children: [
               Text(
                 title,
-                style: GoogleFonts.playfairDisplay(
+                style: GoogleFonts.dmSans(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,

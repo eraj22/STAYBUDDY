@@ -201,7 +201,7 @@ class _ParentNotificationsScreenState
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(
-                          maxWidth: 600,
+                          maxWidth: 900,
                         ),
                         child: Column(
                           crossAxisAlignment:

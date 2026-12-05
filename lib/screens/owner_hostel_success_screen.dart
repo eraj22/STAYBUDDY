@@ -279,7 +279,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             Text(
               'Hostel Submitted!',
               textAlign: TextAlign.center,
-              style: GoogleFonts.playfairDisplay(
+              style: GoogleFonts.dmSans(
                 color: Colors.white,
                 fontSize: 32,
                 height: 1.05,

@@ -156,7 +156,7 @@ async function buildParentContext(pool, userId, intent) {
   return context;
 }
 
-async function buildWardenContext(pool, userId, intent) {
+async function buildWardenContext(pool, userId, intent, message = "") {
   const assigned = await pool.query(`SELECT h.id,h.name,h.city,h.rules,s.earliest_exit_time,s.curfew_time,
       s.grace_minutes,s.escalation_minutes,s.enabled AS attendance_policy_enabled
     FROM warden_assignments wa JOIN hostels h ON h.id=wa.hostel_id
@@ -165,6 +165,33 @@ async function buildWardenContext(pool, userId, intent) {
   const context = [{ type: "warden_hostel", records: assigned.rows }];
   if (!assigned.rowCount) return context;
   const hostelId = assigned.rows[0].id;
+  // 10.39: the warden assistant always knows the hostel's current numbers.
+  const safe = (promise, fallback) => promise.then(r => r.rows).catch(() => fallback);
+  const [overview] = await safe(pool.query(`SELECT
+      (SELECT COUNT(*)::int FROM bookings WHERE hostel_id=$1 AND status='confirmed') AS residents,
+      (SELECT COUNT(*)::int FROM bookings WHERE hostel_id=$1 AND status='pending') AS pending_bookings,
+      (SELECT COUNT(*)::int FROM complaints WHERE hostel_id=$1 AND status NOT IN ('resolved','closed')) AS open_complaints,
+      (SELECT COALESCE(SUM(GREATEST(available_capacity,0)),0)::int FROM rooms WHERE hostel_id=$1) AS free_beds,
+      (SELECT COALESCE(SUM(capacity),0)::int FROM rooms WHERE hostel_id=$1) AS total_beds,
+      (SELECT COUNT(*)::int FROM hostel_leave_requests WHERE hostel_id=$1 AND status='pending') AS pending_leave_requests,
+      (SELECT COUNT(*)::int FROM student_room_change_requests WHERE hostel_id=$1 AND status='pending') AS pending_room_change_requests,
+      (SELECT COUNT(*)::int FROM emergency_incidents WHERE hostel_id=$1 AND status IN ('active','acknowledged')) AS open_emergencies`, [hostelId]), [{}]);
+  context.push({ type: "warden_hostel_overview", records: [overview || {}], note: "Live counts for the warden's own hostel." });
+  const text = String(message || "");
+  if (/\b(student|students|resident|residents|who lives|occupan\w*)\b/i.test(text)) {
+    context.push({ type: "warden_residents", records: await safe(pool.query(`SELECT u.name AS student_name,r.room_number,b.bed_number
+      FROM bookings b JOIN users u ON u.id=b.user_id LEFT JOIN rooms r ON r.id=b.room_id
+      WHERE b.hostel_id=$1 AND b.status='confirmed' ORDER BY r.room_number NULLS LAST,u.name LIMIT 40`, [hostelId]), []) });
+  }
+  if (/\b(leave|leaving|move out)\b/i.test(text)) {
+    context.push({ type: "warden_leave_requests", records: await safe(pool.query(`SELECT l.id,l.status,l.reason,l.created_at,u.name AS student_name
+      FROM hostel_leave_requests l JOIN users u ON u.id=l.student_user_id WHERE l.hostel_id=$1 ORDER BY l.created_at DESC LIMIT 10`, [hostelId]), []) });
+  }
+  if (/\b(room change|bed change|change (?:of )?(?:room|bed)|move (?:room|bed))\b/i.test(text)) {
+    context.push({ type: "warden_room_change_requests", records: await safe(pool.query(`SELECT q.id,q.status,q.reason,q.created_at,u.name AS student_name
+      FROM student_room_change_requests q JOIN users u ON u.id=q.student_user_id WHERE q.hostel_id=$1 ORDER BY q.created_at DESC LIMIT 10`, [hostelId]), []) });
+  }
+  if (intent !== "complaint_status" && /\b(complain\w*|issue|problem)\b/i.test(text)) intent = "complaint_status";
   if (["booking", "cancellation"].includes(intent)) {
     const rows = await pool.query(`SELECT b.id,b.status,b.check_in,b.check_out,u.name AS student_name,
         r.room_number FROM bookings b JOIN users u ON u.id=b.user_id
@@ -306,9 +333,9 @@ async function buildHostelContext(pool, filters) {
 
 async function buildLiveContext(pool,user,plan,message="") {
   const context=[];
-  if(user?.role === "warden" && plan.intent !== "general_knowledge" &&
-    (plan.intent !== "general_support" || /\b(my|assigned|warden|hostel|appeal)\b/i.test(message)))
-    context.push(...await buildWardenContext(pool,user.id,plan.intent));
+  // 10.39: the warden assistant always works from the live hostel records.
+  if(user?.role === "warden" && (plan.intent !== "general_knowledge" || /announc|leave|room|bed|student|complain|rent|attendance/i.test(message)))
+    context.push(...await buildWardenContext(pool,user.id,plan.intent,message));
   else if(user?.role === "owner" &&
     (!["general_knowledge","general_support"].includes(plan.intent) || roleAssistant.isOwnerOperational(message)))
     context.push(...await buildOwnerContext(pool,user.id,plan.intent,message));
@@ -357,6 +384,32 @@ function personalActionSuggestions(user, plan, message, liveContext) {
       body: {}, requires_confirmation: true });
   }
   if (user.role === "warden") {
+    // 10.39: post an announcement after the warden confirms the wording.
+    const hostel = liveContext.find(item => item.type === "warden_hostel")?.records?.[0];
+    const announce = String(message).match(/\b(?:post|send|make|create|publish)?\s*(?:an?\s+)?announc\w*\s*(?:that|saying|:|-)?\s*(.{5,})$/i);
+    if (hostel && announce && /\bannounc/i.test(message)) {
+      const body = announce[1].trim().replace(/^["'“]|["'”]$/g, "");
+      const title = body.length > 60 ? body.slice(0, 57).trim() + "…" : body;
+      actions.push({ type: "api", id: actionId("post_announcement", hostel.id), target: "post_announcement",
+        label: `Post announcement: "${title}"`, method: "POST", path: "/api/announcements",
+        body: { hostel_id: hostel.id, title: title.charAt(0).toUpperCase() + title.slice(1), body: body.charAt(0).toUpperCase() + body.slice(1), audience: "residents" },
+        requires_confirmation: true });
+    }
+    const leaveDecision = /\b(reject|decline|deny)\b/i.test(message) ? "rejected" : /\b(approve|accept)\b/i.test(message) ? "approved" : null;
+    const leaveId = (String(message).match(/leave\s*(?:request)?\s*#?(\d+)/i) || [])[1];
+    const leaves = liveContext.find(item => item.type === "warden_leave_requests")?.records || [];
+    if (leaveDecision && leaveId && leaves.some(l => Number(l.id) === Number(leaveId) && l.status === "pending")) {
+      actions.push({ type: "api", id: actionId("review_leave", leaveId), target: "review_leave",
+        label: `${leaveDecision === "approved" ? "Approve" : "Reject"} leave request #${leaveId}`, method: "POST",
+        path: `/api/warden/leave-requests/${leaveId}/review`, body: { decision: leaveDecision, note: "Confirmed through the AI assistant." }, requires_confirmation: true });
+    }
+    const changeId = (String(message).match(/(?:room|bed)\s*change\s*(?:request)?\s*#?(\d+)/i) || [])[1];
+    const changes = liveContext.find(item => item.type === "warden_room_change_requests")?.records || [];
+    if (leaveDecision && changeId && changes.some(c => Number(c.id) === Number(changeId) && c.status === "pending")) {
+      actions.push({ type: "api", id: actionId("review_room_change", changeId), target: "review_room_change",
+        label: `${leaveDecision === "approved" ? "Approve" : "Reject"} room change request #${changeId}`, method: "PATCH",
+        path: `/api/warden/room-change-requests/${changeId}`, body: { status: leaveDecision }, requires_confirmation: true });
+    }
     const decision = /\b(reject|decline|deny)\b/i.test(message) ? "rejected" : /\b(approve|accept)\b/i.test(message) ? "approved" : null;
     const appealId = requestedAppealId(message);
     const pending = liveContext.find(item => item.type === "warden_pending_discipline_appeals")?.records || [];

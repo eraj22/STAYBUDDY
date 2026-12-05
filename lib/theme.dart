@@ -42,17 +42,17 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: GoogleFonts.dmSansTextTheme(base.textTheme).copyWith(
-        displayLarge: GoogleFonts.playfairDisplay(
-          fontSize: 36, fontWeight: FontWeight.w700, color: textPrimary,
+        displayLarge: GoogleFonts.dmSans(
+          fontSize: 36, fontWeight: FontWeight.w800, color: textPrimary,
         ),
-        displayMedium: GoogleFonts.playfairDisplay(
-          fontSize: 28, fontWeight: FontWeight.w700, color: textPrimary,
+        displayMedium: GoogleFonts.dmSans(
+          fontSize: 28, fontWeight: FontWeight.w800, color: textPrimary,
         ),
-        displaySmall: GoogleFonts.playfairDisplay(
-          fontSize: 22, fontWeight: FontWeight.w600, color: textPrimary,
+        displaySmall: GoogleFonts.dmSans(
+          fontSize: 22, fontWeight: FontWeight.w800, color: textPrimary,
         ),
-        headlineMedium: GoogleFonts.playfairDisplay(
-          fontSize: 20, fontWeight: FontWeight.w600, color: textPrimary,
+        headlineMedium: GoogleFonts.dmSans(
+          fontSize: 20, fontWeight: FontWeight.w800, color: textPrimary,
         ),
         headlineSmall: GoogleFonts.dmSans(
           fontSize: 18, fontWeight: FontWeight.w700, color: textPrimary,
