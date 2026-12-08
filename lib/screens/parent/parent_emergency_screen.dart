@@ -9,11 +9,9 @@ import 'package:video_player/video_player.dart';
 import '../../widgets/static_background.dart';
 
 import '../../api.dart';
-import 'parent_location_screen.dart';
 import 'parent_warden_chat_screen.dart';
 import 'parent_child_chat_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../warden_features/warden_emergencies_screen.dart' show EmergencyDetailScreen;
 
 class ParentEmergencyScreen extends StatefulWidget {
   const ParentEmergencyScreen({super.key});
@@ -730,21 +728,6 @@ class _ParentEmergencyScreenState
           children: [
             Expanded(
               child: _quickAction(
-                icon: Icons.location_on_outlined,
-                title: 'Live Location',
-                color: mint,
-                onTap: () => _open(const ParentLocationScreen()),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 10),
-
-        Row(
-          children: [
-            Expanded(
-              child: _quickAction(
                 icon: Icons.support_agent_rounded,
                 title: 'Message Warden',
                 color: warning,
@@ -765,28 +748,27 @@ class _ParentEmergencyScreenState
           ],
         ),
 
-        // P-11: emergency status timeline and direct calls.
         const SizedBox(height: 10),
 
         Row(
           children: [
-            if (_latestEmergency?['id'] != null) ...[
-              Expanded(
-                child: _quickAction(
-                  icon: Icons.timeline_rounded,
-                  title: 'Status Timeline',
-                  color: mint,
-                  onTap: () => _open(EmergencyDetailScreen(incidentId: int.parse('${_latestEmergency!['id']}'))),
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
             Expanded(
               child: _quickAction(
                 icon: Icons.call_rounded,
-                title: 'Call Warden / Child',
+                title: 'Call Warden',
                 color: warning,
-                onTap: _showCallOptions,
+                onTap: () => _callContact(warden: true),
+              ),
+            ),
+
+            const SizedBox(width: 10),
+
+            Expanded(
+              child: _quickAction(
+                icon: Icons.phone_in_talk_rounded,
+                title: 'Call Child',
+                color: mint,
+                onTap: () => _callContact(warden: false),
               ),
             ),
           ],
@@ -795,6 +777,50 @@ class _ParentEmergencyScreenState
     );
   }
 
+  /// Calls the hostel warden or the child directly. If the hostel has more
+  /// than one warden with a phone number, the parent picks one.
+  Future<void> _callContact({required bool warden}) async {
+    void say(String text) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+    try {
+      final children = await Api().parentChildren();
+      if (children.isEmpty) return say('No linked child was found.');
+      final info = await Api().parentChildHostel(int.parse('${children.first['id']}'));
+      if (!mounted) return;
+      if (!warden) {
+        final student = Api().mapOf(info['student']);
+        final phone = (student['phone'] ?? '').toString().trim();
+        if (phone.isEmpty) return say('Your child has no phone number on file.');
+        await launchUrl(Uri.parse('tel:$phone'));
+        return;
+      }
+      final wardens = Api().listOf(info['wardens']).where((w) => (w['phone'] ?? '').toString().trim().isNotEmpty).toList();
+      if (wardens.isEmpty) return say('No warden phone number is on file for this hostel.');
+      if (wardens.length == 1) {
+        await launchUrl(Uri.parse('tel:${wardens.first['phone']}'));
+        return;
+      }
+      await showModalBottomSheet(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 8),
+            ...wardens.map((w) => ListTile(
+                  leading: const Icon(Icons.support_agent_rounded),
+                  title: Text('Call warden ${w['name']}'),
+                  subtitle: Text('${w['phone']}'),
+                  onTap: () => launchUrl(Uri.parse('tel:${w['phone']}')),
+                )),
+          ]),
+        ),
+      );
+    } catch (error) {
+      say(error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  // ignore: unused_element
   Future<void> _showCallOptions() async {
     try {
       final children = await Api().parentChildren();

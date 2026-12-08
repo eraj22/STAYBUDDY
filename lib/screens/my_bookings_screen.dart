@@ -595,18 +595,19 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               ),
             ]),
           ),
-          actionsAlignment: MainAxisAlignment.end,
+          // Cancel at the bottom-left, Continue at the bottom-right.
+          actionsAlignment: MainAxisAlignment.spaceBetween,
           actions: [
             SizedBox(
               height: 46,
               child: OutlinedButton(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(120, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(110, 46), padding: const EdgeInsets.symmetric(horizontal: 18), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                 onPressed: submitting ? null : () => Navigator.pop(dialogContext),
                 child: Text('Cancel', style: GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w700)),
               ),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(minimumSize: const Size(150, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              style: ElevatedButton.styleFrom(minimumSize: const Size(130, 46), padding: const EdgeInsets.symmetric(horizontal: 18), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               onPressed: submitting
                   ? null
                   : () async {

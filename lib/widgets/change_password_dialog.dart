@@ -80,9 +80,20 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
           ],
         ]),
       ),
+      // Cancel at the bottom-left, the main action at the bottom-right.
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actionsPadding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-        ElevatedButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Change password')),
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          style: TextButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 16)),
+          child: const Text('Cancel', maxLines: 1, softWrap: false),
+        ),
+        ElevatedButton(
+          onPressed: _busy ? null : _save,
+          style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 22), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          child: Text(_busy ? 'Saving…' : 'Change password', maxLines: 1, softWrap: false),
+        ),
       ],
     );
   }

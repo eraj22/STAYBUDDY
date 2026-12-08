@@ -96,9 +96,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     } catch (e) {
       setState(() {
         _loading = false;
-        _error = 'Cannot connect to AI service.\n'
-            'Make sure the Python server is running:\n'
-            'cd ml-notebooks && python app_api.py';
+        _error = 'Could not reach the recommendation service. Check your internet connection and try again.';
       });
     }
   }
@@ -206,11 +204,16 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('AI Recommendations',
-                          style: GoogleFonts.dmSans(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text('AI Recommendations',
+                            maxLines: 1,
+                            style: GoogleFonts.dmSans(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white)),
+                      ),
                       Text('Hybrid ML Engine  ·  CB + CF + SVD',
                           style: GoogleFonts.dmSans(
                               color: Colors.white.withOpacity(0.6),
@@ -502,7 +505,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         Icon(Icons.error_outline_rounded,
             color: Colors.red.shade600, size: 36),
         const SizedBox(height: 12),
-        Text('AI Service Unavailable',
+        Text('Recommendations unavailable',
             style: GoogleFonts.dmSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -512,27 +515,8 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
                 color: Colors.red.shade600, fontSize: 13, height: 1.5)),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.red.shade100,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('To start the AI server, open a new terminal:',
-                style: GoogleFonts.dmSans(
-                    fontSize: 12, fontWeight: FontWeight.w600,
-                    color: Colors.red.shade800)),
-            const SizedBox(height: 6),
-            Text(
-              'cd STAYBUDDY-main\\ml-notebooks\npython app_api.py',
-              style: GoogleFonts.dmSans(
-                  fontSize: 12, color: Colors.red.shade700,
-                  fontWeight: FontWeight.w500),
-            ),
-          ]),
-        ),
+        const SizedBox(height: 14),
+        OutlinedButton.icon(onPressed: _fetch, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
       ]),
     );
   }

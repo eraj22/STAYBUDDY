@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
 import '../theme.dart';
+import 'hostel_profile_info.dart';
 
 /// "Details" on a booking: the hostel's details in labelled sections.
 Future<void> showHostelDetailsSheet(BuildContext context, {required int hostelId, int? bookingId, String? status}) {
@@ -117,7 +118,8 @@ class _HostelDetails extends StatelessWidget {
     final location = [_text(h['address']), _text(h['area']), _text(h['city'])].where((e) => e.isNotEmpty).toSet().join(', ');
     final amenities = {..._items(h['amenities']), ..._items(h['facilities'])}.toList();
     final rules = _items(h['rules']);
-    final mess = _items(h['mess_info']);
+    final groups = hostelInfoGroups(h);
+    final about = hostelAboutText(h['description']);
     final roomTypes = _items(h['room_types_available']);
     return ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 24), children: [
       Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: AppTheme.border, borderRadius: BorderRadius.circular(10)))),
@@ -146,10 +148,10 @@ class _HostelDetails extends StatelessWidget {
         _row('Beds free now', _text(h['available_capacity'])),
       ]),
       if (amenities.isNotEmpty) _section('Facilities', Icons.check_circle_outline_rounded, [_chips(amenities)]),
-      if (mess.isNotEmpty) _section('Mess & food', Icons.restaurant_rounded, mess.map((e) => _row('•', e)).toList()),
+      for (final g in groups) _section(g.title, g.icon, g.rows.map((r) => _row(r.key, r.value)).toList()),
       if (rules.isNotEmpty) _section('Hostel rules', Icons.gavel_rounded, rules.map((e) => _row('•', e)).toList()),
-      if (_text(h['description']).isNotEmpty)
-        _section('About', Icons.info_outline_rounded, [Text(_text(h['description']), style: GoogleFonts.dmSans(fontSize: 13, height: 1.45, color: AppTheme.textPrimary))]),
+      if (about.isNotEmpty)
+        _section('About', Icons.info_outline_rounded, [Text(about, style: GoogleFonts.dmSans(fontSize: 13, height: 1.45, color: AppTheme.textPrimary))]),
     ]);
   }
 }

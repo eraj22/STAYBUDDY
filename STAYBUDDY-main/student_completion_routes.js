@@ -350,8 +350,11 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
     const id = Number(req.params.id);
     if (!isValidInt(id)) return res.status(400).json({ error: "Invalid emergency id" });
     const incident = await pool.query(
-      `SELECT e.*, s.name AS student_name, s.phone AS student_phone, h.name AS hostel_name, rm.room_number
+      `SELECT e.*, s.name AS student_name, s.phone AS student_phone, s.email AS student_email, h.name AS hostel_name,
+              COALESCE(rm.room_number, brm.room_number) AS room_number, COALESCE(rm.floor_label, brm.floor_label) AS floor_label, bk.bed_number
          FROM emergency_incidents e JOIN users s ON s.id=e.student_user_id JOIN hostels h ON h.id=e.hostel_id LEFT JOIN rooms rm ON rm.id=e.room_id
+         LEFT JOIN LATERAL (SELECT b.room_id, b.bed_number FROM bookings b WHERE (b.id=e.booking_id) OR (e.booking_id IS NULL AND b.user_id=e.student_user_id AND b.hostel_id=e.hostel_id AND b.status='confirmed') ORDER BY (b.id=e.booking_id) DESC, b.id DESC LIMIT 1) bk ON true
+         LEFT JOIN rooms brm ON brm.id=bk.room_id
         WHERE e.id=$1 AND (e.student_user_id=$2
           OR ($3='warden' AND EXISTS (SELECT 1 FROM warden_assignments wa WHERE wa.hostel_id=e.hostel_id AND wa.warden_user_id=$2))
           OR ($3='owner' AND EXISTS (SELECT 1 FROM hostel_owners ho WHERE ho.hostel_id=e.hostel_id AND ho.owner_user_id=$2))

@@ -159,7 +159,8 @@ function registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt,
     if (membership.rows[0].room_id == null) return res.status(403).json({ error: "A confirmed room assignment is required for roommate matching" });
     const own = await pool.query(
       `SELECT COALESCE(NULLIF(room_pref.university_preference,''),sp.university) AS university,
-              sp.department,COALESCE(NULLIF(rp.food_preference,''),sp.food_preference) AS food_preference,sp.study_preference,
+              COALESCE(NULLIF(room_pref.degree_program,''),sp.department) AS department,room_pref.semester,
+              COALESCE(NULLIF(rp.food_preference,''),sp.food_preference) AS food_preference,sp.study_preference,
               rp.daily_schedule,rp.sleep_schedule,rp.cleanliness,rp.food_preference AS lifestyle_food,
               rp.study_habits,rp.smoking_preference,rp.guest_policy,rp.noise_preference,room_pref.roommate_description
          FROM student_profiles sp LEFT JOIN student_roommate_preferences rp ON rp.student_user_id=sp.user_id
@@ -167,7 +168,7 @@ function registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt,
         WHERE sp.user_id=$1`, [req.user.id, hostelId],
     );
     const ownValues = own.rows[0] || {};
-    const candidates = await pool.query(`SELECT sp.user_id,u.name,sp.university,sp.department,sp.study_preference,
+    const candidates = await pool.query(`SELECT sp.user_id,u.name,sp.university,COALESCE(NULLIF(room_pref.degree_program,''),sp.department) AS department,room_pref.semester,sp.study_preference,
         COALESCE(NULLIF(rp.food_preference,''),sp.food_preference) AS food_preference,
         rp.daily_schedule,rp.sleep_schedule,rp.cleanliness,rp.study_habits,rp.smoking_preference,rp.guest_policy,rp.noise_preference,room_pref.roommate_description,
         assigned.room_id,room.room_number,room.floor_label,
@@ -182,7 +183,7 @@ function registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt,
         AND assigned.room_id IS NOT NULL AND assigned.room_id<>$3
       ORDER BY u.name LIMIT 100`, [req.user.id, hostelId, membership.rows[0].room_id]);
     const dimensions = [
-      ['university','University'], ['department','Department'], ['food_preference','Food preference'],
+      ['university','University'], ['department','Degree'], ['food_preference','Food preference'],
       ['study_habits','Study style'], ['sleep_schedule','Sleep schedule'], ['daily_schedule','Daily schedule'],
       ['cleanliness','Cleanliness'], ['guest_policy','Guest preferences'], ['smoking_preference','Smoking preference'],
       ['noise_preference','Noise preference'],
@@ -200,6 +201,12 @@ function registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt,
         possible += 1;
         if (left === right || wildcard.has(left) || wildcard.has(right)) { earned += 1; reasons.push(label); }
       }
+      // Same or neighbouring semester counts as a match.
+      const ownSemester = Number(ownValues.semester), candidateSemester = Number(candidate.semester);
+      if (ownValues.semester != null && candidate.semester != null && Number.isFinite(ownSemester) && Number.isFinite(candidateSemester)) {
+        possible += 1;
+        if (Math.abs(ownSemester - candidateSemester) <= 1) { earned += 1; reasons.push(ownSemester === candidateSemester ? `Same semester (${ownSemester})` : "Similar semester"); }
+      }
       const ownStudy = Number(ownValues.study_preference);
       const candidateStudy = Number(candidate.study_preference);
       if (ownValues.study_preference != null && ownValues.study_preference !== '' && candidate.study_preference != null && candidate.study_preference !== '' && Number.isFinite(ownStudy) && Number.isFinite(candidateStudy)) {
@@ -216,7 +223,7 @@ function registerPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt,
       const compatibility = possible ? Math.round(earned * 100 / possible) : 0;
       return {
         user_id: candidate.user_id, name: candidate.name, university: candidate.university,
-        department: candidate.department, room_id: candidate.room_id, room_number: candidate.room_number,
+        department: candidate.department, semester: candidate.semester, room_id: candidate.room_id, room_number: candidate.room_number,
         floor_label: candidate.floor_label, available_beds: candidate.available_beds,
         compatibility_score: compatibility, compatibility_reasons: reasons,
       };

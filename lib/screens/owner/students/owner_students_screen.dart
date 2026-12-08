@@ -1,3 +1,4 @@
+import '../../../widgets/web_centered.dart';
 import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 import '../../../utils/save_bytes.dart';
@@ -297,6 +298,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     return ResponsiveShell(
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        floatingActionButtonLocation: webColumnFabLocation(context),
         floatingActionButton: _buildFab(),
         body: OwnerFeatureFrame(
           child: CustomScrollView(

@@ -54,46 +54,10 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   late final Animation<double> _fade;
   late final Animation<double> _slide;
 
-  List<Map<String, dynamic>> _amenities = [
-    {
-      'name': 'WiFi',
-      'icon': Icons.wifi_rounded,
-      'color': const Color(0xFF4FA7B5),
-    },
-    {
-      'name': 'CCTV',
-      'icon': Icons.videocam_rounded,
-      'color': const Color(0xFF7C9BA1),
-    },
-    {
-      'name': 'Laundry',
-      'icon': Icons.local_laundry_service_rounded,
-      'color': const Color(0xFFA783D6),
-    },
-    {
-      'name': 'Mess',
-      'icon': Icons.restaurant_rounded,
-      'color': const Color(0xFFE3A452),
-    },
-    {
-      'name': 'Parking',
-      'icon': Icons.local_parking_rounded,
-      'color': const Color(0xFF67B78C),
-    },
-    {
-      'name': 'Security',
-      'icon': Icons.security_rounded,
-      'color': AppTheme.tealMint,
-    },
-  ];
+  // Only what the owner saved for this hostel (no sample data).
+  List<Map<String, dynamic>> _amenities = [];
 
-  List<String> _rules = [
-    'Gate closes at 10:00 PM',
-    'Visitors must register at reception',
-    'No smoking inside hostel premises',
-    'Maintain cleanliness in shared areas',
-    'Keep noise low after 11:00 PM',
-  ];
+  List<String> _rules = [];
   @override
   void initState() {
     super.initState();
@@ -201,14 +165,13 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
             0;
         _occupiedBeds =
             int.tryParse(summary?['occupied']?.toString() ?? '0') ?? 0;
-        if (amenities.isNotEmpty) {
-          _amenities = amenities
-              .map((name) => _amenityFor(name.toString()))
-              .toList();
-        }
-        if (rules.isNotEmpty) {
-          _rules = rules.map((rule) => rule.toString()).toList();
-        }
+        _amenities = amenities
+            .map((name) => _amenityFor(name.toString()))
+            .toList();
+        _rules = rules
+            .map((rule) => rule.toString().trim())
+            .where((rule) => rule.isNotEmpty)
+            .toList();
       });
     } catch (e) {
       debugPrint('Owner hostel load failed: $e');
@@ -1012,7 +975,15 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   // AMENITIES
   // ===========================================================================
 
+  Widget _emptyNote(String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Text(text, style: GoogleFonts.dmSans(fontSize: 12.5, height: 1.4, color: Colors.white.withOpacity(.75))),
+  );
+
   Widget _buildAmenities() {
+    if (_amenities.isEmpty) {
+      return _glassCard(child: _emptyNote('No facilities added yet.'));
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth < 330 ? 2 : 3;
@@ -1084,6 +1055,9 @@ class _OwnerHostelScreenState extends State<OwnerHostelScreen>
   // ===========================================================================
 
   Widget _buildRulesCard() {
+    if (_rules.isEmpty) {
+      return _glassCard(child: _emptyNote('No hostel rules added yet.'));
+    }
     final visibleRules = _rules.take(3).toList();
 
     return _glassCard(

@@ -75,9 +75,8 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
         _myId = int.tryParse('${(results[1] as Map?)?['id']}');
         _loadingContacts = false;
       });
-      if (contacts.isNotEmpty && MediaQuery.sizeOf(context).width >= 850) {
-        await _select(contacts.first, wide: true);
-      }
+      // The contact list is always shown first; a chat opens when the
+      // student picks a contact.
     } catch (error) {
       if (mounted) setState(() { _loadingContacts = false; _error = _cleanError(error); });
     }
@@ -272,7 +271,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
     final selected = identical(contact, _active);
     final type = '${contact['type']}';
     final icon = type == 'roommates' ? Icons.groups_rounded : type == 'warden' ? Icons.support_agent_rounded : Icons.family_restroom_rounded;
-    final subtitle = type == 'roommates' ? 'Shared hostel chat' : type == 'parent' ? (contact['relationship']?.toString() ?? 'Parent / guardian') : (contact['shift']?.toString().trim().isNotEmpty == true ? 'Warden · ${contact['shift']}' : 'Hostel warden');
+    final subtitle = type == 'roommates' ? 'Shared hostel chat' : type == 'parent' ? (contact['relationship']?.toString() ?? 'Parent / guardian') : 'Hostel warden';
     return Padding(padding: const EdgeInsets.only(bottom: 4), child: Material(
       color: selected ? const Color(0x332DBE9A) : Colors.transparent,
       borderRadius: BorderRadius.circular(15),

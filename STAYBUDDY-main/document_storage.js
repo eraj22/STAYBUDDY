@@ -7,7 +7,7 @@ function createLocalDocumentStorage({ directory = process.env.PRIVATE_DOCUMENTS_
   const root = path.resolve(directory);
 
   function objectPath(key) {
-    if (typeof key !== "string" || !/^(verification|complaint|fee_receipt|penalty_receipt|student_payment_proof|message_attachment|booking_document)\/[a-zA-Z0-9_-]+\/[a-f0-9-]{36}$/.test(key)) throw new Error("Invalid private document key");
+    if (typeof key !== "string" || !/^(verification|complaint|fee_receipt|penalty_receipt|student_payment_proof|message_attachment|booking_document|cnic_document)\/[a-zA-Z0-9_-]+\/[a-f0-9-]{36}$/.test(key)) throw new Error("Invalid private document key");
     const resolved = path.resolve(root, ...key.split("/"));
     if (!resolved.startsWith(`${root}${path.sep}`)) throw new Error("Invalid private document key");
     return resolved;
@@ -18,7 +18,7 @@ function createLocalDocumentStorage({ directory = process.env.PRIVATE_DOCUMENTS_
     createKey(scopeOrId, maybeId) {
       const scope = maybeId == null ? "verification" : String(scopeOrId);
       const ownerId = maybeId == null ? scopeOrId : maybeId;
-      if (!/^(verification|complaint|fee_receipt|penalty_receipt|student_payment_proof|message_attachment|booking_document)$/.test(scope) || !Number.isInteger(Number(ownerId)) || Number(ownerId) <= 0) throw new Error("Invalid private document owner");
+      if (!/^(verification|complaint|fee_receipt|penalty_receipt|student_payment_proof|message_attachment|booking_document|cnic_document)$/.test(scope) || !Number.isInteger(Number(ownerId)) || Number(ownerId) <= 0) throw new Error("Invalid private document owner");
       return `${scope}/${ownerId}/${crypto.randomUUID()}`;
     },
     async save(key, bytes) {

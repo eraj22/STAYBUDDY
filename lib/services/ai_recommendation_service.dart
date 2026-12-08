@@ -1,17 +1,12 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../config.dart';
 import '../model/ai_recommendation.dart';
 
 class AiRecommendationService {
-  // Change this depending on where you run the app:
-  // Web/desktop localhost:
-  static const String baseUrl = 'http://127.0.0.1:8000';
-
-  // Android emulator:
-  // static const String baseUrl = 'http://10.0.2.2:8000';
-
-  // Physical phone on same WiFi:
-  // static const String baseUrl = 'http://192.168.1.10:8000';
+  // The recommendation engine runs inside the main StayBuddy backend, so it
+  // works locally and on the deployed site without a separate Python server.
+  static String get baseUrl => AppConfig.baseUrl;
 
   static Future<List<AiRecommendation>> fetchRecommendations({
     required String gender,
@@ -29,7 +24,7 @@ class AiRecommendationService {
     required List<String> mustHave,
     int topK = 5,
   }) async {
-    final uri = Uri.parse('$baseUrl/recommend');
+    final uri = Uri.parse('$baseUrl/api/ai/recommend');
 
     final body = {
       "gender": gender,
@@ -48,17 +43,16 @@ class AiRecommendationService {
       "top_k": topK,
     };
 
-    final response = await http.post(
-      uri,
-      headers: {"Content-Type": "application/json"},
-      body: jsonEncode(body),
-    );
+    final response = await http
+        .post(uri, headers: {"Content-Type": "application/json"}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
       throw Exception('Failed to fetch AI recommendations: ${response.body}');
     }
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (data["success"] == false) throw Exception(data["error"] ?? 'Recommendations are unavailable');
     final list = data["recommendations"] as List<dynamic>;
 
     return list

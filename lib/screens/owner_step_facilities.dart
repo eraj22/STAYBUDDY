@@ -741,7 +741,8 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
             const Spacer(),
 
             if (widget.edit == null)
-              Container(
+              // Shrinks the step chip on narrow screens instead of overflowing.
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 6,
@@ -788,7 +789,7 @@ class _OwnerStepFacilitiesState extends State<OwnerStepFacilities>
                     ),
                   ],
                 ),
-              ),
+              ))),
             if (widget.edit == null) ...[
               const SizedBox(width: 8),
               const StepNextArrow(),

@@ -6,10 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
-import '../../theme.dart';
 import '../../widgets/feature_ui.dart';
 
-/// UC14: emergency SOS with type picker, 3-second countdown (cancel),
+/// UC14: emergency SOS with one SOS button, 3-second countdown (cancel),
 /// false-alarm cancellation, live status updates; alerts the hostel warden
 /// and linked parents.
 class StudentEmergencyScreen extends StatefulWidget {
@@ -22,12 +21,7 @@ class StudentEmergencyScreen extends StatefulWidget {
 enum _Phase { choose, countdown, sending, live }
 
 class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
-  static const _types = [
-    ('medical', 'Medical', Icons.medical_services_rounded, Color(0xFFD32F2F)),
-    ('safety', 'Safety / Security', Icons.shield_rounded, Color(0xFF6A1B9A)),
-    ('fire', 'Fire', Icons.local_fire_department_rounded, Color(0xFFEF6C00)),
-    ('general', 'Other', Icons.warning_amber_rounded, Color(0xFF0A6B6E)),
-  ];
+  static const _sosColor = Color(0xFFD32F2F);
 
   final _api = Api();
   final _note = TextEditingController();
@@ -164,56 +158,53 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('What kind of emergency?', style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800)),
+        Text('Need help right now?', textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text('Your hostel warden and linked parents are alerted with your location.', style: GoogleFonts.dmSans(color: FX.sub)),
-        const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.2,
-          children: _types
-              .map((t) => Material(
-                    color: t.$4,
-                    borderRadius: BorderRadius.circular(20),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => _startCountdown(t.$1),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(t.$3, color: Colors.white, size: 44),
-                        const SizedBox(height: 8),
-                        Text(t.$2, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                      ]),
-                    ),
-                  ))
-              .toList(),
+        Text('Press SOS. Your hostel warden and linked parents are alerted with your location.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: FX.sub)),
+        const SizedBox(height: 24),
+        Center(
+          child: Material(
+            color: _sosColor,
+            shape: const CircleBorder(),
+            elevation: 6,
+            shadowColor: _sosColor.withValues(alpha: 0.5),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => _startCountdown('general'),
+              child: SizedBox(
+                width: 180,
+                height: 180,
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.sos_rounded, color: Colors.white, size: 64),
+                  const SizedBox(height: 4),
+                  Text('Send alert', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                ]),
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         TextField(controller: _note, maxLines: 2, decoration: const InputDecoration(labelText: 'Details (optional)', hintText: 'e.g. Fainted in room B-12')),
         const SizedBox(height: 12),
-        Text('In a life-threatening situation also call 1122 (Rescue) or 15 (Police).', style: GoogleFonts.dmSans(fontSize: 13, color: FX.muted)),
-        Row(children: [
-          TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:1122')), icon: const Icon(Icons.call), label: const Text('Call 1122')),
-          TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:15')), icon: const Icon(Icons.local_police_outlined), label: const Text('Call 15')),
-        ]),
+        Text('In a life-threatening situation also call 1122 (Rescue).', style: GoogleFonts.dmSans(fontSize: 13, color: FX.muted)),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:1122')), icon: const Icon(Icons.call), label: const Text('Call 1122')),
+        ),
       ],
     );
   }
 
   Widget _countdownView() {
-    final type = _types.firstWhere((t) => t.$1 == _type);
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Sending ${type.$2} alert in', style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w700)),
+        Text('Sending SOS alert in', style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 18),
         Container(
           width: 160,
           height: 160,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: type.$4, shape: BoxShape.circle, boxShadow: [BoxShadow(color: type.$4.withValues(alpha: 0.4), blurRadius: 30, spreadRadius: 6)]),
+          decoration: BoxDecoration(color: _sosColor, shape: BoxShape.circle, boxShadow: [BoxShadow(color: _sosColor.withValues(alpha: 0.4), blurRadius: 30, spreadRadius: 6)]),
           child: Text('$_seconds', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 72, fontWeight: FontWeight.w900)),
         ),
         const SizedBox(height: 28),

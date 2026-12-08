@@ -3,6 +3,7 @@ const path = require("node:path");
 const reasoning = require("./chat_reasoning");
 const { registerChatSupportRoutes } = require("./chat_support_routes");
 const roleAssistant = require("./role_assistant");
+const scope = require("./chat_scope");
 
 function cleanText(value, maximum = 4000) {
   return String(value || "").trim().slice(0, maximum);
@@ -34,9 +35,9 @@ function actionSuggestions(intent, role) {
   const actions = {
     booking: [{ type: "navigate", target: "hostel_search", label: "Search hostels" }, { type: "navigate", target: "my_bookings", label: "View my bookings" }],
     hostel_search: [{ type: "navigate", target: "hostel_search", label: "Open hostel search" }],
-    fees: [{ type: "navigate", target: role === "parent" ? "child_fees" : "my_fees", label: "View fee records" }],
+    fees: [{ type: "navigate", target: role === "parent" ? "parent_fees" : "my_fees", label: "View fee records" }],
     complaint_status: [{ type: "navigate", target: "complaints", label: "View complaints" }],
-    attendance: [{ type: "navigate", target: role === "parent" ? "child_attendance" : "attendance_qr", label: "Open attendance" }],
+    attendance: [{ type: "navigate", target: role === "parent" ? "parent_attendance" : "attendance_qr", label: "Open attendance" }],
     cancellation: [{ type: "navigate", target: "my_bookings", label: "Review booking" }],
   };
   let result = actions[intent] || [];
@@ -92,12 +93,7 @@ async function buildStudentContext(pool, userId, intent, message = "") {
   context.push({ type: "my_stay", records: stay.rows });
   if (["booking", "cancellation"].includes(intent)) {
     const bookings = await pool.query(
-      `SELECT b.id,b.status,b.check_in,b.check_out,b.expires_at,b.price_snapshot,b.currency,h.id AS hostel_id,h.name AS hostel_name,
-              (SELECT COUNT(*)::int FROM booking_document_requirements r WHERE r.hostel_id=b.hostel_id AND r.active AND r.required) AS required_documents,
-              (SELECT COUNT(DISTINCT d.document_code)::int FROM booking_documents d JOIN booking_document_requirements r ON r.hostel_id=b.hostel_id AND r.document_code=d.document_code AND r.active AND r.required WHERE d.booking_id=b.id AND d.status='accepted' AND d.deleted_at IS NULL) AS accepted_documents,
-              COALESCE((SELECT jsonb_agg(jsonb_build_object('document_code',r.document_code,'label',r.label,'required',r.required,
-                'status',COALESCE((SELECT d.status FROM booking_documents d WHERE d.booking_id=b.id AND d.document_code=r.document_code AND d.deleted_at IS NULL ORDER BY d.created_at DESC,d.id DESC LIMIT 1),'missing')) ORDER BY r.id)
-                FROM booking_document_requirements r WHERE r.hostel_id=b.hostel_id AND r.active),'[]'::jsonb) AS document_requirements
+      `SELECT b.id,b.status,b.check_in,b.check_out,b.expires_at,b.price_snapshot,b.currency,h.id AS hostel_id,h.name AS hostel_name
        FROM bookings b JOIN hostels h ON h.id=b.hostel_id WHERE b.user_id=$1 ORDER BY b.created_at DESC LIMIT 5`,
       [userId]
     );
@@ -123,12 +119,13 @@ async function buildStudentContext(pool, userId, intent, message = "") {
       FROM complaints c WHERE c.user_id=$1 ORDER BY c.created_at DESC LIMIT 10`, [userId]);
     context.push({ type: "complaints", records: complaints.rows });
   }
-  if (intent === "attendance") {
+  // Also load attendance when a mixed question mentions it ("room, rent and attendance").
+  if (intent === "attendance" || /\b(attendance|gate|scans?)\b/i.test(message)) {
     const attendance = await pool.query(
-      `SELECT e.id,COALESCE(c.corrected_direction,e.direction) AS direction,COALESCE(c.corrected_occurred_at,e.occurred_at) AS occurred_at,e.source,e.entry_point,h.name AS hostel_name
+      `SELECT e.id,CASE COALESCE(c.corrected_direction,e.direction) WHEN 'in' THEN 'entered the hostel' WHEN 'out' THEN 'left the hostel' ELSE COALESCE(c.corrected_direction,e.direction) END AS event,to_char(COALESCE(c.corrected_occurred_at,e.occurred_at) AT TIME ZONE 'Asia/Karachi','Dy DD Mon YYYY, HH12:MI AM') AS time_pakistan,e.source,e.entry_point,h.name AS hostel_name
        FROM attendance_events e JOIN hostels h ON h.id=e.hostel_id
        LEFT JOIN LATERAL (SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true
-       WHERE e.student_user_id=$1 ORDER BY occurred_at DESC,e.id DESC LIMIT 10`, [userId]
+       WHERE e.student_user_id=$1 ORDER BY COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC LIMIT 10`, [userId]
     );
     context.push({ type: "attendance", records: attendance.rows });
   }
@@ -150,7 +147,7 @@ async function buildParentContext(pool, userId, intent) {
     context.push({ type: "child_fees", records: fees.rows });
   }
   if (intent === "attendance") {
-    const attendance = await pool.query(`SELECT DISTINCT ON(e.student_user_id) e.student_user_id AS student_id,u.name AS student_name,COALESCE(c.corrected_direction,e.direction) AS direction,COALESCE(c.corrected_occurred_at,e.occurred_at) AS occurred_at,e.source,h.name AS hostel_name FROM attendance_events e JOIN users u ON u.id=e.student_user_id JOIN hostels h ON h.id=e.hostel_id LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.student_user_id=ANY($1::int[]) ORDER BY e.student_user_id,occurred_at DESC,e.id DESC`, [childIds]);
+    const attendance = await pool.query(`SELECT DISTINCT ON(e.student_user_id) e.student_user_id AS student_id,u.name AS student_name,CASE COALESCE(c.corrected_direction,e.direction) WHEN 'in' THEN 'entered the hostel' WHEN 'out' THEN 'left the hostel' ELSE COALESCE(c.corrected_direction,e.direction) END AS event,to_char(COALESCE(c.corrected_occurred_at,e.occurred_at) AT TIME ZONE 'Asia/Karachi','Dy DD Mon YYYY, HH12:MI AM') AS time_pakistan,e.source,h.name AS hostel_name FROM attendance_events e JOIN users u ON u.id=e.student_user_id JOIN hostels h ON h.id=e.hostel_id LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.student_user_id=ANY($1::int[]) ORDER BY e.student_user_id,COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC`, [childIds]);
     context.push({ type: "child_attendance", records: attendance.rows });
   }
   return context;
@@ -201,8 +198,9 @@ async function buildWardenContext(pool, userId, intent, message = "") {
   if (intent === "complaint_status") {
     const rows = await pool.query(`SELECT c.id,c.category,c.severity,c.priority,c.status,c.created_at,
         u.name AS student_name FROM complaints c JOIN users u ON u.id=c.user_id
-        WHERE c.hostel_id=$1 ORDER BY c.created_at DESC LIMIT 10`, [hostelId]);
-    context.push({ type: "warden_complaints", records: rows.rows });
+        WHERE c.hostel_id=$1 ORDER BY (c.id=$2) DESC,c.created_at DESC LIMIT 10`,
+      [hostelId, Number((text.match(/complaint\s*#?\s*(\d+)/i) || [])[1]) || 0]);
+    context.push({ type: "warden_complaints", records: rows.rows, note: "A complaint the warden names by number is listed first." });
   }
   if (intent === "fees") {
     const rows = await pool.query(`SELECT r.id,r.amount,r.status,r.created_at,u.name AS student_name,
@@ -236,8 +234,8 @@ async function buildWardenContext(pool, userId, intent, message = "") {
       ORDER BY p.requested_at DESC LIMIT 10`, [hostelId]);
     context.push({ type: "warden_pending_discipline_appeals", records: pending.rows });
     const events = await pool.query(`SELECT e.id,u.name AS student_name,
-        COALESCE(c.corrected_direction,e.direction) AS direction,
-        COALESCE(c.corrected_occurred_at,e.occurred_at) AS occurred_at
+        CASE COALESCE(c.corrected_direction,e.direction) WHEN 'in' THEN 'entered the hostel' WHEN 'out' THEN 'left the hostel' ELSE COALESCE(c.corrected_direction,e.direction) END AS event,
+        to_char(COALESCE(c.corrected_occurred_at,e.occurred_at) AT TIME ZONE 'Asia/Karachi','Dy DD Mon YYYY, HH12:MI AM') AS time_pakistan
       FROM attendance_events e JOIN users u ON u.id=e.student_user_id
       LEFT JOIN LATERAL (SELECT corrected_direction,corrected_occurred_at FROM attendance_corrections ac
         WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1) c ON true
@@ -344,13 +342,32 @@ async function buildLiveContext(pool,user,plan,message="") {
   else if(user && (plan.needs_personal_data || (plan.intent !== "general_knowledge" && /\b(my|mine|me|i|meri|mera|mujhe)\b/i.test(message)))) context.push(...(user.role==="parent"
     ? await buildParentContext(pool,user.id,plan.intent)
     : user.role==="student" ? await buildStudentContext(pool,user.id,plan.intent,message) : []));
-  if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
+  // Owners only ever get information about their own hostels: no public search.
+  if(user?.role==="owner") {
+    if(!context.some(c=>c.type==="owner_hostels")) context.push(...await buildOwnerContext(pool,user.id,plan.intent,message));
+    context.unshift({type:"owner_scope",records:[],note:"This owner may only get information about the hostels in owner_hostels. If they ask about any other hostel (by name, area or a search), say you can only share details about their own hostels and do not describe or compare other hostels. If they say \"my hostel\" without naming one and own several, briefly cover each of their hostels by name instead of asking which one; never ask for an ID."});
+  }
+  else if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
   if(!user && plan.needs_personal_data) context.push({type:"access",records:[],note:"Guest: sign in for account information."});
   return context;
 }
 
+// Used only by the fallback reply when the AI is busy: one readable line per
+// record, with the name in bold and no database ids or raw field names.
 function conciseRecord(record) {
-  return Object.entries(record).filter(([, value]) => value != null).map(([key, value]) => `${key.replaceAll("_", " ")}: ${value instanceof Date ? value.toISOString() : value}`).join(", ");
+  const nameKey = ["name", "title", "hostel_name", "student_name", "full_name"].find((key) => record[key]);
+  const show = (value) => {
+    if (value instanceof Date) return value.toISOString().slice(0, 10);
+    if (typeof value === "boolean") return value ? "yes" : "no";
+    const text = String(value);
+    return /^\d{4}-\d{2}-\d{2}T/.test(text) ? text.slice(0, 10) : text.length > 80 ? `${text.slice(0, 77)}...` : text;
+  };
+  const parts = Object.entries(record)
+    .filter(([key, value]) => key !== nameKey && value != null && value !== "" && typeof value !== "object" && key !== "id" && !key.endsWith("_id"))
+    .slice(0, 5)
+    .map(([key, value]) => `${key.replaceAll("_", " ")}: **${show(value)}**`);
+  const label = nameKey ? `**${record[nameKey]}**` : record.id != null ? `**#${record.id}**` : "";
+  return [label, parts.join(", ")].filter(Boolean).join(" - ");
 }
 
 function actionId(target, id) { return `${target}:${id}`; }
@@ -376,6 +393,22 @@ function personalActionSuggestions(user, plan, message, liveContext) {
         label: `Cancel booking at ${booking.hostel_name}`, method: "POST", path: `/api/bookings/${booking.id}/cancel`,
         body: { reason: "Student confirmed through the AI assistant" }, requires_confirmation: true });
     }
+  }
+  if (user.role === "parent") {
+    const nav = (target, label) => ({ type: "navigate", target, label });
+    if (/\b(location|where is|where's|track|safe zone)\b/i.test(text)) actions.push(nav("parent_location", "Open child location"));
+    if (/\b(announc\w*|notice)\b/i.test(text)) actions.push(nav("parent_announcements", "Open announcements"));
+    if (/\b(meet|meeting|appointment)\b/i.test(text)) actions.push(nav("parent_meetings", "Request a meeting with hostel staff"));
+    if (/\b(emergenc\w*|sos|unsafe)\b/i.test(text)) actions.push(nav("parent_emergency", "Open emergency alerts"));
+    // Same screens the old dashboard voice router could open, so a spoken
+    // "open X" in the chatbot offers the same button.
+    if (/\b(child(?:'s)? (?:details|info|profile)|about my (?:child|son|daughter))\b/i.test(text)) actions.push(nav("parent_child_details", "Open child details"));
+    if (/\b(chat|message|talk|text)\b.*\bwarden\b|\bwarden\b.*\b(chat|message)\b/i.test(text)) actions.push(nav("parent_chat_warden", "Chat with the warden"));
+    if (/\b(chat|message|talk|text)\b.*\b(child|son|daughter)\b|\b(child|son|daughter)\b.*\b(chat|message)\b/i.test(text)) actions.push(nav("parent_chat_child", "Chat with my child"));
+    if (/\bnotifications?\b/i.test(text)) actions.push(nav("parent_notifications", "Open notifications"));
+    if (/\bmy profile\b|\bopen (?:the )?profile\b|\bprofile (?:page|settings)\b/i.test(text)) actions.push(nav("parent_profile", "Open my profile"));
+    if (/\b(rent|fees?|dues|payments?)\b/i.test(text) && plan.intent !== "fees") actions.push(nav("parent_fees", "View rent records"));
+    if (/\b(attendance|present|absent|check[- ]?in)\b/i.test(text) && plan.intent !== "attendance") actions.push(nav("parent_attendance", "Open attendance"));
   }
   if (user.role === "parent" && /\b(notify|alert|watch)\b.*\b(return(?:s|ed|ing)?|back)\b|\b(return(?:s|ed|ing)?|back)\b.*\b(notify|alert|watch)\b/i.test(text)) {
     const children = liveContext.find(item => item.type === "linked_children")?.records || [];
@@ -419,6 +452,26 @@ function personalActionSuggestions(user, plan, message, liveContext) {
         method: "POST", path: `/api/warden/attendance/discipline-appeals/${appealId}/review`,
         body: { decision, reason: `Confirmed through the AI assistant: ${decision}.` }, requires_confirmation: true });
     }
+    // Reply to a complaint, or start work on it, in the warden's own hostel.
+    const complaintId = Number((String(message).match(/complaint\s*#?\s*(\d+)/i) || [])[1]);
+    const complaint = complaintId && (liveContext.find(item => item.type === "warden_complaints")?.records || [])
+      .find(c => Number(c.id) === complaintId);
+    if (complaint && /\b(reply|respond|answer|comment|message|tell)\b/i.test(message) && complaint.status !== "closed") {
+      actions.push({ type: "api", id: actionId("warden_complaint_reply", complaintId), target: "complaint_comment",
+        label: `Reply to complaint #${complaintId}`, method: "POST", path: `/api/complaints/${complaintId}/comments`,
+        body: { kind: "comment" }, required_fields: ["message"], requires_confirmation: true,
+        success_message: `Reply added to complaint #${complaintId}; the student is notified.` });
+    }
+    if (complaint && complaint.status === "open" && /\b(start|begin|in progress|working on|take (?:it )?up|pick (?:it )?up)\b/i.test(message)) {
+      actions.push({ type: "api", id: actionId("start_complaint", complaintId), target: "start_complaint",
+        label: `Mark complaint #${complaintId} as in progress`, method: "PATCH", path: `/api/warden/complaints/${complaintId}`,
+        body: { status: "in_progress" }, requires_confirmation: true,
+        success_message: `Complaint #${complaintId} is now in progress; the student is notified.` });
+    }
+    const nav = (target, label) => ({ type: "navigate", target, label, hostel_name: hostel?.name || "" });
+    if (/\bleave\b/i.test(message)) actions.push(nav("warden_leave_requests", "Open leave requests"));
+    if (/\bannounc/i.test(message)) actions.push(nav("warden_announcements", "Open announcements"));
+    if (/\b(emergenc\w*|sos)\b/i.test(message)) actions.push(nav("warden_emergencies", "Open emergencies"));
     const bookingId = requestedBookingId(message);
     const bookings = liveContext.find(item => item.type === "warden_bookings")?.records || [];
     if (decision && bookingId && bookings.some(booking => Number(booking.id) === bookingId && booking.status === "pending")) {
@@ -442,13 +495,13 @@ function personalActionSuggestions(user, plan, message, liveContext) {
 }
 
 function fallbackAnswer(chunks, liveContext, language) {
-  const facts = liveContext.flatMap((item) => (item.records || []).slice(0, 5).map((record) => conciseRecord(record)));
+  const facts = liveContext.filter((item) => item.type !== "assistant_buttons_shown_to_user").flatMap((item) => (item.records || []).slice(0, 5).map((record) => conciseRecord(record)));
   if (language === "ur") {
-    if (facts.length) return `آپ کے موجودہ اکاؤنٹ سے یہ معلومات ملیں:\n${facts.slice(0, 6).map((fact) => `• ${fact}`).join("\n")}\n\nمزید رہنمائی کے لیے نیچے دیے گئے مستند حوالہ جات دیکھیں۔`;
-    if (chunks.length) return `دستیاب مستند معلومات کے مطابق:\n${chunks.slice(0, 2).map((chunk) => `• ${chunk.content}`).join("\n")}`;
+    if (facts.length) return `آپ کے موجودہ اکاؤنٹ سے یہ معلومات ملیں:\n${facts.slice(0, 6).map((fact) => `- ${fact}`).join("\n")}\n\nمزید رہنمائی کے لیے نیچے دیے گئے مستند حوالہ جات دیکھیں۔`;
+    if (chunks.length) return `دستیاب مستند معلومات کے مطابق:\n${chunks.slice(0, 2).map((chunk) => `- ${chunk.content}`).join("\n")}`;
     return "مجھے موجودہ معلومات میں اس سوال کا قابل اعتماد جواب نہیں ملا۔ براہ کرم سوال دوسرے انداز سے پوچھیں۔";
   }
-  if (facts.length) return `Here is the current information from your authorized account:\n${facts.slice(0, 6).map((fact) => `• ${fact}`).join("\n")}\n\n${chunks[0]?.content || "Use the suggested action to continue."}`;
+  if (facts.length) return `Here is the current information from your authorized account:\n${facts.slice(0, 6).map((fact) => `- ${fact}`).join("\n")}`;
   if (chunks.length) return chunks.slice(0, 2).map((chunk) => chunk.content).join("\n\n");
   return "I could not find a reliable answer to that. Please try asking in a different way.";
 }
@@ -494,6 +547,18 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
     // The planner's result is read-only, so build an adjusted copy.
     plan={...plan,intent:plan.intent==='general_knowledge'?'general_support':plan.intent,needs_personal_data:true};
   }
+  // The assistant answers only about StayBuddy, its registered hostels and the
+  // user's own records. Anything else gets a fixed reply: no records are read
+  // and the language model is not asked.
+  if(plan.intent==='general_knowledge' || scope.isClearlyOffTopic(message)) {
+    const generated={reply:scope.outOfScopeReply(plan.language,user?.role||"guest"),provider:"scope_guard",model:null,
+      unavailable:false,confidence:null,escalation:false,grounded:true,answer_kind:"out_of_scope",uncertain:false,used:[],intent:plan.intent};
+    const metadata={provider:"scope_guard",llm_model:null,service_unavailable:false,grounded:true,answer_kind:"out_of_scope",
+      uncertain:false,confidence:null,intent:"out_of_scope",language:plan.language,citations:[],retrieved_sources:[],
+      live_context_types:[],actions:[],escalation_recommended:false,discrepancy_reported:false,search_results:[],
+      search_filters:null,planner:plan.provider,duration_ms:Date.now()-started};
+    return {generated,metadata,plan:{...plan,intent:"general_support"},chunks:[]};
+  }
   let chunks=await retrieveKnowledge(pool,plan.query,user?.role||"all",4,plan.intent);
   if(plan.provider==='faq_router') chunks=chunks.filter(c=>(reasoning.CATEGORIES[plan.intent]||[]).includes(c.category));
   const liveContext=await buildLiveContext(pool,user,plan,message);
@@ -509,6 +574,15 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
     note:"The app shows these as buttons under your answer. Action buttons run only after the user taps them and confirms. Never say you cannot do these; briefly say the user can tap the button and will be asked to confirm. Do not list manual steps for them."}]:liveContext;
   const generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext:answerContext,appContext,modelProvider,signal});
   if(signal?.aborted) throw signal.reason;
+  // The model decided the question is outside StayBuddy: same fixed reply, no buttons.
+  if(generated.answer_kind==="out_of_scope" && !generated.unavailable) {
+    generated.reply=scope.outOfScopeReply(plan.language,user?.role||"guest");
+    const metadata={provider:generated.provider,llm_model:generated.model,service_unavailable:false,grounded:true,
+      answer_kind:"out_of_scope",uncertain:false,confidence:null,intent:"out_of_scope",language:plan.language,citations:[],
+      retrieved_sources:[],live_context_types:[],actions:[],escalation_recommended:false,discrepancy_reported:false,
+      search_results:[],search_filters:null,planner:plan.provider,duration_ms:Date.now()-started};
+    return {generated:{...generated,used:[]},metadata,plan:{...plan,intent:"general_support"},chunks:[]};
+  }
   const hostels=liveContext.find(c=>c.type==="hostel_search");
   const samplePriceNote=hostels?.records.find(h=>h.price_note)?.price_note;
   if(samplePriceNote && /\b(price|rent|cost|monthly)\b/i.test(message)
@@ -517,7 +591,7 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
     generated.reply += `\n\n${samplePriceNote}`;
   }
   const used=new Set(generated.used.map(String));
-  const actions=[...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions];
+  const actions=[...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions].filter((a,i,all)=>a.type!=="navigate"||all.findIndex(b=>b.type==="navigate"&&b.target===a.target)===i);
   for(const h of hostels?.records||[]) actions.push({type:"navigate",target:"hostel_details",label:h.name,hostel_id:h.id});
   // Comment buttons only for the complaint the student names, or else their two latest open ones.
   const namedComplaint=(String(message).match(/complaint\s*#?\s*(\d+)/i)||[])[1];

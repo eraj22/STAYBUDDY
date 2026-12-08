@@ -34,6 +34,7 @@ const { registerWardenCompletionRoutes } = require("./warden_completion_routes")
 const { registerParentCompletionRoutes } = require("./parent_completion_routes");
 const { registerGuardianRoutes } = require("./guardian_routes");
 const { registerBookingDocumentRoutes } = require("./booking_document_routes");
+const { registerAiRecommendRoutes } = require("./ai_recommend_routes");
 const { registerRagChatRoutes } = require("./rag_chat_routes");
 const { registerQrAttendanceRoutes } = require("./qr_attendance_routes");
 const { registerPostedGateAttendanceRoutes } = require("./posted_gate_attendance_routes");
@@ -1044,6 +1045,8 @@ function ensureStudentHubTables() {
         PRIMARY KEY (student_user_id, hostel_id)
       )`);
       await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS sleep_schedule VARCHAR(40)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS degree_program VARCHAR(120)");
+      await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS semester SMALLINT");
       await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS daily_schedule VARCHAR(40)");
       await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS cleanliness VARCHAR(40)");
       await pool.query("ALTER TABLE student_room_preferences ADD COLUMN IF NOT EXISTS food_preference VARCHAR(30)");
@@ -1641,8 +1644,10 @@ registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isValidInt });
 registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
 registerDiscoveryCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel });
 registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage(), notifyUserSafe, notifyHostelStaff });
+registerAiRecommendRoutes({ app, pool });
 registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt });
 require("./round9_routes").registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt, notifyUserSafe, notifyHostelStaff, releaseHostelCapacity, documentStorage: createLocalDocumentStorage() });
+require("./cnic_document_routes").registerCnicDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, documentStorage: createLocalDocumentStorage() });
 registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
 registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, createNotification });
 
@@ -4082,7 +4087,7 @@ app.get("/api/student/hostels/:hostelId/preferences", requireAuth, requireRole("
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
     const preference = await pool.query(
-      `SELECT culture_preference,university_preference,roommate_description,updated_at,
+      `SELECT culture_preference,university_preference,roommate_description,updated_at,degree_program,semester,
               (SELECT sleep_schedule FROM student_roommate_preferences WHERE student_user_id=$1) AS sleep_schedule,
               (SELECT daily_schedule FROM student_roommate_preferences WHERE student_user_id=$1) AS daily_schedule,
               (SELECT cleanliness FROM student_roommate_preferences WHERE student_user_id=$1) AS cleanliness,
@@ -4117,6 +4122,11 @@ app.put("/api/student/hostels/:hostelId/preferences", requireAuth, requireRole("
     // Caste is intentionally not collected or used for matching.
     const values = ['culture_preference','caste_preference','university_preference'].map((key) => key === 'caste_preference' ? '' : String(req.body?.[key] || "").trim());
     const roommateDescription = String(req.body?.roommate_description || '').trim();
+    // Degree and semester are required for roommate matching.
+    const degreeProgram = String(req.body?.degree_program || '').trim();
+    const semester = Number(req.body?.semester);
+    if (degreeProgram.length < 2 || degreeProgram.length > 120 || !/[A-Za-z]/.test(degreeProgram)) return res.status(400).json({ error: "Enter your degree programme (e.g. BS Computer Science)" });
+    if (!Number.isInteger(semester) || semester < 1 || semester > 12) return res.status(400).json({ error: "Choose your current semester (1 to 12)" });
     const lifestyleKeys = ['sleep_schedule','daily_schedule','cleanliness','food_preference','study_habits','smoking_preference','guest_policy','noise_preference'];
     const lifestyle = lifestyleKeys.map((key) => String(req.body?.[key] || "").trim());
     const allowedLifestyle = {
@@ -4134,10 +4144,10 @@ app.put("/api/student/hostels/:hostelId/preferences", requireAuth, requireRole("
     const membership = await studentConfirmedBooking(req.user.id, hostelId);
     if (!membership.rowCount) return res.status(403).json({ error: "Confirmed hostel membership is required" });
     const preference = await pool.query(
-      `INSERT INTO student_room_preferences (student_user_id,hostel_id,culture_preference,caste_preference,university_preference,roommate_description)
-       VALUES ($1,$2,$3,NULLIF($4,''),$5,$6)
-       ON CONFLICT (student_user_id,hostel_id) DO UPDATE SET culture_preference=EXCLUDED.culture_preference,caste_preference=NULL,university_preference=EXCLUDED.university_preference,roommate_description=EXCLUDED.roommate_description,updated_at=NOW()
-       RETURNING *`, [req.user.id, hostelId, ...values, roommateDescription]
+      `INSERT INTO student_room_preferences (student_user_id,hostel_id,culture_preference,caste_preference,university_preference,roommate_description,degree_program,semester)
+       VALUES ($1,$2,$3,NULLIF($4,''),$5,$6,$7,$8)
+       ON CONFLICT (student_user_id,hostel_id) DO UPDATE SET culture_preference=EXCLUDED.culture_preference,caste_preference=NULL,university_preference=EXCLUDED.university_preference,roommate_description=EXCLUDED.roommate_description,degree_program=EXCLUDED.degree_program,semester=EXCLUDED.semester,updated_at=NOW()
+       RETURNING *`, [req.user.id, hostelId, ...values, roommateDescription, degreeProgram, semester]
     );
     await pool.query(
       `INSERT INTO student_roommate_preferences(student_user_id,sleep_schedule,daily_schedule,cleanliness,food_preference,study_habits,smoking_preference,guest_policy,noise_preference)
@@ -4326,6 +4336,11 @@ app.put("/api/student/profile", requireAuth, requireRole("student"), async (req,
     if (personalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(personalEmail)) {
       return res.status(400).json({ error: "Enter a valid email address" });
     }
+    // Same rules as the app's Edit personal records form.
+    if (name != null && String(name).trim() !== "" && !isPersonName(name)) return res.status(400).json({ error: "Name can contain letters and spaces only" });
+    if (phone != null && String(phone).trim() !== "" && !isPkPhone(String(phone).replace(/[\s-]/g, ""))) return res.status(400).json({ error: "Phone number must be 11 digits starting with 03, e.g. 03001234567" });
+    if (student_cnic != null && String(student_cnic).trim() !== "" && !isCnic(student_cnic)) return res.status(400).json({ error: "CNIC must be exactly 13 digits" });
+    if (university != null && String(university).trim().length > 120) return res.status(400).json({ error: "University name is too long" });
     for (const value of [budget_max, max_distance_km, study_preference]) {
       if (value != null && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
         return res.status(400).json({ error: "Numeric profile preferences must be non-negative" });
@@ -4531,10 +4546,36 @@ app.get("/api/parent/profile", requireAuth, requireRole("parent"), async (req, r
     const result = await pool.query(
       `SELECT u.id,u.name,
               COALESCE(NULLIF(p.personal_email,''),NULLIF(CASE WHEN u.email ILIKE '%@staybuddy.local' THEN NULL ELSE u.email END,'')) AS personal_email,
-              COALESCE(NULLIF(p.phone,''),NULLIF(u.phone,'')) AS phone,
-              p.relation,p.cnic
+              COALESCE(NULLIF(p.phone,''),NULLIF(u.phone,''),g.phone) AS phone,
+              COALESCE(NULLIF(p.relation,''),g.relation) AS relation,
+              COALESCE(NULLIF(p.cnic,''),g.cnic) AS cnic
          FROM users u
          LEFT JOIN parent_profiles p ON p.parent_user_id=u.id
+         -- Details already entered for this guardian elsewhere (the student's
+         -- guardian list, the warden's student record or the booking form)
+         -- fill any field the parent has not saved on their own profile.
+         LEFT JOIN LATERAL (
+           SELECT NULLIF(src.phone,'') AS phone, NULLIF(lower(src.relation),'') AS relation,
+                  NULLIF(regexp_replace(COALESCE(src.cnic,''),'\\D','','g'),'') AS cnic
+             FROM parent_student_links l
+             CROSS JOIN LATERAL (
+               SELECT sg.phone, COALESCE(NULLIF(l.relation,''),sg.relation) AS relation, sg.cnic,
+                      (CASE WHEN lower(sg.email)=lower(u.email) THEN 0 WHEN lower(sg.name)=lower(u.name) THEN 1 WHEN sg.is_primary THEN 2 ELSE 3 END) AS rank, 1 AS src_order
+                 FROM student_guardians sg WHERE sg.student_user_id=l.student_user_id
+               UNION ALL
+               SELECT w.guardian_phone, COALESCE(NULLIF(l.relation,''),w.guardian_relationship), w.guardian_cnic,
+                      (CASE WHEN lower(w.guardian_email)=lower(u.email) THEN 0 WHEN lower(w.guardian_name)=lower(u.name) THEN 1 ELSE 2 END), 2
+                 FROM warden_student_records w WHERE w.student_user_id=l.student_user_id
+               UNION ALL
+               SELECT b.parent_phone, COALESCE(NULLIF(l.relation,''),b.parent_relation), b.parent_cnic,
+                      (CASE WHEN lower(b.parent_email)=lower(u.email) THEN 0 WHEN lower(b.parent_name)=lower(u.name) THEN 1 ELSE 2 END), 3
+                 FROM booking_applications b JOIN bookings bk ON bk.id=b.booking_id WHERE bk.user_id=l.student_user_id
+             ) src
+            WHERE l.parent_user_id=u.id AND l.status='active'
+              AND (COALESCE(src.phone,'')<>'' OR COALESCE(src.cnic,'')<>'' OR COALESCE(src.relation,'')<>'')
+            ORDER BY src.rank, src.src_order
+            LIMIT 1
+         ) g ON TRUE
         WHERE u.id=$1 AND u.role='parent'`,
       [req.user.id],
     );
@@ -5760,13 +5801,8 @@ app.patch("/api/owner/bookings/:id", requireAuth, requireRole("owner"), async (r
     if (booking.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found" }); }
     const current = normalizeBookingStatus(booking.rows[0].status);
     if (current !== "pending" || !["confirmed","rejected"].includes(nextStatus)) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Only pending bookings may be confirmed or rejected" }); }
-    if (nextStatus === "confirmed") {
-      const missing = await client.query(`SELECT r.id,r.document_code,r.label FROM booking_document_requirements r
-        WHERE r.hostel_id=$1 AND r.active=true AND r.required=true AND NOT EXISTS (
-          SELECT 1 FROM booking_documents d WHERE d.booking_id=$2 AND d.requirement_id=r.id AND d.status='accepted' AND d.deleted_at IS NULL
-        )`, [booking.rows[0].hostel_id, bookingId]);
-      if (missing.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Required booking documents are not accepted", missing_requirements: missing.rows }); }
-    }
+    // 16.x: no CNIC upload is needed to confirm a booking any more; the
+    // student and parents upload CNIC pictures from their own portals.
     if (isCapacityHoldingStatus(current) && !isCapacityHoldingStatus(nextStatus)) { await releaseHostelCapacity(client, booking.rows[0].hostel_id); const hold=await client.query("UPDATE booking_inventory_holds SET released_at=NOW() WHERE booking_id=$1 AND released_at IS NULL AND converted_at IS NULL RETURNING room_id",[bookingId]); if(hold.rowCount)await client.query("UPDATE rooms SET available_capacity=LEAST(capacity,available_capacity+1) WHERE id=$1",[hold.rows[0].room_id]); }
     if (!isCapacityHoldingStatus(current) && isCapacityHoldingStatus(nextStatus)) { const hostel = await client.query("SELECT available_capacity FROM hostels WHERE id=$1 FOR UPDATE", [booking.rows[0].hostel_id]); if (Number(hostel.rows[0].available_capacity) <= 0) { await client.query("ROLLBACK"); return res.status(409).json({ error: "No beds available" }); } await client.query("UPDATE hostels SET available_capacity=available_capacity-1 WHERE id=$1", [booking.rows[0].hostel_id]); }
     const updated = await client.query("UPDATE bookings SET status=$1,expires_at=NULL,updated_at=NOW() WHERE id=$2 RETURNING *", [nextStatus, bookingId]);
@@ -7296,13 +7332,8 @@ app.patch("/api/warden/bookings/:id", requireAuth, requireRole("warden"), async 
     if (booking.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found" }); }
     const currentStatus = normalizeBookingStatus(booking.rows[0].status);
     if (currentStatus !== "pending" || !["confirmed","rejected"].includes(nextStatus)) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Only pending bookings may be confirmed or rejected" }); }
-    if (nextStatus === "confirmed") {
-      const missing = await client.query(`SELECT r.id,r.document_code,r.label FROM booking_document_requirements r
-        WHERE r.hostel_id=$1 AND r.active=true AND r.required=true AND NOT EXISTS (
-          SELECT 1 FROM booking_documents d WHERE d.booking_id=$2 AND d.requirement_id=r.id AND d.status='accepted' AND d.deleted_at IS NULL
-        )`, [booking.rows[0].hostel_id, bookingId]);
-      if (missing.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Required booking documents are not accepted", missing_requirements: missing.rows }); }
-    }
+    // 16.x: no CNIC upload is needed to confirm a booking any more; the
+    // student and parents upload CNIC pictures from their own portals.
     if (isCapacityHoldingStatus(currentStatus) && !isCapacityHoldingStatus(nextStatus)) { await releaseHostelCapacity(client, booking.rows[0].hostel_id); const hold=await client.query("UPDATE booking_inventory_holds SET released_at=NOW() WHERE booking_id=$1 AND released_at IS NULL AND converted_at IS NULL RETURNING room_id",[bookingId]); if(hold.rowCount)await client.query("UPDATE rooms SET available_capacity=LEAST(capacity,available_capacity+1) WHERE id=$1",[hold.rows[0].room_id]); }
     if (!isCapacityHoldingStatus(currentStatus) && isCapacityHoldingStatus(nextStatus)) {
       const hostel = await client.query("SELECT available_capacity FROM hostels WHERE id=$1 FOR UPDATE", [booking.rows[0].hostel_id]);

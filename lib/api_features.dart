@@ -222,6 +222,26 @@ extension FeatureApi on Api {
 
   Future<void> deleteBookingDocument(int bookingId, int documentId) => deleteJson('/api/bookings/$bookingId/documents/$documentId');
 
+  // CNIC pictures (16.x): students and parents upload their own; the
+  // hostel's owner and wardens can view the student's and linked parents'.
+  Future<Map<String, dynamic>> myCnicDocument() async {
+    final data = await getJson('/api/me/cnic-document');
+    return data is Map && data['document'] is Map ? Map<String, dynamic>.from(data['document'] as Map) : <String, dynamic>{'uploaded': false};
+  }
+
+  Future<Uint8List> myCnicDocumentFile() => getBytes('/api/me/cnic-document/file', label: 'CNIC picture');
+
+  Future<Map<String, dynamic>> uploadMyCnicDocument({required String filename, required String contentType, required String base64}) async {
+    final data = await putJson('/api/me/cnic-document', {'filename': filename, 'content_type': contentType, 'content_base64': base64});
+    return data is Map && data['document'] is Map ? Map<String, dynamic>.from(data['document'] as Map) : <String, dynamic>{'uploaded': true};
+  }
+
+  Future<Map<String, dynamic>> staffStudentCnicDocuments(int studentId) async =>
+      Map<String, dynamic>.from(await getJson('/api/staff/students/$studentId/cnic-documents') as Map);
+
+  Future<Uint8List> staffCnicDocumentFile(int studentId, int userId) =>
+      getBytes('/api/staff/students/$studentId/cnic-documents/$userId/file', label: 'CNIC picture');
+
   // Complaints (UC12)
   Future<Map<String, dynamic>> complaintThread(int complaintId) async => mapOf(await getJson('/api/complaints/$complaintId/thread'));
 

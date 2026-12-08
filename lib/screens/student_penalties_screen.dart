@@ -100,7 +100,7 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
         item['status']?.toString() ?? 'unpaid',
         item['payment_paid_at'] == null && item['paid_at'] == null
             ? '—'
-            : _dateTime(item['payment_paid_at'] ?? item['paid_at']),
+            : _dateTime(item['paid_at'] ?? item['payment_paid_at']),
       ]).toList();
       pdf.addPage(pw.MultiPage(build: (_) => [
         pw.Text('StayBuddy - Penalty History', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),

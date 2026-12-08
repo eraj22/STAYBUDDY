@@ -36,7 +36,7 @@ function registerFeeRoutes({ app, pool, requireAuth, requireRole, isValidInt, ow
           SELECT received_on::timestamptz AS paid_at,payment_method AS method,amount,note AS reference,created_at AS recorded_at
             FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL
           UNION ALL
-          SELECT receipt.paid_at,COALESCE(receipt.payment_method,destination.institution_name,'Verified receipt'),allocation.amount,
+          SELECT receipt.paid_at,COALESCE(NULLIF(receipt.payment_method,''),'Online'),allocation.amount,
                  receipt.payment_reference,receipt.created_at
             FROM fee_receipt_submissions receipt
             JOIN fee_receipt_allocations allocation ON allocation.receipt_submission_id=receipt.id
@@ -55,7 +55,7 @@ function registerFeeRoutes({ app, pool, requireAuth, requireRole, isValidInt, ow
                  payment_method AS method,amount,note AS reference
             FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL
           UNION ALL
-          SELECT receipt.paid_at,receipt.created_at,COALESCE(destination.institution_name,'Verified receipt'),
+          SELECT receipt.paid_at,receipt.created_at,COALESCE(NULLIF(receipt.payment_method,''),'Online'),
                  allocation.amount,receipt.payment_reference
             FROM fee_receipt_submissions receipt
             JOIN fee_receipt_allocations allocation ON allocation.receipt_submission_id=receipt.id

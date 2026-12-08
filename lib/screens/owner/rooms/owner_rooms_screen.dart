@@ -314,6 +314,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen>
     return ResponsiveShell(
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        floatingActionButtonLocation: webColumnFabLocation(context),
         floatingActionButton: _buildFab(),
 
         body: VideoBackground(

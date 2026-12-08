@@ -199,7 +199,7 @@ class _SignupScreenState extends State<SignupScreen>
                     child: AnimatedBuilder(
                       animation: _controller,
                       builder: (_, child) => Transform.translate(
-                        offset: Offset(0, _slide.value),
+                        offset: Offset(0, _slide.value + _webLift(context)),
                         child: Opacity(opacity: _fade.value, child: child),
                       ),
                       child: Container(
@@ -365,6 +365,13 @@ class _SignupScreenState extends State<SignupScreen>
         ),
       ),
     );
+  }
+
+  /// Web view: lift the form so it is not pushed to the bottom of the page.
+  /// On wide windows the title sits to its left, so it can move further up.
+  double _webLift(BuildContext context) {
+    if (!ResponsiveShell.isWebPreview(context)) return 0;
+    return MediaQuery.sizeOf(context).width >= 1150 ? -150 : 0;
   }
 
   Widget _genderChip(String value, String label, IconData icon) {

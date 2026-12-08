@@ -10,6 +10,7 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import '../widgets/feature_ui.dart' show asInt;
 import '../widgets/voice_input_sheet.dart';
+import '../widgets/chat_reply_text.dart';
 import 'hostel_detail_screen.dart';
 import 'my_bookings_screen.dart';
 import 'owner/complaints/owner_complaints_screen.dart';
@@ -23,11 +24,31 @@ import 'student_bed_availability_screen.dart';
 import 'student_features/favourites_screen.dart';
 import 'student_features/student_complaints_screen.dart';
 import 'student_features/student_search_screen.dart';
+import 'parent/parent_announcements_screen.dart';
+import 'parent/parent_attendance_screen.dart';
+import 'parent/parent_emergency_screen.dart';
+import 'parent/parent_fees_screen.dart';
+import 'parent/parent_location_screen.dart';
+import 'parent/parent_child_details_screen.dart';
+import 'parent/parent_warden_chat_screen.dart';
+import 'parent/parent_child_chat_screen.dart';
+import 'parent/parent_notifications_screen.dart';
+import 'parent/parent_profile_screen.dart';
+import 'parent_features/parent_meetings_screen.dart';
+import 'warden_features/warden_complaint_center_screen.dart';
+import 'warden_features/warden_emergencies_screen.dart';
+import 'warden_features/warden_leave_requests_screen.dart';
+import 'warden_use_cases.dart' show WardenAttendanceScreen, WardenFeesScreen, WardenAnnouncementsScreen;
 
 /// The authenticated StayBuddy AI assistant. The backend supplies the RAG
 /// answer and only role-authorized account information for the current user.
 class ChatbotScreen extends StatefulWidget {
-  const ChatbotScreen({super.key});
+  const ChatbotScreen({super.key, this.startWithVoice = false});
+
+  /// Opened from a dashboard mic: start listening at once. What is said is
+  /// sent as a normal chatbot message, so voice gets the same answers and
+  /// the same actions (with the same confirm step) as typing.
+  final bool startWithVoice;
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
@@ -125,6 +146,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     }
     setState(() => _role = role);
     await _loadSessions(openFirst: true);
+    if (widget.startWithVoice && mounted && _error == null) await _voiceInput();
   }
 
   Future<void> _loadSessions({bool openFirst = false}) async {
@@ -374,6 +396,42 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         return _role == 'student' ? const FavouritesScreen() : null;
       case 'room_change':
         return _role == 'student' && hostelId != null ? StudentBedAvailabilityScreen(hostelId: hostelId, hostelName: hostelName) : null;
+      // Parent screens (only for parents).
+      case 'parent_fees':
+        return _role == 'parent' ? const ParentFeesScreen() : null;
+      case 'parent_attendance':
+        return _role == 'parent' ? const ParentAttendanceScreen() : null;
+      case 'parent_location':
+        return _role == 'parent' ? const ParentLocationScreen() : null;
+      case 'parent_announcements':
+        return _role == 'parent' ? const ParentAnnouncementsScreen() : null;
+      case 'parent_meetings':
+        return _role == 'parent' ? const ParentMeetingsScreen() : null;
+      case 'parent_emergency':
+        return _role == 'parent' ? const ParentEmergencyScreen() : null;
+      case 'parent_child_details':
+        return _role == 'parent' ? const ParentChildDetailsScreen() : null;
+      case 'parent_chat_warden':
+        return _role == 'parent' ? const ParentWardenChatScreen() : null;
+      case 'parent_chat_child':
+        return _role == 'parent' ? const ParentChildChatScreen() : null;
+      case 'parent_notifications':
+        return _role == 'parent' ? const ParentNotificationsScreen() : null;
+      case 'parent_profile':
+        return _role == 'parent' ? const ParentProfileScreen() : null;
+      // Warden screens (only for wardens).
+      case 'warden_complaints':
+        return _role == 'warden' ? const WardenComplaintCenterScreen() : null;
+      case 'warden_leave_requests':
+        return _role == 'warden' ? const WardenLeaveRequestsScreen() : null;
+      case 'warden_emergencies':
+        return _role == 'warden' ? const WardenEmergenciesScreen() : null;
+      case 'warden_attendance':
+        return _role == 'warden' ? WardenAttendanceScreen(hostelName: hostelName) : null;
+      case 'warden_fee_receipts':
+        return _role == 'warden' ? WardenFeesScreen(hostelName: hostelName) : null;
+      case 'warden_announcements':
+        return _role == 'warden' ? WardenAnnouncementsScreen(hostelName: hostelName) : null;
       default:
         return null;
     }
@@ -732,7 +790,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             ]),
             const SizedBox(height: 9),
           ],
-          Text(message['content']?.toString() ?? '', textDirection: _directionOf(message['content']?.toString() ?? ''), style: GoogleFonts.dmSans(height: 1.5, fontSize: 13, color: Colors.white)),
+          if (assistant && message['pending'] != true)
+            ChatReplyText(message['content']?.toString() ?? '', textDirection: _directionOf(message['content']?.toString() ?? ''))
+          else
+            Text(message['content']?.toString() ?? '', textDirection: _directionOf(message['content']?.toString() ?? ''), style: GoogleFonts.dmSans(height: 1.5, fontSize: 13, color: Colors.white)),
           if (assistant && actions.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: actions.map((action) => OutlinedButton.icon(

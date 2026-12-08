@@ -25,6 +25,8 @@ class _StudentRoommateSearchScreenState
     extends State<StudentRoommateSearchScreen> {
   final _university = TextEditingController();
   final _culture = TextEditingController();
+  final _degree = TextEditingController();
+  int? _semester;
   final _description = TextEditingController();
   final Map<String, String?> _lifestyle = {
     'sleep_schedule': null,
@@ -55,6 +57,7 @@ class _StudentRoommateSearchScreenState
   void dispose() {
     _university.dispose();
     _culture.dispose();
+    _degree.dispose();
     _description.dispose();
     _requestReason.dispose();
     super.dispose();
@@ -70,6 +73,8 @@ class _StudentRoommateSearchScreenState
         setState(() {
           _university.text = preference['university_preference']?.toString() ?? '';
           _culture.text = preference['culture_preference']?.toString() ?? '';
+          _degree.text = preference['degree_program']?.toString() ?? '';
+          _semester = int.tryParse('${preference['semester'] ?? ''}');
           _description.text = preference['roommate_description']?.toString() ?? '';
           for (final key in _lifestyle.keys) {
             final value = preference[key]?.toString();
@@ -86,6 +91,13 @@ class _StudentRoommateSearchScreenState
   }
 
   Future<bool> _save({required bool showMessage}) async {
+    final degree = _degree.text.trim();
+    if (degree.length < 2 || !RegExp(r'[A-Za-z]').hasMatch(degree) || _semester == null) {
+      setState(() => _error = degree.length < 2 || !RegExp(r'[A-Za-z]').hasMatch(degree)
+          ? 'Enter your degree programme (e.g. BS Computer Science).'
+          : 'Choose your current semester.');
+      return false;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -105,6 +117,8 @@ class _StudentRoommateSearchScreenState
         guestPolicy: _lifestyle['guest_policy'],
         noisePreference: _lifestyle['noise_preference'],
         description: _description.text,
+        degreeProgram: degree,
+        semester: _semester,
       );
       if (showMessage && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -298,6 +312,28 @@ class _StudentRoommateSearchScreenState
             const SizedBox(height: 11),
             _input(_culture, 'Preferred culture', Icons.public_rounded),
             const SizedBox(height: 11),
+            _input(_degree, 'Degree programme (required)', Icons.workspace_premium_outlined, maxLength: 120),
+            const SizedBox(height: 11),
+            DropdownButtonFormField<int>(
+              value: _semester,
+              dropdownColor: const Color(0xFF063B39),
+              iconEnabledColor: AppTheme.tealMint,
+              style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12),
+              hint: Text('Choose semester', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12)),
+              decoration: InputDecoration(
+                labelText: 'Semester (required)',
+                prefixIcon: const Icon(Icons.timeline_rounded, size: 18, color: AppTheme.tealMint),
+                filled: true,
+                fillColor: const Color(0xAA002423),
+                labelStyle: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.white.withOpacity(.12))),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.white.withOpacity(.12))),
+              ),
+              items: [for (var i = 1; i <= 12; i++) DropdownMenuItem(value: i, child: Text('Semester $i'))],
+              onChanged: (value) => setState(() => _semester = value),
+            ),
+            const SizedBox(height: 11),
             _choice('Sleep schedule', 'sleep_schedule', ['Early bird', 'Night owl', 'Flexible'], Icons.nightlight_round),
             const SizedBox(height: 10),
             _choice('Daily schedule', 'daily_schedule', ['Morning', 'Daytime', 'Evening', 'Night', 'Flexible'], Icons.schedule_rounded),
@@ -334,7 +370,7 @@ class _StudentRoommateSearchScreenState
               ),
             ),
             const SizedBox(height: 5),
-            Text('All fields are optional. Tell us openly about routines or preferences we did not ask about; matching looks for shared keywords in this description. Your full description is not shown to other students.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11, height: 1.3)),
+            Text('Degree programme and semester are required; everything else is optional. Tell us openly about routines or preferences we did not ask about; matching looks for shared keywords in this description. Your full description is not shown to other students.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11, height: 1.3)),
           ],
         ),
       );

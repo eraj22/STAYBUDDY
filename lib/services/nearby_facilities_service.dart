@@ -57,7 +57,13 @@ Color facilityColor(String category) {
 /// Queries OpenStreetMap's Overpass API for facilities around a point
 /// (logic reused from the former HostelDiscoveryScreen Overpass search).
 class NearbyFacilitiesService {
-  static const _endpoint = 'https://overpass-api.de/api/interpreter';
+  // The main Overpass server is often busy or blocks browser requests, so
+  // try public mirrors in turn before giving up.
+  static const _endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ];
 
   static String _categoryFor(Map tags) {
     final amenity = tags['amenity']?.toString();
@@ -84,11 +90,27 @@ class NearbyFacilitiesService {
 );
 out center 120;
 ''';
-    final res = await http
-        .post(Uri.parse(_endpoint), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: {'data': query})
-        .timeout(const Duration(seconds: 25));
-    if (res.statusCode != 200) throw Exception('Nearby places are unavailable right now (${res.statusCode}).');
-    final json = jsonDecode(res.body);
+    // Servers at capacity answer 502, and some mirrors answer 200 with an
+    // HTML error page, so only accept a real JSON result. Two rounds.
+    Map<String, dynamic>? json;
+    for (var round = 0; round < 2 && json == null; round++) {
+      for (final endpoint in _endpoints) {
+        try {
+          final r = await http
+              .post(Uri.parse(endpoint), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: {'data': query})
+              .timeout(const Duration(seconds: 15));
+          if (r.statusCode != 200) continue;
+          final decoded = jsonDecode(r.body);
+          if (decoded is Map<String, dynamic> && decoded['elements'] is List) {
+            json = decoded;
+            break;
+          }
+        } catch (_) {
+          // Network / CORS / non-JSON reply on this server: try the next one.
+        }
+      }
+    }
+    if (json == null) throw Exception('Nearby places are unavailable right now. Please try again later.');
     final elements = (json['elements'] as List?) ?? const [];
     final out = <NearbyFacility>[];
     for (final el in elements) {

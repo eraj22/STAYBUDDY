@@ -31,7 +31,7 @@ class DiscoverHostelHomePage extends StatelessWidget {
                   flex: 6,
                   child: Center(
                     child: Transform.translate(
-                      offset: Offset(0, ResponsiveShell.isWebPreview(context) ? 0 : 52),
+                      offset: Offset(0, ResponsiveShell.isWebPreview(context) ? 40 : 72),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

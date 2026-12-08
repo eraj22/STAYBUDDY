@@ -28,3 +28,24 @@ class WebCentered extends StatelessWidget {
     });
   }
 }
+
+/// Web view only: keeps a floating action button at the bottom-right of the
+/// centred page column instead of the far right edge of the window.
+/// On the phone layout it is the normal end-float position.
+FloatingActionButtonLocation webColumnFabLocation(BuildContext context, {double columnWidth = WebCentered.page}) =>
+    ResponsiveShell.isWebPreview(context) ? _ColumnEndFab(columnWidth) : FloatingActionButtonLocation.endFloat;
+
+class _ColumnEndFab extends FloatingActionButtonLocation {
+  const _ColumnEndFab(this.columnWidth);
+  final double columnWidth;
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
+    final base = FloatingActionButtonLocation.endFloat.getOffset(geometry);
+    final width = geometry.scaffoldSize.width;
+    if (width <= columnWidth) return base;
+    // Column edge, minus the page card margin (14) and a normal FAB gap (16).
+    final columnRight = (width + columnWidth) / 2 - 30;
+    return Offset(columnRight - geometry.floatingActionButtonSize.width, base.dy);
+  }
+}

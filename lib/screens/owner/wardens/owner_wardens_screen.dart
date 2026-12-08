@@ -1,3 +1,4 @@
+import '../../../widgets/web_centered.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -320,6 +321,7 @@ class _OwnerWardensScreenState extends State<OwnerWardensScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
 
+        floatingActionButtonLocation: webColumnFabLocation(context),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _loading ? null : _openAddWarden,
 

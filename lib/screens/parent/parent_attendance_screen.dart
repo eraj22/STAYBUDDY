@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 import '../../widgets/static_background.dart';
 import '../../api.dart';
+import '../../widgets/day_picker_bar.dart';
 
 class ParentAttendanceScreen extends StatefulWidget {
   const ParentAttendanceScreen({super.key});
@@ -16,6 +17,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   late VideoPlayerController _videoController;
   Map<String, dynamic> _child = const {};
   List<Map<String, dynamic>> _events = const [];
+  DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
 
   static const Color background = Color(0xFF063E40);
   static const Color darkTeal = Color(0xFF074F51);
@@ -57,10 +59,9 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
 
   DateTime? _eventTime(Map<String, dynamic> event) => DateTime.tryParse((event['effective_occurred_at'] ?? event['occurred_at'])?.toString() ?? '')?.toLocal();
   String _direction(Map<String, dynamic> event) => (event['effective_direction'] ?? event['direction'] ?? '').toString().toLowerCase();
-  bool _isToday(Map<String, dynamic> event) { final time = _eventTime(event); final now = DateTime.now(); return time != null && time.year == now.year && time.month == now.month && time.day == now.day; }
   String _time(Map<String, dynamic>? event) { final time = event == null ? null : _eventTime(event); if (time == null) return '—'; final hour = time.hour % 12 == 0 ? 12 : time.hour % 12; return '$hour:${time.minute.toString().padLeft(2, '0')} ${time.hour >= 12 ? 'PM' : 'AM'}'; }
-  String _dayLabel(DateTime date) { const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return '${date.day} ${months[date.month - 1]} ${date.year}'; }
-  List<Map<String, dynamic>> get _todayEvents => _events.where(_isToday).toList();
+  List<Map<String, dynamic>> get _todayEvents => _events.where((e) { final t = _eventTime(e); return t != null && DateUtils.isSameDay(t, _selectedDate); }).toList();
+  bool get _selectedIsToday => DateUtils.isSameDay(_selectedDate, DateTime.now());
   Map<String, dynamic>? get _latestEvent => _events.isEmpty ? null : _events.first;
   String get _childName => _child['name']?.toString() ?? 'Linked student';
   String get _university => _child['university']?.toString().trim().isNotEmpty == true ? _child['university'].toString() : 'University not provided';
@@ -111,25 +112,23 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
 
                             const SizedBox(height: 20),
 
+                            DayPickerBar(
+                              date: _selectedDate,
+                              caption: 'Daily attendance · Tap to choose a date',
+                              helpText: 'Choose an attendance date',
+                              onChanged: (d) => setState(() => _selectedDate = d),
+                            ),
+
+                            const SizedBox(height: 18),
+
                             _sectionTitle(
-                              'Today',
-                              'Latest hostel entry and exit activity',
+                              _selectedIsToday ? 'Today' : DayPickerBar.label(_selectedDate),
+                              'Hostel entry and exit activity, newest first',
                             ),
 
                             const SizedBox(height: 12),
 
                             _buildTodayActivity(),
-
-                            const SizedBox(height: 20),
-
-                            _sectionTitle(
-                              'Recent Attendance',
-                              'Previous IN / OUT records',
-                            ),
-
-                            const SizedBox(height: 12),
-
-                            _buildAttendanceHistory(),
                           ],
                         ),
                       ),
@@ -402,7 +401,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
     if (_todayEvents.isEmpty) {
       return _glassCard(
         child: Text(
-          'No attendance scan has been recorded today.',
+          _selectedIsToday ? 'No attendance scan has been recorded today.' : 'No attendance scan was recorded on this day.',
           style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12),
         ),
       );
@@ -425,183 +424,6 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
             ),
           ]);
         }),
-      ),
-    );
-  }
-
-  Widget _buildAttendanceHistory() {
-    final grouped = <String, List<Map<String, dynamic>>>{};
-    for (final event in _events) {
-      final time = _eventTime(event);
-      if (time == null || _isToday(event)) continue;
-      (grouped['${time.year}-${time.month}-${time.day}'] ??= []).add(event);
-    }
-    if (grouped.isEmpty) {
-      return _glassCard(
-        child: Text(
-          'No earlier attendance records are available.',
-          style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12),
-        ),
-      );
-    }
-    return Column(
-      children: grouped.values.map((dayEvents) {
-        final latest = dayEvents.first;
-        final lastDirection = _direction(latest);
-        final inEvent = dayEvents.firstWhere(
-          (event) => _direction(event) == 'in',
-          orElse: () => const {},
-        );
-        final outEvent = dayEvents.firstWhere(
-          (event) => _direction(event) == 'out',
-          orElse: () => const {},
-        );
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: _attendanceDayCard(
-            date: _dayLabel(_eventTime(latest)!),
-            inTime: _time(inEvent),
-            outTime: _time(outEvent),
-            finalStatus: lastDirection.isEmpty ? '—' : lastDirection.toUpperCase(),
-            finalColor: lastDirection == 'in' ? green : red,
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _attendanceDayCard({
-    required String date,
-    required String inTime,
-    required String outTime,
-    required String finalStatus,
-    required Color finalColor,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(.32),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: mint.withOpacity(.10),
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  date,
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: finalColor.withOpacity(.10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  finalStatus,
-                  style: GoogleFonts.dmSans(
-                    color: finalColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-
-          Row(
-            children: [
-              Expanded(
-                child: _timeBox(
-                  icon: Icons.login_rounded,
-                  title: 'IN',
-                  time: inTime,
-                  color: green,
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Expanded(
-                child: _timeBox(
-                  icon: Icons.logout_rounded,
-                  title: 'OUT',
-                  time: outTime,
-                  color: red,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _timeBox({
-    required IconData icon,
-    required String title,
-    required String time,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 11,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(.10),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.dmSans(
-                    color: color,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  time,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.dmSans(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

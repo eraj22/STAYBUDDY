@@ -12,10 +12,16 @@ class StudentAnnouncementsScreen extends StatefulWidget {
     super.key,
     required this.hostelId,
     required this.hostelName,
+    this.loadRows,
   });
 
   final int hostelId;
   final String hostelName;
+
+  /// Optional loader used by other portals (e.g. the parent portal) that
+  /// fetch announcements from a different endpoint. Rows are not filtered by
+  /// [hostelId] when this is given.
+  final Future<List<dynamic>> Function()? loadRows;
 
   @override
   State<StudentAnnouncementsScreen> createState() =>
@@ -41,11 +47,12 @@ class _StudentAnnouncementsScreenState
       _error = null;
     });
     try {
-      final rows = await Api().getAnnouncements();
+      final custom = widget.loadRows;
+      final rows = custom != null ? await custom() : await Api().getAnnouncements();
       final announcements = rows
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
-          .where((row) => _asInt(row['hostel_id']) == widget.hostelId)
+          .where((row) => custom != null || _asInt(row['hostel_id']) == widget.hostelId)
           .toList()
         ..sort((a, b) => _createdAt(b).compareTo(_createdAt(a)));
       if (mounted) setState(() => _announcements = announcements);

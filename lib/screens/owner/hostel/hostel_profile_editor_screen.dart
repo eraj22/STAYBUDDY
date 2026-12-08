@@ -1971,7 +1971,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
       alignment: Alignment.center,
       child: SizedBox(
         height: 50,
-        width: ResponsiveShell.isWebPreview(context) ? 320 : double.infinity,
+        width: ResponsiveShell.isWebPreview(context) ? 520 : double.infinity,
         child: ElevatedButton.icon(
           onPressed: _loading || _saving ? null : _save,
           icon: _saving

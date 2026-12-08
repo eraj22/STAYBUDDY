@@ -6,6 +6,7 @@ import '../../../theme.dart';
 import '../../../widgets/owner_feature_frame.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/video_background.dart';
+import '../../../widgets/cnic_upload.dart';
 
 class StudentDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> student;
@@ -107,6 +108,27 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 ),
               ),
             ),
+
+            // 16.x: the CNIC pictures the student and parents uploaded.
+            if (int.tryParse('${student['id'] ?? ''}') != null) ...[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
+                sliver: SliverToBoxAdapter(
+                  child: _sectionTitle(
+                    title: 'CNIC Pictures',
+                    subtitle: 'Uploaded by the student and parent',
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                sliver: SliverToBoxAdapter(
+                  child: _sectionCard(children: [
+                    StaffCnicDocumentsPanel(studentId: int.parse('${student['id']}'), dark: false),
+                  ]),
+                ),
+              ),
+            ],
 
 
               const SliverToBoxAdapter(child: SizedBox(height: 40)),

@@ -260,7 +260,10 @@ class _AddWardenScreenState
               const EdgeInsets.symmetric(
             horizontal: 22,
           ),
-          child: Container(
+          // Keep the box a readable width on wide (web) screens.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Container(
             padding:
                 const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -561,6 +564,7 @@ class _AddWardenScreenState
                 ),
               ],
             ),
+          ),
           ),
         );
       },

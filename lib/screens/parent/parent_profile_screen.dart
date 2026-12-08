@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 import '../../widgets/static_background.dart';
 import '../../api.dart';
 import '../../utils/session.dart';
+import '../../widgets/cnic_upload.dart';
 
 class ParentProfileScreen extends StatefulWidget {
   const ParentProfileScreen({super.key});
@@ -395,6 +396,17 @@ class _ParentProfileScreenState
                             const SizedBox(height: 12),
 
                             _buildAccountCard(),
+
+                            const SizedBox(height: 22),
+
+                            _sectionTitle(
+                              'Your CNIC',
+                              'Upload a picture of your CNIC for the hostel',
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            const MyCnicUploadCard(),
 
                             const SizedBox(height: 22),
 

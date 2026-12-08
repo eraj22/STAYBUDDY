@@ -13,7 +13,8 @@ function safeName(value) { return String(value || "booking-document").replace(/[
 function publicDocument(row) { const { storage_provider, storage_key, checksum, ...safe } = row; return safe; }
 
 function registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage, notifyUserSafe = async () => {}, notifyHostelStaff = async () => {} }) {
-  // Every hostel asks for the student's CNIC; the student card is no longer used.
+  // Every hostel asks for the student's CNIC, and only the CNIC (13.x): other
+  // document requirements are no longer shown or required at booking time.
   async function ensureCnicRequirement(hostelId) {
     // Recorded as created by the hostel's owner (the column is required).
     await pool.query(`INSERT INTO booking_document_requirements (hostel_id,document_code,label,required,created_by_user_id)
@@ -55,7 +56,7 @@ function registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, is
     const hostel = await pool.query("SELECT 1 FROM hostels WHERE id=$1 AND publication_status='published'", [hostelId]);
     if (!hostel.rowCount) return res.status(404).json({ error: "Hostel not found" });
     await ensureCnicRequirement(hostelId);
-    const result = await pool.query("SELECT id,document_code,label,required FROM booking_document_requirements WHERE hostel_id=$1 AND active=true AND document_code<>'student_card' ORDER BY required DESC,label", [hostelId]);
+    const result = await pool.query("SELECT id,document_code,label,required FROM booking_document_requirements WHERE hostel_id=$1 AND active=true AND document_code='student_cnic' ORDER BY required DESC,label", [hostelId]);
     res.json({ requirements: result.rows });
   });
   app.post("/api/bookings/:bookingId/documents", requireAuth, requireRole("student"), async (req, res) => {

@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:printing/printing.dart';
 
 import '../../api.dart';
-import '../../theme.dart';
 import '../../utils/file_upload.dart';
 import '../../widgets/feature_ui.dart';
 
@@ -51,7 +50,7 @@ class StudentComplaintsScreen extends StatelessWidget {
 }
 
 /// UC12: complaint thread with warden replies, comments, evidence,
-/// satisfied / not satisfied (reopen) feedback and escalation.
+/// evidence, updates and escalation (rate/reopen removed in 16.x).
 class StudentComplaintDetailScreen extends StatefulWidget {
   final int complaintId;
   const StudentComplaintDetailScreen({super.key, required this.complaintId});
@@ -87,50 +86,6 @@ class _StudentComplaintDetailScreenState extends State<StudentComplaintDetailScr
     }
   }
 
-  Future<void> _satisfied() async {
-    int rating = 5;
-    final comment = TextEditingController();
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Glad it\'s fixed!'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('How satisfied are you with the resolution?'),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                5,
-                (i) => IconButton(
-                  onPressed: () => setLocal(() => rating = i + 1),
-                  icon: Icon(i < rating ? Icons.star_rounded : Icons.star_border_rounded, color: FX.warn, size: 32),
-                ),
-              ),
-            ),
-            TextField(controller: comment, decoration: const InputDecoration(hintText: 'Comment (optional)')),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(style: FilledButton.styleFrom(backgroundColor: FX.ok), onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit')),
-          ],
-        ),
-      ),
-    );
-    if (go != true || !mounted) return;
-    final ok = await runAction(context, () async {
-      await _api.acceptComplaintResolution(_id);
-      await _api.complaintFeedback(_id, rating, comment: comment.text.trim());
-    }, success: 'Thanks! Complaint closed.');
-    if (ok) _reload();
-  }
-
-  Future<void> _notSatisfied() async {
-    final reason = await promptText(context, title: 'Not satisfied?', hint: 'Tell the warden what is still wrong', confirm: 'Reopen complaint');
-    if (reason == null || !mounted) return;
-    final ok = await runAction(context, () => _api.reopenComplaint(_id, reason), success: 'Complaint reopened');
-    if (ok) _reload();
-  }
-
   Future<void> _escalate() async {
     final reason = await promptText(context, title: 'Escalate to hostel owner', hint: 'Why does this need the owner\'s attention?', confirm: 'Escalate');
     if (reason == null || !mounted) return;
@@ -162,7 +117,6 @@ class _StudentComplaintDetailScreenState extends State<StudentComplaintDetailScr
           final evidence = _api.listOf(data['evidence']);
           final feedback = data['feedback'] is Map ? _api.mapOf(data['feedback']) : null;
           final status = c['status']?.toString() ?? 'open';
-          final canReopen = data['can_reopen'] == true;
           final escalated = data['escalation'] != null;
           return Column(children: [
             Expanded(
@@ -186,38 +140,7 @@ class _StudentComplaintDetailScreenState extends State<StudentComplaintDetailScr
                       ]),
                     ]),
                   ),
-                  if (status == 'resolved')
-                    FeatureCard(
-                      color: FX.okTint,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('The warden marked this as resolved', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 4),
-                        Text(
-                          canReopen
-                              ? 'Is the problem fixed? You can reopen it until ${fmtDate(data['reopen_deadline'], time: true)}.'
-                              : 'Let us know if you are satisfied with the resolution.',
-                        ),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(backgroundColor: FX.ok),
-                            onPressed: _satisfied,
-                            icon: const Icon(Icons.thumb_up_alt_outlined),
-                            label: const Text('Satisfied'),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: canReopen ? _notSatisfied : null,
-                            icon: const Icon(Icons.thumb_down_alt_outlined),
-                            label: const Text('Not satisfied — reopen'),
-                          ),
-                        ),
-                      ]),
-                    ),
+                  // Rating / reopening a resolved complaint was removed (16.x).
                   if (feedback != null)
                     FeatureCard(
                       child: Row(children: [

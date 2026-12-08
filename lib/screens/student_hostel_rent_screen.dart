@@ -480,7 +480,6 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
       children: [
         _monthSelector(),
         const SizedBox(height: 15),
-        if (_error == null) ..._unpaidSection(),
         if (_error != null)
           _infoCard(_error!, Icons.cloud_off_rounded)
         else if (invoices.isEmpty)
@@ -506,7 +505,8 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
     );
   }
 
-  /// Unpaid bills from any month, shown at the top of the month view.
+  // No longer shown (it repeated the month's invoice card); kept for reference.
+  // ignore: unused_element
   List<Widget> _unpaidSection() {
     final unpaid = (_unpaid['invoices'] as List? ?? const [])
         .whereType<Map>()

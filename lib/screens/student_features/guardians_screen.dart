@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
 import '../../widgets/feature_ui.dart';
+import '../../widgets/cnic_upload.dart';
 
 const _relations = ['father', 'mother', 'guardian', 'brother', 'sister', 'uncle', 'aunt', 'grandparent', 'other'];
 
@@ -190,6 +191,12 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                     ]),
                   ]),
                 )),
+            // 16.x: owners and wardens see the CNIC pictures the student and
+            // their parents uploaded from their own portals.
+            if (_staff) ...[
+              const SectionTitle('CNIC pictures'),
+              FeatureCard(child: StaffCnicDocumentsPanel(studentId: widget.studentId!)),
+            ],
           ],
         ),
       ),

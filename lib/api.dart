@@ -599,6 +599,8 @@ class Api {
     String? guestPolicy,
     String? noisePreference,
     String? description,
+    String? degreeProgram,
+    int? semester,
   }) async {
     final response = await http.put(
       Uri.parse('$_base/api/student/hostels/$hostelId/preferences'),
@@ -615,6 +617,8 @@ class Api {
         'guest_policy': guestPolicy ?? '',
         'noise_preference': noisePreference ?? '',
         'roommate_description': description?.trim() ?? '',
+        'degree_program': degreeProgram?.trim() ?? '',
+        if (semester != null) 'semester': semester,
         if (shareProfile != null) 'share_profile': shareProfile,
       }),
     );
@@ -829,7 +833,7 @@ class Api {
       body: jsonEncode({
         'amount': amount,
         'payment_reference': paymentReference.trim(),
-        'paid_at': paidAt.toIso8601String(),
+        'paid_at': paidAt.toUtc().toIso8601String(),
         'filename': filename,
         'content_type': contentType,
         'content_base64': contentBase64,
@@ -1324,7 +1328,7 @@ class Api {
     final response = await http.patch(
       Uri.parse('$_base/api/owner/fee-receipts/$receiptId'),
       headers: await _authHeaders(),
-      body: jsonEncode({'status': status, 'review_note': reviewNote, if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toIso8601String()}),
+      body: jsonEncode({'status': status, 'review_note': reviewNote, if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toUtc().toIso8601String()}),
     );
     return Map<String, dynamic>.from(
       _parse(response, 'ReviewOwnerFeeReceipt') as Map,
@@ -1791,7 +1795,7 @@ class Api {
     final response = await http.patch(
       Uri.parse('$_base/api/warden/fee-receipts/$receiptId'),
       headers: await _authHeaders(),
-      body: jsonEncode({'status': status, 'review_note': note.trim(), if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toIso8601String()}),
+      body: jsonEncode({'status': status, 'review_note': note.trim(), if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toUtc().toIso8601String()}),
     );
     return Map<String, dynamic>.from(
       _parse(response, 'ReviewWardenFeeReceipt') as Map,
@@ -2499,7 +2503,7 @@ class Api {
     final r = await http.patch(
       Uri.parse('$_base/api/warden/penalties/$penaltyId/paid'),
       headers: await _authHeaders(),
-      body: jsonEncode({if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toIso8601String()}),
+      body: jsonEncode({if (paymentMethod != null) 'payment_method': paymentMethod, if (paidAt != null) 'paid_at': paidAt.toUtc().toIso8601String()}),
     );
     return Map<String, dynamic>.from(_parse(r, 'MarkWardenPenaltyPaid') as Map);
   }
@@ -2521,7 +2525,7 @@ class Api {
         'method': method,
         if (paymentDestinationId != null) 'payment_destination_id': paymentDestinationId,
         if (paymentReference != null) 'payment_reference': paymentReference.trim(),
-        if (paidAt != null) 'paid_at': paidAt.toIso8601String(),
+        if (paidAt != null) 'paid_at': paidAt.toUtc().toIso8601String(),
         if (filename != null) 'filename': filename,
         if (contentType != null) 'content_type': contentType,
         if (contentBase64 != null) 'content_base64': contentBase64,

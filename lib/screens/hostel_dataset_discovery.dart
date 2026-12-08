@@ -1374,11 +1374,14 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
         _loadingFacilities = false;
         _statusText = items.isEmpty ? 'No facilities found nearby.' : null;
       });
-    } catch (e) {
+    } catch (_) {
+      // Never show raw network errors ("ClientFailed to fetch, uri=...") on
+      // the map; the facilities layer simply stays empty.
       if (!mounted) return;
       setState(() {
         _loadingFacilities = false;
-        _statusText = e.toString().replaceFirst('Exception: ', '');
+        _showFacilities = false;
+        _statusText = null;
       });
     }
   }

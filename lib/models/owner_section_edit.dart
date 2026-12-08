@@ -1,3 +1,4 @@
+import '../widgets/responsive_shell.dart';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 
@@ -31,12 +32,12 @@ class OwnerSaveChangesBar extends StatelessWidget {
   const OwnerSaveChangesBar({super.key,required this.onSave,this.saving=false});
   @override Widget build(BuildContext context)=>Container(
     decoration:const BoxDecoration(color:Color(0xFF023336),border:Border(top:BorderSide(color:Color(0xFF52787A)))),
-    child:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(18,12,18,12),child:SizedBox(height:54,width:double.infinity,
+    child:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(18,12,18,12),child:Center(heightFactor:1,child:SizedBox(height:54,width:ResponsiveShell.isWebPreview(context)?520:double.infinity,
       child:ElevatedButton.icon(onPressed:saving?null:onSave,
         style:ElevatedButton.styleFrom(backgroundColor:AppTheme.teal,foregroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18))),
         icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.cloud_done_outlined),
         label:Text(saving?'Saving…':'Save changes',style:const TextStyle(fontWeight:FontWeight.w700)),
-      )))),
+      ))))),
   );
 }
 

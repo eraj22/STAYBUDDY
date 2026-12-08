@@ -47,6 +47,21 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
   context.push({ type: "owner_hostel_status", records: status.rows,
     note: "A hostel is visible to students when its status is published (live). The owner can pause it (suspended) or make it live again from Hostel Profile." });
 
+  // Full profile of the owner's own hostels for "tell me about my hostel" questions.
+  if (["hostel_search", "policies", "general_support", "app_help"].includes(intent)
+      || has(message, /\b(facilit\w*|amenit\w*|rules?|polic\w*|address|location|detail\w*|about|describe|profile|rating|reviews?|price|prices|rent|mess|food|wifi)\b/i)) {
+    const profile = await pool.query(`SELECT h.id AS hostel_id,h.name AS hostel_name,h.city,h.area,h.address,h.hostel_type,
+        h.facilities,h.amenities,h.rules,h.mess_info,h.publication_status,
+        (SELECT MIN(monthly_rent) FROM rooms WHERE hostel_id=h.id) AS min_rent_pkr,
+        (SELECT MAX(monthly_rent) FROM rooms WHERE hostel_id=h.id) AS max_rent_pkr,
+        (SELECT ROUND(AVG(overall_rating)::numeric,1) FROM reviews WHERE hostel_id=h.id) AS average_rating,
+        (SELECT COUNT(*)::int FROM reviews WHERE hostel_id=h.id) AS review_count
+      FROM hostels h WHERE h.id=ANY($1::int[])
+      ORDER BY (position(lower(h.name) in lower($2))>0) DESC,h.id LIMIT 6`, [hostelIds, String(message || "")]);
+    // If the owner named one of their hostels, send only that one (keeps the AI prompt small).
+    const named = profile.rows.filter((row) => String(message || "").toLowerCase().includes(String(row.hostel_name).toLowerCase()));
+    context.push({ type: "owner_hostel_profiles", records: named.length ? named : profile.rows, note: "The owner's own hostels only (up to 6)." });
+  }
   if (t.bookings || intent === "booking") {
     const pending = await pool.query(`SELECT b.id AS booking_id,u.name AS student_name,h.id AS hostel_id,h.name AS hostel_name,
         b.status,b.check_in,b.created_at
@@ -71,7 +86,7 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
     context.push({ type: "owner_students", records: residents.rows, note: `Confirmed students in total: ${total.rows[0].confirmed_students} (list shows up to 25).` });
   }
   if (t.wardens) {
-    const wardens = await pool.query(`SELECT u.name AS warden_name,u.account_status,h.name AS hostel_name
+    const wardens = await pool.query(`SELECT u.id AS warden_user_id,u.name AS warden_name,u.account_status,h.name AS hostel_name
       FROM warden_assignments wa JOIN users u ON u.id=wa.warden_user_id JOIN hostels h ON h.id=wa.hostel_id
       WHERE wa.hostel_id=ANY($1::int[]) ORDER BY h.name,u.name`, [hostelIds]);
     context.push({ type: "owner_wardens", records: wardens.rows });
@@ -93,7 +108,8 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
     const complaints = await pool.query(`SELECT c.id AS complaint_id,c.category,c.severity,c.status,c.created_at,h.name AS hostel_name,
         CASE WHEN c.is_anonymous THEN 'Anonymous' ELSE u.name END AS student_name,left(c.description,160) AS description
       FROM complaints c JOIN hostels h ON h.id=c.hostel_id JOIN users u ON u.id=c.user_id
-      WHERE c.hostel_id=ANY($1::int[]) AND c.status NOT IN ('closed') ORDER BY c.created_at DESC LIMIT 10`, [hostelIds]);
+      WHERE c.hostel_id=ANY($1::int[]) AND c.status NOT IN ('closed') ORDER BY (c.id=$2) DESC,c.created_at DESC LIMIT 10`,
+      [hostelIds, numberAfter(message, "complaint") || 0]);
     context.push({ type: "owner_complaints", records: complaints.rows });
   }
   return context;
@@ -155,6 +171,40 @@ function ownerActions(message, liveContext) {
       success_message: `Reminder sent to ${i.student_name}.` });
   }
 
+  // Pause or publish the owner's own listing.
+  const listings = liveContext.find(c => c.type === "owner_hostel_status")?.records || [];
+  const wantsPause = has(t, /\b(pause|suspend|hide|unpublish|take (?:it )?down|stop showing|offline)\b/i) && !has(t, /\bwardens?\b/i);
+  const wantsPublish = !wantsPause && has(t, /\b(publish|go live|make (?:it )?live|unpause|resume|show (?:it )?again|online)\b/i);
+  for (const h of listings.slice(0, 5)) {
+    if (wantsPause && h.publication_status === "published") actions.push({ type: "api", id: `pause_listing:${h.hostel_id}`, target: "pause_listing",
+      label: `Pause the listing for ${h.hostel_name}`, method: "PATCH", path: `/api/owner/hostels/${h.hostel_id}`,
+      body: { publication_status: "suspended" }, requires_confirmation: true,
+      success_message: `${h.hostel_name} is paused. Students can't find or book it until you publish it again.` });
+    if (wantsPublish && h.publication_status !== "published") actions.push({ type: "api", id: `publish_listing:${h.hostel_id}`, target: "publish_listing",
+      label: `Publish ${h.hostel_name} (make it live)`, method: "PATCH", path: `/api/owner/hostels/${h.hostel_id}`,
+      body: { publication_status: "published" }, requires_confirmation: true,
+      success_message: `${h.hostel_name} is live again. Students can find and book it.` });
+  }
+
+  // Disable or re-enable one of the owner's wardens.
+  const wardens = liveContext.find(c => c.type === "owner_wardens")?.records || [];
+  const disable = has(t, /\b(disable|deactivate|suspend|block|remove access)\b/i);
+  const enable = !disable && has(t, /\b(enable|activate|reactivate|unblock|restore access)\b/i);
+  if ((disable || enable) && wardens.length) {
+    const named = wardens.filter(w => w.warden_name && t.toLowerCase().includes(String(w.warden_name).toLowerCase().split(" ")[0]));
+    const chosen = named.length ? named : wardens.length === 1 ? wardens : [];
+    for (const w of chosen.slice(0, 3)) {
+      if (disable && w.account_status === "active") actions.push({ type: "api", id: `disable_warden:${w.warden_user_id}`, target: "disable_warden",
+        label: `Disable warden ${w.warden_name}`, method: "PATCH", path: `/api/owner/wardens/${w.warden_user_id}`,
+        body: { account_status: "disabled" }, requires_confirmation: true, urgent: true,
+        success_message: `${w.warden_name} can no longer log in.` });
+      if (enable && w.account_status !== "active") actions.push({ type: "api", id: `enable_warden:${w.warden_user_id}`, target: "enable_warden",
+        label: `Re-enable warden ${w.warden_name}`, method: "PATCH", path: `/api/owner/wardens/${w.warden_user_id}`,
+        body: { account_status: "active" }, requires_confirmation: true,
+        success_message: `${w.warden_name} can log in again.` });
+    }
+  }
+
   // Screens that need a form (adding a warden, rooms)
   // open directly instead of being filled in by chat.
   const nav = (target, label) => ({ type: "navigate", target, label, hostel_name: hostelName, hostel_id: firstHostel?.id });
@@ -186,6 +236,22 @@ function studentActions(message, plan, liveContext) {
       success_message: "Complaint submitted. Your warden has been notified; track it under My complaints." });
   }
 
+  // Confirm that a resolved complaint was fixed (closes it).
+  const mine = liveContext.find(c => c.type === "complaints")?.records || [];
+  if (complaintId && has(t, /\b(resolved|fixed|accept|satisfied|close|closed|sorted)\b/i)) {
+    const c = mine.find(x => Number(x.id) === complaintId && x.status === "resolved");
+    if (c) actions.push({ type: "api", id: `accept_resolution:${c.id}`, target: "accept_resolution",
+      label: `Confirm complaint #${c.id} is fixed and close it`, method: "POST", path: `/api/complaints/${c.id}/accept`, body: {},
+      requires_confirmation: true, success_message: `Complaint #${c.id} is closed. Thanks for confirming.` });
+  }
+
+  // Ask to leave the hostel (the warden checks dues and approves).
+  if (stay?.hostel_id && has(t, /\b(leave (?:the |my |this )?hostel|leaving (?:the |my )?hostel|move out|moving out|vacate|leave request|check ?out of (?:the )?hostel)\b/i)) {
+    actions.push({ type: "api", id: "leave_hostel", target: "leave_hostel", label: `Ask to leave ${stay.hostel_name}`,
+      method: "POST", path: "/api/student/leave-requests", body: {}, required_fields: ["reason"], requires_confirmation: true,
+      success_message: "Leave request sent. Your warden will check your dues and approve or reject it." });
+  }
+
   const results = liveContext.find(c => c.type === "hostel_search")?.records || [];
   if (has(t, /\b(save|favou?rite|shortlist|bookmark)\b/i)) {
     for (const h of results.slice(0, 3)) actions.push({ type: "api", id: `favourite:${h.id}`, target: "save_favourite",
@@ -198,7 +264,6 @@ function studentActions(message, plan, liveContext) {
   if (has(t, /\b(compare|comparison)\b/i)) actions.push(nav("hostel_search", "Compare hostels in search"));
   if (has(t, /\b(room change|change (my )?room|change (my )?bed|shift (my )?room|move (to )?(another|a different) room)\b/i) && stay?.hostel_id)
     actions.push(nav("room_change", "Request a room/bed change", { hostel_id: stay.hostel_id, hostel_name: stay.hostel_name }));
-  if (has(t, /\b(document|documents|cnic|upload)\b/i)) actions.push(nav("my_bookings", "Open my bookings & documents"));
   if (complaintId || has(t, /\b(my complaints|complaint status|track)\b/i)) actions.push(nav("complaints", "Open my complaints"));
   if (has(t, /\b(favou?rites?|saved)\b/i)) actions.push(nav("favourites", "Open favourites"));
   return actions;

@@ -229,12 +229,13 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
                 onPressed: () => setState(() => _filter = filter),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(40),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   backgroundColor: selected ? AppTheme.teal : Colors.transparent,
                   foregroundColor: selected ? Colors.white : Colors.white70,
                   side: BorderSide(color: selected ? AppTheme.teal : OwnerFeaturePalette.border),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 ),
-                child: Text(filter, style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700)),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(filter, maxLines: 1, softWrap: false, style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700))),
               ),
             ),
           );

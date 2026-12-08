@@ -153,11 +153,19 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
           ]),
         ),
       ),
+      // Cancel at the bottom-left, the main action at the bottom-right.
+      actionsAlignment: MainAxisAlignment.spaceBetween,
+      actionsPadding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          style: TextButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 16)),
+          child: const Text('Cancel', maxLines: 1, softWrap: false),
+        ),
         ElevatedButton(
           onPressed: _busy ? null : (_codeSent ? _reset : _send),
-          child: Text(_busy ? 'Please wait…' : (_codeSent ? 'Change password' : 'Send code')),
+          style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 22), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          child: Text(_busy ? 'Please wait…' : (_codeSent ? 'Change password' : 'Send code'), maxLines: 1, softWrap: false),
         ),
       ],
     );

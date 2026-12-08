@@ -34,10 +34,9 @@ class _ParentNotificationsScreenState
   final List<String> _filters = const [
     'All',
     'Attendance',
-    'Fees',
+    'Rent',
     'Penalties',
     'Emergency',
-    'Announcements',
     'General',
   ];
 
@@ -62,9 +61,12 @@ class _ParentNotificationsScreenState
     _loadingNotifications = true;
     try {
       final rows = await Api().getNotifications();
-      // One inbox for every kind of notification: rent and penalty
-      // reminders, attendance, announcements, emergencies and the rest.
-      final notifications = rows.whereType<Map>().map((row) {
+      // Hostel announcements have their own screen (Hostel Notices), so they
+      // are left out of this inbox.
+      final notifications = rows.whereType<Map>().where((row) {
+        final raw = (row['type'] ?? '').toString().toLowerCase();
+        return !raw.contains('announcement');
+      }).map((row) {
         final data = Map<String, dynamic>.from(row);
         final type = _displayType(data['type']?.toString());
         return _ParentNotification(
@@ -82,6 +84,30 @@ class _ParentNotificationsScreenState
           unread: data['read_at'] == null,
         );
       }).toList();
+      // Open rent bills (the same ones the dashboard's "Rent overdue" card
+      // shows) are listed under Rent even when no reminder was sent today.
+      try {
+        final reminders = await Api().parentFeeReminders();
+        for (final r in reminders) {
+          final days = int.tryParse('${r['days_until_due']}') ?? 0;
+          final amount = double.tryParse('${r['remaining_amount']}')?.round() ?? 0;
+          final when = days < 0
+              ? 'was due ${-days} day${days == -1 ? '' : 's'} ago'
+              : days == 0
+                  ? 'is due today'
+                  : 'is due in $days day${days == 1 ? '' : 's'}';
+          notifications.insert(0, _ParentNotification(
+            id: 0,
+            title: days < 0 ? 'Rent overdue' : 'Rent due',
+            subtitle: '${r['title'] ?? 'Monthly hostel rent'} for ${r['student_name'] ?? 'your child'}: PKR $amount $when${(r['hostel_name'] ?? '').toString().isEmpty ? '' : ' (${r['hostel_name']})'}.',
+            time: _formatTime(r['due_date']?.toString()),
+            type: 'Rent',
+            icon: Icons.receipt_long_rounded,
+            color: days < 0 ? red : warning,
+            unread: false,
+          ));
+        }
+      } catch (_) {}
       if (mounted) setState(() => _notifications = notifications);
     } catch (_) {
       if (mounted) setState(() => _notifications = []);
@@ -93,10 +119,9 @@ class _ParentNotificationsScreenState
   String _displayType(String? rawType) {
     final value = (rawType ?? '').toLowerCase();
     if (value.contains('attendance')) return 'Attendance';
-    if (value.contains('fee') || value.contains('payment')) return 'Fees';
     if (value.contains('penalty')) return 'Penalties';
     if (value.contains('emergency')) return 'Emergency';
-    if (value.contains('announcement') || value.contains('cleaning')) return 'Announcements';
+    if (value.contains('fee') || value.contains('rent') || value.contains('payment')) return 'Rent';
     return 'General';
   }
 
@@ -106,7 +131,7 @@ class _ParentNotificationsScreenState
           ? Icons.logout_rounded
           : Icons.login_rounded;
     }
-    if (type == 'Fees') return Icons.payments_outlined;
+    if (type == 'Rent') return Icons.payments_outlined;
     if (type == 'Penalties') return Icons.gavel_rounded;
     if (type == 'Emergency') return Icons.emergency_outlined;
     if ((rawType ?? '').toLowerCase().contains('location')) return Icons.location_on_outlined;
@@ -116,7 +141,7 @@ class _ParentNotificationsScreenState
 
   Color _colorFor(String type) {
     if (type == 'Attendance') return green;
-    if (type == 'Fees') return warning;
+    if (type == 'Rent') return warning;
     if (type == 'Penalties') return Colors.orangeAccent;
     if (type == 'Emergency') return red;
     return mint;
@@ -391,7 +416,7 @@ class _ParentNotificationsScreenState
                 Text(
                   unreadCount == 0
                       ? 'There are no new notifications right now.'
-                      : 'Attendance, fees, emergency and hostel updates appear here.',
+                      : 'Attendance, rent, penalty and emergency updates appear here.',
                   style: GoogleFonts.dmSans(
                     color: Colors.white60,
                     fontSize: 11,

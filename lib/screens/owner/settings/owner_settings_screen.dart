@@ -1190,14 +1190,21 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
     );
   }
 
-  void _showRulesSheet() {
-    final rules = [
-      'Gate closes at 10:00 PM.',
-      'Visitors must register at reception.',
-      'Smoking is prohibited inside hostel premises.',
-      'Students must maintain cleanliness in shared areas.',
-      'Noise should be minimized after 11:00 PM.',
-    ];
+  // Rules the owner saved for this hostel (no sample rules).
+  Future<void> _showRulesSheet() async {
+    var rules = <String>[];
+    try {
+      final hostels = await Api().getOwnerHostels();
+      final maps = hostels.whereType<Map>().map((h) => Map<String, dynamic>.from(h)).toList();
+      final hostel = maps.firstWhere(
+        (h) => h['name']?.toString().trim().toLowerCase() == widget.hostelName.trim().toLowerCase(),
+        orElse: () => maps.isEmpty ? <String, dynamic>{} : maps.first,
+      );
+      if (hostel['rules'] is List) {
+        rules = (hostel['rules'] as List).map((r) => r.toString().trim()).where((r) => r.isNotEmpty).toList();
+      }
+    } catch (_) {}
+    if (!mounted) return;
 
     showModalBottomSheet(
       context: context,
@@ -1238,7 +1245,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '${rules.length} active rules',
+                  rules.isEmpty ? 'No hostel rules added yet.' : '${rules.length} active rules',
                   style: GoogleFonts.dmSans(
                     fontSize: 11,
                     color: OwnerFeaturePalette.textMuted,

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../api.dart';
 import '../theme.dart';
-import '../utils/file_upload.dart';
 import '../utils/validators.dart';
 import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
@@ -13,8 +12,9 @@ import 'hostel_dataset_discovery.dart';
 import '../routes.dart';
 import '../widgets/web_ink.dart';
 
-/// Booking request: Your Details → Documents (CNIC upload + confirmation) →
-/// Booking Requested. There is no stay-duration, room or price step: the
+/// Booking request: Your Details (review + confirmation) → Booking Requested.
+/// No document is uploaded here (16.x): the student and parents upload their
+/// CNIC pictures later from their own portals. There is no stay-duration, room or price step: the
 /// request only asks the owner whether a room is available. The student
 /// chooses the room later, inside the hostel's student portal.
 class BookingScreen extends StatefulWidget {
@@ -80,8 +80,9 @@ class BookingScreen extends StatefulWidget {
 }
 
 class _BookingScreenState extends State<BookingScreen> with SingleTickerProviderStateMixin {
-  // 0 = your details, 1 = documents & confirm, 2 = requested
-  int _step = 0;
+  // 1 = your details & confirm, 2 = requested (the old step 0, a CNIC
+  // upload, was removed in 16.x).
+  int _step = 1;
 
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
@@ -90,16 +91,9 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
   final _reqCtrl = TextEditingController();
   final Map<TextEditingController, String> _fieldErrors = {};
 
-  List<Map<String, dynamic>> _requirements = [];
-  bool _loadingRequirements = true;
-  String? _requirementsError;
-  final Map<String, PickedUpload> _picked = {};
-  String? _picking;
-
   bool _confirmAccurate = false;
   bool _submitting = false;
   int? _bookingId;
-  final Set<String> _uploaded = {};
 
   late final AnimationController _anim;
   late final Animation<double> _fade;
@@ -114,7 +108,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
     _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 400));
     _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOut);
     _anim.forward();
-    _loadRequirements();
   }
 
   @override
@@ -125,29 +118,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
     }
     super.dispose();
   }
-
-  Future<void> _loadRequirements() async {
-    setState(() {
-      _loadingRequirements = true;
-      _requirementsError = null;
-    });
-    try {
-      final rows = await Api().bookingDocumentRequirements(widget.hostelId);
-      if (!mounted) return;
-      setState(() => _requirements = rows);
-    } catch (e) {
-      if (mounted) setState(() => _requirementsError = e.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _loadingRequirements = false);
-    }
-  }
-
-  bool _isRequired(Map<String, dynamic> r) => r['required'] == true || r['required']?.toString() == 'true';
-
-  bool get _allRequiredPicked =>
-      !_loadingRequirements &&
-      _requirementsError == null &&
-      _requirements.where(_isRequired).every((r) => _picked.containsKey(r['document_code'].toString()));
 
   bool _validateDetails() {
     final errors = <TextEditingController, String>{};
@@ -184,7 +154,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
   }
 
   void _back() {
-    if (_step == 1) return _goTo(0);
     if (_step == 2) {
       // Leave the finished request: go back past the booking form to the hostel.
       var popped = 0;
@@ -192,24 +161,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
       return;
     }
     Navigator.pop(context);
-  }
-
-  Future<void> _pick(Map<String, dynamic> requirement) async {
-    final code = requirement['document_code'].toString();
-    setState(() => _picking = code);
-    try {
-      final file = await pickPdfOrImage(title: 'Choose ${requirement['label']}');
-      if (file != null && mounted) {
-        setState(() {
-          _picked[code] = file;
-          _uploaded.remove(code);
-        });
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(_snack(e.toString().replaceFirst('Exception: ', '')));
-    } finally {
-      if (mounted) setState(() => _picking = null);
-    }
   }
 
   Future<void> _submit() async {
@@ -250,14 +201,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
         _bookingId = int.tryParse('${booking['id']}');
         if (_bookingId == null) throw Exception('The booking was not created. Please try again.');
       }
-      // Upload the chosen documents (only ones not uploaded yet, so a retry
-      // after a failed upload doesn't send the request twice).
-      for (final entry in _picked.entries) {
-        if (_uploaded.contains(entry.key)) continue;
-        await Api().uploadBookingDocument(_bookingId!,
-            documentCode: entry.key, filename: entry.value.name, contentType: entry.value.contentType, base64: entry.value.base64);
-        _uploaded.add(entry.key);
-      }
       if (!mounted) return;
       setState(() => _submitting = false);
       _goTo(2);
@@ -265,9 +208,7 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
       if (!mounted) return;
       setState(() => _submitting = false);
       final text = error.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context).showSnackBar(_snack(_bookingId == null
-          ? 'Booking could not be sent: $text'
-          : 'Your request was sent, but a document did not upload: $text. Tap Confirm Booking to try the upload again.'));
+      ScaffoldMessenger.of(context).showSnackBar(_snack('Booking could not be sent: $text'));
     }
   }
 
@@ -291,7 +232,7 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
               Expanded(
                 child: FadeTransition(
                   opacity: _fade,
-                  child: _step == 0 ? _buildDetailsStep() : _step == 1 ? _buildDocumentsStep() : _buildSuccessStep(),
+                  child: _step == 1 ? _buildDetailsStep() : _buildSuccessStep(),
                 ),
               ),
               if (_step < 2) _buildBottomBar(),
@@ -303,7 +244,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
   }
 
   Widget _buildHeader() {
-    const stepLabels = ['Your Details', 'Documents'];
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [AppTheme.tealDeep, AppTheme.teal]),
@@ -338,27 +278,9 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(20)),
-                  child: Text(stepLabels[_step], style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                  child: Text('Your Details', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
                 ),
             ]),
-            if (_step < 2) ...[
-              const SizedBox(height: 14),
-              Row(
-                children: List.generate(
-                  2,
-                  (i) => Expanded(
-                    child: Container(
-                      height: 3,
-                      margin: EdgeInsets.only(right: i < 1 ? 6 : 0),
-                      decoration: BoxDecoration(
-                        color: i <= _step ? AppTheme.tealMint : Colors.white.withOpacity(0.25),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ]),
         ),
       ),
@@ -383,82 +305,21 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
         const SizedBox(height: 10),
         _field(_reqCtrl, 'Any special requests or requirements...', Icons.notes_rounded, maxLines: 3),
         const SizedBox(height: 16),
-        _notice('Your booking request will be sent to the hostel owner. Next, upload your CNIC.'),
-        const SizedBox(height: 20),
-      ]),
-    );
-  }
-
-  Widget _buildDocumentsStep() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _sectionLabel('Upload your documents', Icons.upload_file_rounded),
-        const SizedBox(height: 6),
-        Text('PDF, JPG or PNG, up to 5 MB each. The owner checks them before approving your request.',
-            style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.muted(context), height: 1.4)),
-        const SizedBox(height: 12),
-        if (_loadingRequirements)
-          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-        else if (_requirementsError != null)
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Could not load the document list: $_requirementsError', style: GoogleFonts.dmSans(fontSize: 13, color: Colors.red.shade700)),
-            TextButton(onPressed: _loadRequirements, child: const Text('Try again')),
-          ])
-        else
-          ..._requirements.map(_documentTile),
-        if (_allRequiredPicked) ...[
-          const SizedBox(height: 10),
-          CheckboxListTile(
-            value: _confirmAccurate,
-            onChanged: (v) => setState(() => _confirmAccurate = v ?? false),
-            activeColor: WebInk.accent(context),
-            checkColor: ResponsiveShell.isWebPreview(context) ? const Color(0xFF053B3A) : Colors.white,
-            side: BorderSide(color: WebInk.secondary(context), width: 1.6),
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text('I confirm my details are accurate and the documents I uploaded are mine.',
-                style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.primary(context))),
-          ),
-        ],
+        _notice('Your booking request will be sent to the hostel owner. No payment is taken in the app. After you join, you can upload a picture of your CNIC from Personal Records.'),
         const SizedBox(height: 10),
-        _notice('The owner will review your request and documents. No payment is taken in the app.'),
+        CheckboxListTile(
+          value: _confirmAccurate,
+          onChanged: (v) => setState(() => _confirmAccurate = v ?? false),
+          activeColor: WebInk.accent(context),
+          checkColor: ResponsiveShell.isWebPreview(context) ? const Color(0xFF053B3A) : Colors.white,
+          side: BorderSide(color: WebInk.secondary(context), width: 1.6),
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text('I confirm my details are accurate and the CNIC / B-Form number is mine.',
+              style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.primary(context))),
+        ),
         const SizedBox(height: 20),
-      ]),
-    );
-  }
-
-  Widget _documentTile(Map<String, dynamic> requirement) {
-    final code = requirement['document_code'].toString();
-    final file = _picked[code];
-    final required = _isRequired(requirement);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: WebInk.card(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: file != null ? AppTheme.teal : WebInk.border(context), width: file != null ? 1 : 0.5),
-      ),
-      child: Row(children: [
-        Icon(file != null ? Icons.check_circle_rounded : Icons.badge_outlined, color: file != null ? WebInk.accent(context) : WebInk.muted(context)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${requirement['label']}${required ? ' *' : ' (optional)'}',
-                style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: WebInk.primary(context))),
-            const SizedBox(height: 2),
-            Text(file?.name ?? 'Not chosen yet', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dmSans(fontSize: 12, color: file != null ? WebInk.accent(context) : WebInk.muted(context))),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          onPressed: _picking != null || _submitting ? null : () => _pick(requirement),
-          style: OutlinedButton.styleFrom(foregroundColor: WebInk.accent(context), side: BorderSide(color: WebInk.accent(context))),
-          child: Text(_picking == code ? 'Opening…' : (file == null ? 'Upload' : 'Change')),
-        ),
       ]),
     );
   }
@@ -491,20 +352,6 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
             'Your request has been sent to ${widget.hostelName}.\nThe owner will confirm within 24 hours.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(fontSize: 14, color: WebInk.muted(context), height: 1.5),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-            decoration: BoxDecoration(
-              color: WebInk.card(context),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: WebInk.border(context), width: 0.5),
-            ),
-            child: Column(children: [
-              Text('Booking Reference', style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.muted(context))),
-              const SizedBox(height: 4),
-              Text('${_bookingId ?? ''}', style: GoogleFonts.dmSans(fontSize: 22, fontWeight: FontWeight.w700, color: WebInk.accent(context))),
-            ]),
           ),
           const SizedBox(height: 28),
           SizedBox(
@@ -561,8 +408,8 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
   }
 
   Widget _buildBottomBar() {
-    final onDocuments = _step == 1;
-    final enabled = !_submitting && (!onDocuments || (_allRequiredPicked && _confirmAccurate));
+    final onDetails = _step == 1;
+    final enabled = !_submitting && _confirmAccurate;
     return Container(
       padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
       decoration: ResponsiveShell.isWebPreview(context) ? null : BoxDecoration(
@@ -576,11 +423,11 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
         child: ElevatedButton(
           onPressed: !enabled
               ? null
-              : onDocuments
-                  ? _submit
-                  : () {
-                      if (_validateDetails()) _goTo(1);
-                    },
+              : onDetails
+                  ? () {
+                      if (_validateDetails()) _submit();
+                    }
+                  : () => _goTo(1),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppTheme.teal,
             foregroundColor: Colors.white,
@@ -590,13 +437,13 @@ class _BookingScreenState extends State<BookingScreen> with SingleTickerProvider
           child: _submitting
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(onDocuments ? 'Confirm Booking' : 'Next: Documents', style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w600)),
+                  Text(onDetails ? 'Confirm Booking' : 'Next: Your Details', style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.w600)),
                   const SizedBox(width: 10),
                   Container(
                     width: 26,
                     height: 26,
                     decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
-                    child: Icon(onDocuments ? Icons.check_circle_rounded : Icons.arrow_forward_rounded, size: 14),
+                    child: Icon(onDetails ? Icons.check_circle_rounded : Icons.arrow_forward_rounded, size: 14),
                   ),
                 ]),
         ),

@@ -172,7 +172,12 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     );
   }
 
-  Future<void> _openChatChooser() async {
+  // The chat screen has its own Child / Warden switch, so the Chat tile opens
+  // it directly instead of asking first.
+  Future<void> _openChatChooser() async => _openScreen(const ParentChildChatScreen());
+
+  // ignore: unused_element
+  Future<void> _openChatChooserSheet() async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -353,8 +358,10 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                               actions: [
                                 _dashboardAction(
                                   icon: Icons.mic_none_rounded,
-                                  tooltip: 'Say which service to open',
-                                  onTap: _startVoiceCommand,
+                                  tooltip: 'Ask or give a command by voice',
+                                  // Voice goes through the AI assistant, so it
+                                  // answers and acts exactly like the chatbot.
+                                  onTap: () => _openScreen(const ChatbotScreen(startWithVoice: true)),
                                 ),
                                 const SizedBox(width: 8),
                                 _dashboardAction(
@@ -462,6 +469,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     );
   }
 
+  // ignore: unused_element
   Future<void> _startVoiceCommand() async {
     final speech = speech_to_text.SpeechToText();
     final tts = FlutterTts();

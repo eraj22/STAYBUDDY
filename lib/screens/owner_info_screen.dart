@@ -278,8 +278,14 @@ class _OwnerInfoScreenState extends State<OwnerInfoScreen>
                               ),
                             );
                           },
-                          child:
-                              _buildProfileCard(),
+                          // Centre the Owner Details box on wide screens.
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: _buildProfileCard(),
+                            ),
+                          ),
                         ),
 
                         const SizedBox(height: 24),

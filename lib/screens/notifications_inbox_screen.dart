@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
 import '../theme.dart';
+import '../widgets/day_picker_bar.dart';
 import '../widgets/feature_ui.dart';
 
 /// One inbox for every kind of notification a user receives: rent and
@@ -17,6 +18,73 @@ class NotificationsInboxScreen extends StatefulWidget {
 
 class _NotificationsInboxScreenState extends State<NotificationsInboxScreen> {
   final _key = GlobalKey<AsyncViewState<List<Map<String, dynamic>>>>();
+
+  /// 'all', 'day' or 'month': which notifications are listed.
+  String _range = 'all';
+  DateTime _date = DateUtils.dateOnly(DateTime.now());
+
+  static const _monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  bool _inRange(Map<String, dynamic> n) {
+    if (_range == 'all') return true;
+    final d = DateTime.tryParse('${n['created_at']}')?.toLocal();
+    if (d == null) return false;
+    if (_range == 'day') return DateUtils.isSameDay(d, _date);
+    return d.year == _date.year && d.month == _date.month;
+  }
+
+  Widget _rangeChips() {
+    Widget chip(String value, String label) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(label),
+            selected: _range == value,
+            onSelected: (_) => setState(() => _range = value),
+            labelStyle: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+            selectedColor: AppTheme.tealMint.withValues(alpha: .35),
+            backgroundColor: const Color(0x90003030),
+            side: BorderSide(color: AppTheme.tealMint.withValues(alpha: .4)),
+            showCheckmark: false,
+          ),
+        );
+    return Row(children: [chip('all', 'All'), chip('day', 'By day'), chip('month', 'By month')]);
+  }
+
+  Widget _monthBar() {
+    final now = DateTime.now();
+    final isCurrent = _date.year == now.year && _date.month == now.month;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xD6003432),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.tealMint.withValues(alpha: .22)),
+      ),
+      child: Row(children: [
+        IconButton(
+          tooltip: 'Previous month',
+          onPressed: () => setState(() => _date = DateTime(_date.year, _date.month - 1)),
+          icon: const Icon(Icons.chevron_left_rounded),
+          color: AppTheme.tealMint,
+        ),
+        Expanded(
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Icon(Icons.calendar_month_rounded, color: AppTheme.tealMint, size: 16),
+            const SizedBox(width: 7),
+            Text('${_monthNames[_date.month - 1]} ${_date.year}',
+                style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+          ]),
+        ),
+        IconButton(
+          tooltip: 'Next month',
+          onPressed: isCurrent ? null : () => setState(() => _date = DateTime(_date.year, _date.month + 1)),
+          icon: const Icon(Icons.chevron_right_rounded),
+          color: AppTheme.tealMint,
+          disabledColor: Colors.white24,
+        ),
+      ]),
+    );
+  }
 
   Future<List<Map<String, dynamic>>> _load() async {
     final rows = await Api().getNotifications();
@@ -82,8 +150,8 @@ class _NotificationsInboxScreenState extends State<NotificationsInboxScreen> {
         key: _key,
         loader: _load,
         builder: (context, rows, reload) {
-          if (rows.isEmpty) return const Center(child: Text('No notifications yet.'));
           final unread = rows.where((n) => n['read_at'] == null).length;
+          final shown = rows.where(_inRange).toList();
           return ListView(padding: const EdgeInsets.all(16), children: [
             Row(children: [
               Expanded(
@@ -92,8 +160,37 @@ class _NotificationsInboxScreenState extends State<NotificationsInboxScreen> {
               ),
               if (unread > 0) TextButton(onPressed: () => _markAll(rows), child: const Text('Mark all as read')),
             ]),
-            const SizedBox(height: 8),
-            ...rows.map((n) {
+            const SizedBox(height: 10),
+            _rangeChips(),
+            if (_range == 'day') ...[
+              const SizedBox(height: 10),
+              DayPickerBar(
+                date: _date,
+                caption: 'Notifications · Tap to choose a date',
+                helpText: 'Choose a notification date',
+                onChanged: (d) => setState(() => _date = d),
+              ),
+            ],
+            if (_range == 'month') ...[
+              const SizedBox(height: 10),
+              _monthBar(),
+            ],
+            const SizedBox(height: 12),
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 30),
+                child: Center(
+                  child: Text(
+                    rows.isEmpty
+                        ? 'No notifications yet.'
+                        : _range == 'day'
+                            ? 'No notifications on ${DayPickerBar.label(_date)}.'
+                            : 'No notifications in ${_monthNames[_date.month - 1]} ${_date.year}.',
+                    style: GoogleFonts.dmSans(color: const Color(0xFFB4CCC8), fontSize: 13),
+                  ),
+                ),
+              ),
+            ...shown.map((n) {
               final (icon, color) = _look('${n['type'] ?? ''}');
               final isUnread = n['read_at'] == null;
               return Padding(

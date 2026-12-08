@@ -130,7 +130,7 @@ class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
                   ? Row(children: [
                       const Icon(Icons.verified_rounded, color: FX.ok, size: 19),
                       const SizedBox(width: 8),
-                      Text('Dues are clear — rent and penalties paid', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+                      Expanded(child: Text('Dues are clear — rent and penalties paid', softWrap: true, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, height: 1.3))),
                     ])
                   : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Unpaid dues', style: GoogleFonts.dmSans(color: FX.warn, fontSize: 14, fontWeight: FontWeight.w800)),

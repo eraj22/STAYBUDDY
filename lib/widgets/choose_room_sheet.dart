@@ -41,10 +41,24 @@ class _ChooseRoomState extends State<_ChooseRoom> {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Confirm this bed?'),
-        content: Text('${room['floor_label']} · Room ${room['room_number']} · Bed $bed\n${room['room_type']} · ${formatPkr(room['monthly_rent'])}/month'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text('${room['floor_label']} · Room ${room['room_number']} · Bed $bed\n${room['room_type']} · ${formatPkr(room['monthly_rent'])}/month', softWrap: true),
+        ),
+        // Cancel at the bottom-left, Confirm at the bottom-right.
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        actionsPadding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(d, true), child: const Text('Confirm')),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 20)),
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancel', maxLines: 1, softWrap: false),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 20)),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Confirm', maxLines: 1, softWrap: false),
+          ),
         ],
       ),
     );

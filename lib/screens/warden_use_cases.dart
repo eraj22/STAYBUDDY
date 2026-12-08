@@ -12,6 +12,8 @@ import '../widgets/video_background.dart';
 import '../widgets/chat_composer.dart';
 import 'warden_features/warden_empty_beds_view.dart';
 import '../widgets/web_centered.dart';
+import '../widgets/day_picker_bar.dart';
+import '../widgets/cnic_upload.dart';
 
 // =============================================================================
 // THEME
@@ -2160,6 +2162,19 @@ class _WardenAnnouncementsScreenState extends State<WardenAnnouncementsScreen> {
 
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
+
+  String _annTime(dynamic raw) {
+    final d = DateTime.tryParse('$raw')?.toLocal();
+    if (d == null) return '';
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    return '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  List<Map<String, dynamic>> get _dayItems => _items.where((item) {
+        final d = DateTime.tryParse('${item['created_at']}')?.toLocal();
+        return d != null && DateUtils.isSameDay(d, _day);
+      }).toList();
 
   @override
   void initState() {
@@ -2283,10 +2298,18 @@ class _WardenAnnouncementsScreenState extends State<WardenAnnouncementsScreen> {
                 padding: EdgeInsets.all(28),
                 child: CircularProgressIndicator(),
               )
-            else if (_items.isEmpty)
-              _emptyMessage('No announcements posted yet.')
-            else
-              ..._items.map(
+            else ...[
+              DayPickerBar(
+                date: _day,
+                caption: 'Daily announcements · Tap to choose a date',
+                helpText: 'Choose an announcement date',
+                onChanged: (d) => setState(() => _day = d),
+              ),
+              const SizedBox(height: 12),
+              if (_dayItems.isEmpty)
+                _emptyMessage(DateUtils.isSameDay(_day, DateTime.now()) ? 'No announcements posted today.' : 'No announcements were posted on this day.')
+              else
+              ..._dayItems.map(
                 (item) => Padding(
                   padding: const EdgeInsets.only(bottom: 9),
                   child: _GlassCard(
@@ -2332,11 +2355,7 @@ class _WardenAnnouncementsScreenState extends State<WardenAnnouncementsScreen> {
                               const SizedBox(height: 5),
 
                               Text(
-                                item['created_at']
-                                        ?.toString()
-                                        .split('T')
-                                        .first ??
-                                    '',
+                                _annTime(item['created_at']),
                                 style: GoogleFonts.dmSans(
                                   color: _mint,
                                   fontSize: 8,
@@ -2350,6 +2369,7 @@ class _WardenAnnouncementsScreenState extends State<WardenAnnouncementsScreen> {
                   ),
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -2373,6 +2393,18 @@ class WardenPenaltiesScreen extends StatefulWidget {
 class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
   List<Map<String, dynamic>> _penalties = [];
   bool _loading = true;
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
+
+  /// Penalties assigned on the chosen day (by penalty date).
+  List<Map<String, dynamic>> get _dayPenalties {
+    final key = '${_day.year}-${_day.month.toString().padLeft(2, '0')}-${_day.day.toString().padLeft(2, '0')}';
+    return _penalties.where((item) {
+      final raw = (item['penalty_date'] ?? '').toString();
+      if (raw.isNotEmpty) return raw.split('T').first == key;
+      final d = DateTime.tryParse('${item['created_at']}')?.toLocal();
+      return d != null && DateUtils.isSameDay(d, _day);
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -2484,19 +2516,26 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
         itemCount: _loading
             ? 1
-            : _penalties.isEmpty
-            ? 1
-            : _penalties.length,
+            : 1 + (_dayPenalties.isEmpty ? 1 : _dayPenalties.length),
         separatorBuilder: (_, __) => const SizedBox(height: 9),
-        itemBuilder: (_, index) {
+        itemBuilder: (_, rawIndex) {
           if (_loading)
             return const Padding(
               padding: EdgeInsets.all(28),
               child: Center(child: CircularProgressIndicator()),
             );
-          if (_penalties.isEmpty)
-            return _emptyMessage('No penalties have been added.');
-          final item = _penalties[index];
+          if (rawIndex == 0)
+            return DayPickerBar(
+              date: _day,
+              caption: 'Penalties assigned · Tap to choose a date',
+              helpText: 'Choose a penalty date',
+              onChanged: (d) => setState(() => _day = d),
+            );
+          final index = rawIndex - 1;
+          final dayPenalties = _dayPenalties;
+          if (dayPenalties.isEmpty)
+            return _emptyMessage(DateUtils.isSameDay(_day, DateTime.now()) ? 'No penalties assigned today.' : 'No penalties were assigned on this day.');
+          final item = dayPenalties[index];
 
           final paid = item['status']?.toString() == 'paid';
 
@@ -4044,10 +4083,16 @@ class _WardenStudentDetailsScreenState
               separatorBuilder: (_, __) => const SizedBox(height: 9),
               itemBuilder: (_, index) {
                 if (index == 0) {
-                  return _PrimaryButton(
-                    text: 'Add New Student',
-                    icon: Icons.person_add_alt_1_rounded,
-                    onPressed: _addStudent,
+                  // Centred and kept to a fixed width so it sits inside the column.
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _PrimaryButton(
+                        text: 'Add New Student',
+                        icon: Icons.person_add_alt_1_rounded,
+                        onPressed: _addStudent,
+                      ),
+                    ),
                   );
                 }
                 final student = _students[index - 1];
@@ -4343,6 +4388,15 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
             key: _formKey,
             child: Column(
             children: [
+              // 16.x: CNIC pictures the student and their parents uploaded.
+              if (!widget.isNew && int.tryParse('${widget.student['id'] ?? widget.student['student_id'] ?? ''}') != null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('CNIC pictures', style: GoogleFonts.dmSans(color: _mint, fontSize: 13, fontWeight: FontWeight.w800)),
+                ),
+                StaffCnicDocumentsPanel(studentId: int.parse('${widget.student['id'] ?? widget.student['student_id']}')),
+                Divider(color: Colors.white.withOpacity(0.15), height: 22),
+              ],
               _editField(
                 controller: _nameCtrl,
                 label: 'Student full name',

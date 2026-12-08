@@ -16,6 +16,7 @@ import 'student_features/hostel_card.dart';
 import 'student_features/photo_gallery.dart';
 import '../widgets/web_centered.dart';
 import '../widgets/web_ink.dart';
+import '../widgets/hostel_profile_info.dart';
 
 class HostelDetailScreen extends StatefulWidget {
   final int id;
@@ -198,7 +199,7 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
     final name = hostel!['name'] ?? 'Hostel';
     final city = hostel!['city'] ?? '';
     final address = hostel!['address'] ?? '';
-    final description = hostel!['description'] ?? '';
+    final description = hostelAboutText(hostel!['description']);
     final avail = hostel!['available_capacity'] ?? 0;
     final total = hostel!['total_capacity'] ?? 0;
     final reviews = (hostel!['reviews'] ?? []) as List;
@@ -862,25 +863,21 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
 
   Widget _buildRulesAndMess() {
     final rules = hostel?['rules'];
-    final mess = hostel?['mess_info'];
     final ruleNames = rules is List
         ? rules
               .map((e) => e.toString())
               .where((e) => e.trim().isNotEmpty)
               .toList()
         : <String>[];
-    final messText = mess is Map
-        ? mess.entries.map((e) => '${e.key}: ${e.value}').join(' · ')
-        : (mess?.toString() ?? '');
-    if (ruleNames.isEmpty && messText.trim().isEmpty)
-      return const SizedBox.shrink();
+    final groups = hostelInfoGroups(Map<String, dynamic>.from(hostel ?? const {}));
+    if (ruleNames.isEmpty && groups.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (messText.trim().isNotEmpty) ...[
-          _sectionLabel('Food & Mess'),
+        for (final g in groups) ...[
+          _sectionLabel(g.title == 'Mess & food' ? 'Food & Mess' : g.title),
           const SizedBox(height: 8),
-          _infoPanel(Icons.restaurant_rounded, messText),
+          _factsPanel(g.icon, g.rows),
           const SizedBox(height: 18),
         ],
         if (ruleNames.isNotEmpty) ...[
@@ -916,30 +913,32 @@ class _HostelDetailScreenState extends State<HostelDetailScreen> {
     );
   }
 
-  Widget _infoPanel(IconData icon, String text) => Container(
+  /// Label / value rows inside a tinted panel (Food & Mess, Safety, ...).
+  Widget _factsPanel(IconData icon, List<MapEntry<String, String>> rows) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(13),
+    padding: const EdgeInsets.fromLTRB(13, 11, 13, 5),
     decoration: BoxDecoration(
       color: AppTheme.teal.withOpacity(.06),
       borderRadius: BorderRadius.circular(13),
       border: Border.all(color: AppTheme.teal.withOpacity(.15)),
     ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 17, color: WebInk.accent(context)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: GoogleFonts.dmSans(
-              fontSize: 12,
-              color: WebInk.secondary(context),
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
+    child: Column(
+      children: rows
+          .map((r) => Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(icon, size: 15, color: WebInk.accent(context)),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 104,
+                    child: Text(r.key, style: GoogleFonts.dmSans(fontSize: 12, color: WebInk.muted(context))),
+                  ),
+                  Expanded(
+                    child: Text(r.value, style: GoogleFonts.dmSans(fontSize: 12.5, fontWeight: FontWeight.w700, color: WebInk.primary(context), height: 1.35)),
+                  ),
+                ]),
+              ))
+          .toList(),
     ),
   );
 

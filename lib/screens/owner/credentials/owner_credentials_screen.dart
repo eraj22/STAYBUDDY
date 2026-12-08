@@ -634,18 +634,6 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         icon: Icons.person_outline_rounded,
                       ),
                     ),
-                    Container(
-                      width: 1,
-                      height: 34,
-                      color: OwnerFeaturePalette.border,
-                    ),
-                    Expanded(
-                      child: _credentialMini(
-                        label: 'Last Login',
-                        value: item['lastLogin'].toString(),
-                        icon: Icons.history_rounded,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -1503,10 +1491,14 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
       builder: (dialogContext) {
         return Dialog(
           backgroundColor: OwnerFeaturePalette.surfaceStrong,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(26),
           ),
-          child: Padding(
+          // Narrow, centred card instead of a full-width sheet.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1619,6 +1611,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 ),
               ],
             ),
+          ),
           ),
         );
       },
