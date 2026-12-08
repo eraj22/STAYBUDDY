@@ -71,11 +71,22 @@ function minMax(map) {
   return new Map([...map].map(([k, v]) => [k, (v - lo) / (hi - lo)]));
 }
 
-function registerAiRecommendRoutes({ app, pool }) {
+function registerAiRecommendRoutes({ app, pool, verifyAuthToken }) {
   app.post("/api/ai/recommend", async (req, res) => {
     try {
       const b = req.body || {};
-      const gender = b.gender === "Male" ? "Male" : "Female";
+      let gender = b.gender === "Male" ? "Male" : "Female";
+      // 17.x: a signed-in student always gets hostels for their own profile
+      // gender, whatever the form says.
+      try {
+        const token = String(req.headers.authorization || "").replace("Bearer ", "").trim();
+        const user = token && typeof verifyAuthToken === "function" ? verifyAuthToken(token) : null;
+        if (user && user.role === "student") {
+          const g = (await pool.query("SELECT LOWER(gender) AS g FROM student_profiles WHERE user_id=$1", [user.id])).rows[0]?.g;
+          if (g === "male") gender = "Male";
+          else if (g === "female") gender = "Female";
+        }
+      } catch (_) { /* fall back to the form value */ }
       const department = String(b.department || "");
       const budgetMax = clamp(num(b.budget_max) ?? 20000, 1000, 500000);
       const maxDist = clamp(num(b.max_distance_km) ?? 3, 0.1, 100);
@@ -101,8 +112,11 @@ function registerAiRecommendRoutes({ app, pool }) {
                (SELECT COUNT(*) FROM bookings bk WHERE bk.hostel_id=h.id AND bk.status IN ('confirmed','completed'))::int AS bookings
           FROM hostels h
          WHERE h.publication_status='published'
-           AND (h.hostel_type IS NULL OR LOWER(h.hostel_type) IN ($1,'co-ed','mixed','both'))`, [wantType])).rows;
-      if (!rows.length) return res.json({ success: true, engine: "staybuddy_hybrid_v2", student_type: classifyStudentType(study, priceSens, comfort), alpha_used: 0, count: 0, recommendations: [] });
+           -- 17.x: only registered hostels of the student's gender. A hostel
+           -- with no type set counts only if its name says boys/girls.
+           AND (LOWER(COALESCE(h.hostel_type,'')) = $1
+                OR (COALESCE(TRIM(h.hostel_type),'') = '' AND LOWER(h.name) LIKE '%' || $1 || '%'))`, [wantType])).rows;
+      if (!rows.length) return res.json({ success: true, engine: "staybuddy_hybrid_v2", gender, student_type: classifyStudentType(study, priceSens, comfort), alpha_used: 0, count: 0, recommendations: [] });
 
       const priceOf = (h) => {
         const prices = [h.single_room_price, h.double_room_price, h.dorm_room_price].map(num).filter((v) => v && v > 0);
@@ -202,7 +216,7 @@ function registerAiRecommendRoutes({ app, pool }) {
             alpha_used: alpha,
           };
         });
-      res.json({ success: true, engine: "staybuddy_hybrid_v2", student_type: stype, alpha_used: alpha, count: recommendations.length, recommendations });
+      res.json({ success: true, engine: "staybuddy_hybrid_v2", gender, student_type: stype, alpha_used: alpha, count: recommendations.length, recommendations });
     } catch (error) {
       console.error("AI recommend failed:", error.message);
       res.status(500).json({ success: false, error: "Could not build recommendations right now", recommendations: [] });

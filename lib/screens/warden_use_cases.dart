@@ -5138,82 +5138,71 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Rent',
-                          style: GoogleFonts.dmSans(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
+                  Text(
+                    'Rent',
+                    style: GoogleFonts.dmSans(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  // 17.x: the month switcher gets its own full-width bar so
+                  // it no longer runs into the Outstanding figure below.
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.06),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _mint.withOpacity(0.25)),
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Previous month',
+                          onPressed: () => _changeMonth(-1),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          color: _mint,
+                          visualDensity: VisualDensity.compact,
                         ),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Previous month',
-                            onPressed: () => _changeMonth(-1),
-                            icon: const Icon(Icons.chevron_left_rounded),
-                            color: _mint,
-                            iconSize: 20,
-                          ),
-                          InkWell(
+                        Expanded(
+                          child: InkWell(
                             onTap: _pickMonth,
                             borderRadius: BorderRadius.circular(10),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 6,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Text(
-                                    'Rent month',
-                                    style: GoogleFonts.dmSans(
-                                      color: Colors.white70,
-                                      fontSize: 9,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.calendar_month_outlined,
-                                        size: 16,
+                                  Icon(Icons.calendar_month_outlined, size: 16, color: _mint),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      _monthLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.dmSans(
                                         color: _mint,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
                                       ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        _monthLabel,
-                                        style: GoogleFonts.dmSans(
-                                          color: _mint,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Next month',
-                            onPressed: () => _changeMonth(1),
-                            icon: const Icon(Icons.chevron_right_rounded),
-                            color: _mint,
-                            iconSize: 20,
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        IconButton(
+                          tooltip: 'Next month',
+                          onPressed: () => _changeMonth(1),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          color: _mint,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       _metric('${_records.length}', 'Students'),
@@ -5375,14 +5364,16 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
   Widget _metric(String value, String label) => Expanded(
     child: Column(
       children: [
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.dmSans(
-            color: _mint,
-            fontWeight: FontWeight.w800,
-            fontSize: 12,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: GoogleFonts.dmSans(
+              color: _mint,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
           ),
         ),
         const SizedBox(height: 2),

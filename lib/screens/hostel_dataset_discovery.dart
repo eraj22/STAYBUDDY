@@ -1386,6 +1386,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
     }
   }
 
+  // ignore: unused_element
   void _toggleFacilities() {
     setState(() => _showFacilities = !_showFacilities);
     if (_showFacilities && _facilities.isEmpty) _loadFacilities();
@@ -1630,13 +1631,7 @@ class _HostelDatasetDiscoveryState extends State<HostelDatasetDiscovery>
                         onTap: _openAccountMenu,
                       ),
                       const SizedBox(height: 8),
-                      _MapFab(
-                        icon: _loadingFacilities ? Icons.hourglass_top_rounded : Icons.local_hospital_outlined,
-                        tooltip: _loadingFacilities ? 'Loading nearby hospitals & facilities…' : 'Nearby hospitals & facilities',
-                        onTap: _toggleFacilities,
-                        highlight: _showFacilities,
-                      ),
-                      const SizedBox(height: 8),
+                      // 17.x: the nearby hospitals & facilities button was removed.
                       _MapFab(
                         icon: Icons.view_list_rounded,
                         tooltip: 'Hostel list',

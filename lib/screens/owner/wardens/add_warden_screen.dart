@@ -6,6 +6,7 @@ import '../../../api.dart';
 import '../../../theme.dart';
 import '../../../widgets/responsive_shell.dart';
 import '../../../widgets/web_centered.dart';
+import '../../../widgets/owner_feature_frame.dart';
 
 class AddWardenScreen extends StatefulWidget {
   final int hostelId;
@@ -291,7 +292,7 @@ class _AddWardenScreenState
               mainAxisSize:
                   MainAxisSize.min,
               crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  CrossAxisAlignment.center,
               children: [
                 Center(
                   child: Container(
@@ -466,8 +467,8 @@ class _AddWardenScreenState
 
                 SizedBox(
                   width:
-                      double.infinity,
-                  height: 50,
+                      220,
+                  height: 44,
                   child:
                       OutlinedButton.icon(
                     onPressed: () async {
@@ -524,8 +525,8 @@ class _AddWardenScreenState
 
                 SizedBox(
                   width:
-                      double.infinity,
-                  height: 50,
+                      220,
+                  height: 44,
                   child:
                       ElevatedButton(
                     onPressed: () {
@@ -669,9 +670,9 @@ class _AddWardenScreenState
   ) {
     return ResponsiveShell(
       child: Scaffold(
-        backgroundColor:
-            AppTheme.bg,
-        body: WebCentered(maxWidth: WebCentered.page, child: SafeArea(
+        backgroundColor: Colors.transparent,
+        // 17.x: same dark look as the Wardens page before it.
+        body: OwnerFeatureFrame(child: SafeArea(
           child: Column(
             children: [
               _header(),
@@ -689,7 +690,7 @@ class _AddWardenScreenState
                     18,
                     120,
                   ),
-                  child: Form(
+                  child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Form(
                     key: _formKey,
                     child: Column(
                       crossAxisAlignment:
@@ -958,8 +959,7 @@ class _AddWardenScreenState
                                     height:
                                         1.5,
                                     color:
-                                        AppTheme
-                                            .textMuted,
+                                        OwnerFeaturePalette.textMuted,
                                   ),
                                 ),
                               ),
@@ -971,10 +971,9 @@ class _AddWardenScreenState
                           height: 22,
                         ),
 
-                        SizedBox(
-                          width:
-                              double.infinity,
-                          height: 54,
+                        Center(child: SizedBox(
+                          width: 260,
+                          height: 46,
                           child:
                               ElevatedButton(
                             onPressed:
@@ -1050,10 +1049,10 @@ class _AddWardenScreenState
                                         ],
                                       ),
                           ),
-                        ),
+                        )),
                       ],
                     ),
-                  ),
+                  ))),
                 ),
               ),
             ],
@@ -1186,7 +1185,7 @@ class _AddWardenScreenState
             fontWeight:
                 FontWeight.w700,
             color:
-                AppTheme.textPrimary,
+                OwnerFeaturePalette.text,
           ),
         ),
         const SizedBox(
@@ -1199,7 +1198,7 @@ class _AddWardenScreenState
             fontSize: 12,
             height: 1.45,
             color:
-                AppTheme.textMuted,
+                OwnerFeaturePalette.textMuted,
           ),
         ),
       ],
@@ -1212,11 +1211,11 @@ class _AddWardenScreenState
       padding:
           const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: OwnerFeaturePalette.surface,
         borderRadius:
             BorderRadius.circular(18),
         border: Border.all(
-          color: AppTheme.border,
+          color: OwnerFeaturePalette.border,
         ),
       ),
       child: Row(
@@ -1262,8 +1261,7 @@ class _AddWardenScreenState
                         FontWeight
                             .w700,
                     color:
-                        AppTheme
-                            .textPrimary,
+                        OwnerFeaturePalette.text,
                   ),
                 ),
 
@@ -1277,8 +1275,7 @@ class _AddWardenScreenState
                       GoogleFonts.dmSans(
                     fontSize: 11,
                     color:
-                        AppTheme
-                            .textMuted,
+                        OwnerFeaturePalette.textMuted,
                   ),
                 ),
               ],
@@ -1344,8 +1341,7 @@ class _AddWardenScreenState
                         selected
                             ? AppTheme
                                 .teal
-                            : AppTheme
-                                .card,
+                            : OwnerFeaturePalette.surface,
                     borderRadius:
                         BorderRadius
                             .circular(
@@ -1357,8 +1353,7 @@ class _AddWardenScreenState
                           selected
                               ? AppTheme
                                   .teal
-                              : AppTheme
-                                  .border,
+                              : OwnerFeaturePalette.border,
                     ),
                   ),
                   child: Center(
@@ -1375,8 +1370,7 @@ class _AddWardenScreenState
                             selected
                                 ? Colors
                                     .white
-                                : AppTheme
-                                    .textPrimary,
+                                : OwnerFeaturePalette.text,
                       ),
                     ),
                   ),
@@ -1392,11 +1386,11 @@ class _AddWardenScreenState
   Widget _permissionsCard() {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.card,
+        color: OwnerFeaturePalette.surface,
         borderRadius:
             BorderRadius.circular(20),
         border: Border.all(
-          color: AppTheme.border,
+          color: OwnerFeaturePalette.border,
         ),
       ),
       child: Column(
@@ -1442,8 +1436,7 @@ class _AddWardenScreenState
                           FontWeight
                               .w600,
                       color:
-                          AppTheme
-                              .textPrimary,
+                          OwnerFeaturePalette.text,
                     ),
                   ),
                 ),
@@ -1453,7 +1446,7 @@ class _AddWardenScreenState
                     indent: 15,
                     endIndent: 15,
                     color:
-                        AppTheme.border,
+                        OwnerFeaturePalette.border,
                   ),
               ],
             );
@@ -1488,7 +1481,7 @@ class _AddWardenScreenState
       style: GoogleFonts.dmSans(
         fontSize: 13,
         color:
-            AppTheme.textPrimary,
+            OwnerFeaturePalette.text,
       ),
       decoration:
           InputDecoration(
@@ -1501,18 +1494,18 @@ class _AddWardenScreenState
         ),
         filled: true,
         fillColor:
-            AppTheme.card,
+            OwnerFeaturePalette.surface,
         labelStyle:
             GoogleFonts.dmSans(
           fontSize: 12,
           color:
-              AppTheme.textMuted,
+              OwnerFeaturePalette.textMuted,
         ),
         hintStyle:
             GoogleFonts.dmSans(
           fontSize: 12,
           color:
-              AppTheme.textMuted
+              OwnerFeaturePalette.textMuted
                   .withOpacity(
             0.75,
           ),
@@ -1526,7 +1519,7 @@ class _AddWardenScreenState
           borderSide:
               BorderSide(
             color:
-                AppTheme.border,
+                OwnerFeaturePalette.border,
           ),
         ),
         enabledBorder:
@@ -1538,7 +1531,7 @@ class _AddWardenScreenState
           borderSide:
               BorderSide(
             color:
-                AppTheme.border,
+                OwnerFeaturePalette.border,
           ),
         ),
         focusedBorder:

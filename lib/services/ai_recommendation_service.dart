@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../api.dart';
 import '../config.dart';
 import '../model/ai_recommendation.dart';
 
@@ -7,6 +8,9 @@ class AiRecommendationService {
   // The recommendation engine runs inside the main StayBuddy backend, so it
   // works locally and on the deployed site without a separate Python server.
   static String get baseUrl => AppConfig.baseUrl;
+
+  /// Gender the server ranked for (a signed-in student's profile gender wins).
+  static String? lastGender;
 
   static Future<List<AiRecommendation>> fetchRecommendations({
     required String gender,
@@ -43,8 +47,12 @@ class AiRecommendationService {
       "top_k": topK,
     };
 
+    final token = await AuthStore.getToken();
     final response = await http
-        .post(uri, headers: {"Content-Type": "application/json"}, body: jsonEncode(body))
+        .post(uri, headers: {
+          "Content-Type": "application/json",
+          if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+        }, body: jsonEncode(body))
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
@@ -53,6 +61,8 @@ class AiRecommendationService {
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (data["success"] == false) throw Exception(data["error"] ?? 'Recommendations are unavailable');
+    final g = data["gender"]?.toString();
+    lastGender = (g == 'Male' || g == 'Female') ? g : null;
     final list = data["recommendations"] as List<dynamic>;
 
     return list

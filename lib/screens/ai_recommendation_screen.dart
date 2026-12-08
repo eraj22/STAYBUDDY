@@ -7,6 +7,7 @@ import '../services/ai_recommendation_service.dart';
 import '../model/ai_recommendation.dart';
 import '../widgets/web_centered.dart';
 import '../widgets/web_ink.dart';
+import 'hostel_detail_screen.dart';
 
 class AiRecommendationScreen extends StatefulWidget {
   const AiRecommendationScreen({super.key});
@@ -90,6 +91,9 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         _results = recs;
         _hasSearched = true;
         _loading = false;
+        if (AiRecommendationService.lastGender != null) {
+          _gender = AiRecommendationService.lastGender!;
+        }
         _studentType = recs.isNotEmpty ? recs.first.studentType : null;
         _alpha = recs.isNotEmpty ? recs.first.alphaUsed : null;
       });
@@ -138,11 +142,8 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                   sliver: SliverToBoxAdapter(child: _buildError()),
                 )
               else if (_hasSearched && _results.isNotEmpty) ...[
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
-                  sliver:
-                      SliverToBoxAdapter(child: _buildIntelligenceBanner()),
-                ),
+                // 17.x: the student-type banner was removed.
+                const SliverPadding(padding: EdgeInsets.only(top: 16)),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                   sliver: SliverList(
@@ -207,47 +208,17 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text('AI Recommendations',
+                        child: Text('AI Recommendation Engine',
                             maxLines: 1,
                             style: GoogleFonts.dmSans(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white)),
                       ),
-                      Text('Hybrid ML Engine  ·  CB + CF + SVD',
-                          style: GoogleFonts.dmSans(
-                              color: Colors.white.withOpacity(0.6),
-                              fontSize: 12)),
+                      // 17.x: subtitle, AI badge and model chips removed.
                     ],
                   ),
                 ),
-                // AI badge
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withOpacity(0.3)),
-                  ),
-                  child: Row(children: [
-                    Icon(Icons.auto_awesome_rounded,
-                        color: AppTheme.tealMint, size: 14),
-                    const SizedBox(width: 5),
-                    Text('AI Picks',
-                        style: GoogleFonts.dmSans(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600)),
-                  ]),
-                ),
-              ]),
-              const SizedBox(height: 14),
-              // Model chips
-              Wrap(spacing: 6, children: [
-                _modelChip('Content-Based', Icons.tune_rounded),
-                _modelChip('Collaborative SVD', Icons.people_rounded),
-                _modelChip('Hybrid Fusion', Icons.merge_type_rounded),
               ]),
             ],
           ),
@@ -256,6 +227,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     );
   }
 
+  // ignore: unused_element
   Widget _modelChip(String label, IconData icon) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -481,7 +453,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         const SizedBox(height: 20),
         CircularProgressIndicator(color: AppTheme.teal, strokeWidth: 2),
         const SizedBox(height: 16),
-        Text('Running Hybrid ML Engine...',
+        Text('Finding your best hostels...',
             style: GoogleFonts.dmSans(
                 color: WebInk.muted(context), fontSize: 14)),
         const SizedBox(height: 6),
@@ -535,6 +507,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
   }
 
   // ── Intelligence banner ─────────────────────────────────────────
+  // ignore: unused_element
   Widget _buildIntelligenceBanner() {
     if (_studentType == null) return const SizedBox();
     final typeColor = {
@@ -695,22 +668,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
           ),
           const SizedBox(height: 12),
 
-          // Score breakdown
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(children: [
-              Expanded(child: _scoreChip('Content-Based', rec.cbScore,
-                  const Color(0xFF185FA5))),
-              const SizedBox(width: 8),
-              Expanded(child: _scoreChip('Collaborative', rec.cfScore,
-                  AppTheme.green)),
-              const SizedBox(width: 8),
-              Expanded(child: _scoreChip('Hybrid', rec.hybridScore,
-                  AppTheme.teal)),
-            ]),
-          ),
-          const SizedBox(height: 12),
-
+          // 17.x: the Content-Based / Collaborative / Hybrid row was removed.
           // Key metrics
           Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -723,9 +681,25 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _metric('Price',
-                    '${formatPkr(rec.singleRoomPrice)}/mo',
-                    Icons.payments_outlined),
+                // 17.x: Details button in place of the price.
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.teal,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    minimumSize: const Size(0, 36),
+                  ),
+                  onPressed: int.tryParse(rec.hostelId) == null
+                      ? null
+                      : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => HostelDetailScreen(
+                                    id: int.parse(rec.hostelId))),
+                          ),
+                  icon: const Icon(Icons.info_outline_rounded, size: 16),
+                  label: const Text('Details'),
+                ),
                 _vDivider(),
                 _metric('Rating',
                     '${rec.overallRating.toStringAsFixed(1)} ⭐',
@@ -743,6 +717,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
 
   // ── Helpers ─────────────────────────────────────────────────────
 
+  // ignore: unused_element
   Widget _scoreChip(String label, double score, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 7),

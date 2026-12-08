@@ -973,36 +973,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
                       const SizedBox(height: 18),
 
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppTheme.teal.withOpacity(0.06),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppTheme.teal.withOpacity(0.15),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.history_rounded,
-                              size: 18,
-                              color: AppTheme.teal,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Last login: ${item['lastLogin']}',
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 11,
-                                  color: AppTheme.teal,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      // 17.x: the Last login row was removed.
 
                       const SizedBox(height: 20),
 

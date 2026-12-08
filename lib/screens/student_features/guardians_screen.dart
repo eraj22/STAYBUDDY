@@ -38,7 +38,11 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
           title: const Text('Add a guardian'),
-          content: SingleChildScrollView(
+          // 17.x: a narrower, centred box; Cancel bottom-left, Add bottom-right.
+          actionsAlignment: MainAxisAlignment.spaceBetween,
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
                 'If this person already has a StayBuddy guardian account (for example for a brother or sister), use the same email and they will be linked to this student too.',
@@ -49,7 +53,9 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                 initialValue: relation,
                 dropdownColor: FX.sheet,
                 decoration: const InputDecoration(labelText: 'Relation'),
-                items: _relations.map((r) => DropdownMenuItem(value: r, child: Text(titleCase(r)))).toList(),
+                // Light text in the dark list; dark text once chosen (white field).
+                items: _relations.map((r) => DropdownMenuItem(value: r, child: Text(titleCase(r), style: const TextStyle(color: Colors.white)))).toList(),
+                selectedItemBuilder: (_) => _relations.map((r) => Align(alignment: Alignment.centerLeft, child: Text(titleCase(r), style: const TextStyle(color: Color(0xFF0B3B3A))))).toList(),
                 onChanged: (v) => setLocal(() => relation = v ?? relation),
               ),
               const SizedBox(height: 10),
@@ -61,6 +67,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
               const SizedBox(height: 10),
               TextField(controller: cnic, keyboardType: TextInputType.number, inputFormatters: Validators.cnicFormatters, decoration: const InputDecoration(labelText: 'CNIC (optional)')),
             ]),
+          ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

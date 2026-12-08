@@ -361,6 +361,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
 
   // ---- location correction (UC1) ----------------------------------------------
 
+  // ignore: unused_element
   Future<void> _correctLocation() async {
     final choice = await showFeatureSheet<(String, double, double)>(
       context: context,
@@ -602,6 +603,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
     if (ok) setState(() {});
   }
 
+  // ignore: unused_element
   Future<void> _requestUniversity() async {
     final name = await promptText(context, title: 'Request a university', hint: 'University name and campus', maxLines: 1, confirm: 'Send request');
     if (name == null || !mounted) return;
@@ -742,14 +744,6 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
                 subtitle: Text('${u['city'] ?? ''} • ${u['hostel_count']} hostels'),
                 onTap: () => Navigator.pop(ctx, '${u['university']}'),
               )),
-          ListTile(
-            leading: const Icon(Icons.add_circle_outline),
-            title: const Text('My university is not listed'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _requestUniversity();
-            },
-          ),
         ],
       ),
     );
@@ -765,7 +759,6 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
           child: Text('$_locationLabel • within ${_radiusExpanded ? 10 : _radiusKm.round()} km',
               style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub), overflow: TextOverflow.ellipsis),
         ),
-        TextButton(onPressed: _correctLocation, child: const Text('Change place')),
       ]),
     );
   }
@@ -786,18 +779,6 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
             style: GoogleFonts.dmSans(fontSize: 13, color: FX.sub),
             overflow: TextOverflow.ellipsis,
           ),
-        ),
-        TextButton(
-          onPressed: () async {
-            final u = await _pickUniversity();
-            if (u == null) return;
-            setState(() {
-              _university = u;
-              if (_campusFor(u) != null && _filters.sort == 'recommended') _filters.sort = 'distance';
-            });
-            _search();
-          },
-          child: const Text('Change'),
         ),
       ]),
     );
@@ -841,19 +822,6 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
                     }),
                   ),
                 )),
-            GestureDetector(
-              onTap: _requestUniversity,
-              child: Container(
-                width: 130,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: FX.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: FX.border)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.add_rounded, color: FX.accent),
-                  const Spacer(),
-                  Text('Request university addition', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
           ],
         ),
       ),

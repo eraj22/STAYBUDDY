@@ -29,15 +29,15 @@ class DiscoverHostelHomePage extends StatelessWidget {
 
                 Expanded(
                   flex: 6,
-                  child: Center(
-                    child: Transform.translate(
-                      offset: Offset(0, ResponsiveShell.isWebPreview(context) ? 40 : 72),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: ResponsiveShell.isWebPreview(context) ? 280 : 142,
-                            height: ResponsiveShell.isWebPreview(context) ? 280 : 142,
+                  // 17.x: bigger logo, centred in its area (no downward offset).
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final side = [box.maxHeight * 0.9, box.maxWidth * 0.85, 380.0]
+                          .reduce((a, b) => a < b ? a : b);
+                      return Center(
+                          child: Container(
+                            width: side,
+                            height: side,
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(24),
@@ -59,9 +59,8 @@ class DiscoverHostelHomePage extends StatelessWidget {
                               fit: BoxFit.contain,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
 

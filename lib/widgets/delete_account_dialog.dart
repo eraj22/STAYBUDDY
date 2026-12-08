@@ -56,9 +56,7 @@ Future<void> showDeleteAccountDialog(BuildContext context) async {
                 ]),
                 const SizedBox(height: 14),
                 Text(
-                  'This permanently closes your StayBuddy account. Pending bookings are cancelled, '
-                  'your bed (if you live in a hostel) is freed and your parent links are removed. '
-                  'Paid rent records are kept by the hostel. If you have unpaid dues, clear them first.',
+                  'Your account will be permanently deleted. Clear any unpaid dues first.',
                   style: GoogleFonts.dmSans(color: const Color(0xFFD7E7E4), fontSize: 14, height: 1.45),
                 ),
                 const SizedBox(height: 18),
@@ -86,12 +84,12 @@ Future<void> showDeleteAccountDialog(BuildContext context) async {
                   Text(error!, style: GoogleFonts.dmSans(color: const Color(0xFFFF8A80), fontSize: 13.5, fontWeight: FontWeight.w600)),
                 ],
                 const SizedBox(height: 20),
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                // Cancel at the bottom-left, Delete at the bottom-right.
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   TextButton(
                     onPressed: busy ? null : () => Navigator.pop(dialogContext, false),
                     child: Text('Cancel', style: GoogleFonts.dmSans(color: AppTheme.tealMint, fontSize: 15, fontWeight: FontWeight.w700)),
                   ),
-                  const SizedBox(width: 10),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFFC62828),

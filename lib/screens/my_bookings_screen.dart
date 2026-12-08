@@ -206,6 +206,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     }
   }
 
+  // ignore: unused_element
   Future<void> _showComplaintDialog(Map<String, dynamic> booking) async {
     final descriptionCtrl = TextEditingController();
 
@@ -830,7 +831,6 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     final status = b['status'] as String;
     final color = _statusColor(status);
     final bgColor = _statusBgColor(status);
-    final isConfirmed = b['statusRaw'] == 'confirmed';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -1010,34 +1010,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                   onPressed: () => _deleteBooking(b),
                   icon: Icon(Icons.delete_outline_rounded, color: Colors.red.shade700),
                 ),
-                if (isConfirmed) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () => _showComplaintDialog(b),
-                      icon: const Icon(
-                        Icons.report_problem_outlined,
-                        size: 15,
-                      ),
-                      label: Text(
-                        'Complaint',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.tealDeep,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                // 17.x: the Complaint button was removed from booking cards.
               ],
             ),
           ),
