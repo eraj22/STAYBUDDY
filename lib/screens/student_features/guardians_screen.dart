@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../utils/validators.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
 import '../../widgets/feature_ui.dart';
@@ -32,6 +31,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
 
   Future<void> _add() async {
     final name = TextEditingController(), email = TextEditingController(), phone = TextEditingController(), cnic = TextEditingController();
+    final otherRelation = TextEditingController();
     String relation = 'mother';
     final ok = await showDialog<bool>(
       context: context,
@@ -58,6 +58,15 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                 selectedItemBuilder: (_) => _relations.map((r) => Align(alignment: Alignment.centerLeft, child: Text(titleCase(r), style: const TextStyle(color: Color(0xFF0B3B3A))))).toList(),
                 onChanged: (v) => setLocal(() => relation = v ?? relation),
               ),
+              // Round 18: "Other" asks for the relation in words.
+              if (relation == 'other') ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: otherRelation,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')), LengthLimitingTextInputFormatter(40)],
+                  decoration: const InputDecoration(labelText: 'Relation with the student *', hintText: 'e.g. Cousin'),
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name *')),
               const SizedBox(height: 10),
@@ -65,7 +74,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
               const SizedBox(height: 10),
               TextField(controller: phone, keyboardType: TextInputType.phone, inputFormatters: Validators.phoneFormatters, decoration: const InputDecoration(labelText: 'Phone', hintText: '03XXXXXXXXX')),
               const SizedBox(height: 10),
-              TextField(controller: cnic, keyboardType: TextInputType.number, inputFormatters: Validators.cnicFormatters, decoration: const InputDecoration(labelText: 'CNIC (optional)')),
+              TextField(controller: cnic, keyboardType: TextInputType.number, inputFormatters: Validators.cnicFormatters, decoration: const InputDecoration(labelText: 'CNIC *', hintText: '13 digits')),
             ]),
           ),
           ),
@@ -81,13 +90,22 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
       showSnack(context, 'Name and email are required.', error: true);
       return;
     }
+    final relationText = relation == 'other' ? otherRelation.text.trim().replaceAll(RegExp(r'\s+'), ' ') : relation;
+    if (!RegExp(r'^[A-Za-z][A-Za-z ]{1,39}$').hasMatch(relationText) || relationText.toLowerCase() == 'other') {
+      showSnack(context, 'Enter the relation with the student in words (letters only).', error: true);
+      return;
+    }
+    if (cnic.text.replaceAll(RegExp(r'\D'), '').length != 13) {
+      showSnack(context, 'Guardian CNIC must be exactly 13 digits.', error: true);
+      return;
+    }
     try {
       final result = _api.mapOf(await _api.postJson(_base, {
         'name': name.text.trim(),
         'email': email.text.trim(),
         'phone': phone.text.trim(),
         'cnic': cnic.text.trim(),
-        'relation': relation,
+        'relation': relationText.toLowerCase(),
       }));
       if (!mounted) return;
       _key.currentState?.reload();
@@ -181,12 +199,12 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                       if (g['is_primary'] == true) const StatusChip('Primary', color: FX.ok),
                     ]),
                     const SizedBox(height: 8),
-                    if ((g['phone'] ?? '').toString().isNotEmpty) KeyValueRow('Phone', '${g['phone']}'),
+                    KeyValueRow('Relation', titleCase(g['relation'] ?? 'guardian')),
+                    KeyValueRow('Phone', (g['phone'] ?? '').toString().isEmpty ? 'Not provided' : '${g['phone']}'),
                     KeyValueRow('Login', '${g['login_email'] ?? '—'}'),
                     if ((g['personal_email'] ?? '').toString().isNotEmpty && g['personal_email'] != g['login_email']) KeyValueRow('Email', '${g['personal_email']}'),
                     Wrap(spacing: 4, children: [
-                      if ((g['phone'] ?? '').toString().isNotEmpty)
-                        TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:${g['phone']}')), icon: const Icon(Icons.call_rounded, size: 18), label: const Text('Call')),
+                      // Round 18: no Call button here.
                       if (!_staff && g['is_primary'] != true)
                         TextButton.icon(onPressed: () => _makePrimary(g), icon: const Icon(Icons.star_outline_rounded, size: 18), label: const Text('Make primary')),
                       TextButton.icon(
@@ -212,22 +230,78 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
 }
 
 /// Wardens / owners: pick a resident, then manage their guardians.
-class StaffGuardiansScreen extends StatelessWidget {
+class StaffGuardiansScreen extends StatefulWidget {
   const StaffGuardiansScreen({super.key});
 
   @override
+  State<StaffGuardiansScreen> createState() => _StaffGuardiansScreenState();
+}
+
+// Round 18: search by the student's name and filter by floor / room.
+class _StaffGuardiansScreenState extends State<StaffGuardiansScreen> {
+  final _api = Api();
+  final _search = TextEditingController();
+  String? _floor;
+  String? _room;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _floorOf(Map<String, dynamic> r) => (r['floor_label'] ?? '').toString().trim().isEmpty ? 'No floor' : r['floor_label'].toString();
+  String _roomOf(Map<String, dynamic> r) => (r['room_number'] ?? '').toString().trim().isEmpty ? 'No room' : r['room_number'].toString();
+
+  Widget _dropdown(String hint, String? value, List<String> options, ValueChanged<String?> onChanged) => DropdownButtonFormField<String?>(
+        initialValue: value,
+        isExpanded: true,
+        dropdownColor: FX.sheet,
+        decoration: InputDecoration(labelText: hint),
+        items: [
+          DropdownMenuItem<String?>(value: null, child: Text('All', style: GoogleFonts.dmSans(color: Colors.white))),
+          ...options.map((o) => DropdownMenuItem<String?>(value: o, child: Text(o, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white)))),
+        ],
+        selectedItemBuilder: (_) => [
+          Align(alignment: Alignment.centerLeft, child: Text('All', style: GoogleFonts.dmSans(color: const Color(0xFF0B3B3A)))),
+          ...options.map((o) => Align(alignment: Alignment.centerLeft, child: Text(o, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: const Color(0xFF0B3B3A))))),
+        ],
+        onChanged: onChanged,
+      );
+
+  @override
   Widget build(BuildContext context) {
-    final api = Api();
+    final api = _api;
     return FeatureScaffold(
       title: 'Residents & guardians',
       body: AsyncView<List<Map<String, dynamic>>>(
         loader: () async => api.listOf(await api.getJson('/api/staff/residents'), 'residents'),
         builder: (context, residents, reload) {
           if (residents.isEmpty) return ListView(children: const [EmptyState(icon: Icons.groups_rounded, title: 'No residents yet')]);
+          final floors = residents.map(_floorOf).toSet().toList()..sort();
+          final rooms = residents.where((r) => _floor == null || _floorOf(r) == _floor).map(_roomOf).toSet().toList()..sort();
+          final query = _search.text.trim().toLowerCase();
+          final shown = residents.where((r) =>
+              (_floor == null || _floorOf(r) == _floor) &&
+              (_room == null || _roomOf(r) == _room) &&
+              (query.isEmpty || '${r['name']}'.toLowerCase().contains(query))).toList();
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
-            children: residents
-                .map((r) => FeatureCard(
+            children: [
+              TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search by student name'),
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: _dropdown('Floor', _floor, floors, (v) => setState(() { _floor = v; _room = null; }))),
+                const SizedBox(width: 10),
+                Expanded(child: _dropdown('Room', rooms.contains(_room) ? _room : null, rooms, (v) => setState(() => _room = v))),
+              ]),
+              const SizedBox(height: 12),
+              if (shown.isEmpty) const EmptyState(icon: Icons.search_off_rounded, title: 'No students match', message: 'Change the search or the floor / room filter.'),
+              ...shown.map((r) => FeatureCard(
                       onTap: () async {
                         await Navigator.push(context, MaterialPageRoute(builder: (_) => GuardiansScreen(studentId: asInt(r['id']), studentName: '${r['name']}')));
                         reload();
@@ -238,15 +312,20 @@ class StaffGuardiansScreen extends StatelessWidget {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('${r['name']}', style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, color: Colors.white)),
-                            Text('${r['hostel_name'] ?? ''}${r['room_number'] != null ? ' • Room ${r['room_number']}' : ''}', style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub)),
+                            Text([
+                              '${r['hostel_name'] ?? ''}',
+                              if ((r['floor_label'] ?? '').toString().isNotEmpty) '${r['floor_label']}',
+                              if (r['room_number'] != null) 'Room ${r['room_number']}',
+                              if ((r['bed_number'] ?? '').toString().isNotEmpty) 'Bed ${r['bed_number']}',
+                            ].where((p) => p.isNotEmpty).join(' • '), style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub)),
                           ]),
                         ),
                         StatusChip('${r['guardian_count']} guardian${r['guardian_count'] == 1 ? '' : 's'}', color: (asInt(r['guardian_count']) ?? 0) == 0 ? FX.warn : FX.ok),
                         const SizedBox(width: 6),
                         const Icon(Icons.chevron_right_rounded, color: FX.sub),
                       ]),
-                    ))
-                .toList(),
+                    )),
+            ],
           );
         },
       ),

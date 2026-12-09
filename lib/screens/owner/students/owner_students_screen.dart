@@ -1252,7 +1252,6 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               detail('Semester / year', student['semester']), detail('Guardian', student['guardian']),
               detail('Guardian relationship', student['parentRelation']), detail('Guardian phone', student['parentPhone']),
               detail('Guardian email', student['parentEmail']), detail('Guardian city', student['city']),
-              detail('Admission date', student['admissionDate']), detail('Planned joining date', student['plannedJoiningDate']),
             ]),
           ]),
         )),

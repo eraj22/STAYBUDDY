@@ -153,12 +153,15 @@ class _ParentProfileScreenState
   void _showEditProfileDialog() {
     final nameController = TextEditingController(text: parentName);
     final emailController = TextEditingController(text: parentEmail);
-    final phoneController = TextEditingController(text: parentPhone);
+    final phoneController = TextEditingController(text: parentPhone.replaceAll(RegExp(r'\D'), ''));
     final cnicController = TextEditingController(text: parentCnic);
-    final relations = const ['father', 'mother', 'sibling', 'guardian'];
-    String selectedRelation = relations.contains(parentRelation.toLowerCase())
-        ? parentRelation.toLowerCase()
-        : '';
+    // Round 18: the saved relation always shows (even one outside the usual
+    // list), and every field's text is black on the white inputs.
+    final current = parentRelation.trim().toLowerCase();
+    final relations = <String>['father', 'mother', 'brother', 'sister', 'sibling', 'uncle', 'aunt', 'grandparent', 'guardian'];
+    if (current.isNotEmpty && !relations.contains(current)) relations.add(current);
+    String selectedRelation = current;
+    const fieldText = TextStyle(color: Colors.black87, fontSize: 14);
 
     showDialog(
       context: context,
@@ -190,6 +193,7 @@ class _ParentProfileScreenState
             ),
             const SizedBox(height: 7),
             TextField(
+              style: fieldText,
               controller: nameController,
               decoration: const InputDecoration(
                 hintText: 'Enter your full name',
@@ -207,6 +211,7 @@ class _ParentProfileScreenState
             ),
             const SizedBox(height: 7),
             TextField(
+              style: fieldText,
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
@@ -225,6 +230,7 @@ class _ParentProfileScreenState
             ),
             const SizedBox(height: 7),
             TextField(
+              style: fieldText,
               controller: phoneController,
               keyboardType: TextInputType.phone,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
@@ -245,9 +251,18 @@ class _ParentProfileScreenState
             const SizedBox(height: 7),
             StatefulBuilder(
               builder: (context, setDialogState) => DropdownButtonFormField<String>(
-                value: selectedRelation.isEmpty ? null : selectedRelation,
+                initialValue: selectedRelation.isEmpty ? null : selectedRelation,
                 dropdownColor: const Color(0xFF063E40),
-                style: GoogleFonts.dmSans(color: const Color(0xFF063E40)),
+                style: GoogleFonts.dmSans(color: Colors.black87),
+                selectedItemBuilder: (_) => relations
+                    .map((relation) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${relation[0].toUpperCase()}${relation.substring(1)}',
+                            style: GoogleFonts.dmSans(color: Colors.black87, fontSize: 14),
+                          ),
+                        ))
+                    .toList(),
                 decoration: const InputDecoration(
                   hintText: 'Select relation',
                   prefixIcon: Icon(Icons.family_restroom_rounded),
@@ -277,6 +292,7 @@ class _ParentProfileScreenState
             ),
             const SizedBox(height: 7),
             TextField(
+              style: fieldText,
               controller: cnicController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(13)],

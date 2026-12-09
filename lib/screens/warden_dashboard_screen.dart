@@ -13,7 +13,6 @@ import 'warden_login_screen.dart';
 import 'warden_qr_attendance_screen.dart';
 import 'chatbot_screen.dart';
 import 'warden_use_cases.dart';
-import 'warden_features/warden_complaint_center_screen.dart';
 import 'warden_features/warden_leave_requests_screen.dart';
 import 'warden_features/warden_emergencies_screen.dart';
 import 'warden_features/warden_empty_beds_view.dart';
@@ -827,7 +826,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 title: 'Complaints',
                 onTap: () {
                   // NORMAL COMPLAINTS ONLY
-                  _pushScreen(const WardenComplaintCenterScreen());
+                  _pushScreen(WardenComplaintsScreen(hostelName: widget.hostelName));
                 },
               ),
             ),
@@ -855,6 +854,43 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                 onTap: () {
                   _pushScreen(WardenFeesScreen(hostelName: widget.hostelName));
                 },
+              ),
+            ),
+          ],
+        ),
+        // Round 18: four more shortcuts.
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            Expanded(
+              child: _quickAction(
+                icon: Icons.qr_code_scanner_rounded,
+                title: 'Gate QR',
+                onTap: () => _pushScreen(WardenQrAttendanceScreen(hostelName: widget.hostelName)),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: _quickAction(
+                icon: Icons.emergency_outlined,
+                title: 'Emergencies',
+                onTap: () => _pushScreen(const WardenEmergenciesScreen()),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: _quickAction(
+                icon: Icons.logout_rounded,
+                title: 'Leave requests',
+                onTap: () => _pushScreen(const WardenLeaveRequestsScreen()),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: _quickAction(
+                icon: Icons.people_alt_outlined,
+                title: 'Students',
+                onTap: () => _pushScreen(WardenStudentDetailsScreen(hostelName: widget.hostelName)),
               ),
             ),
           ],
@@ -1367,7 +1403,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         icon: Icons.report_problem_outlined,
                         title: 'Complaints',
                         onTap: () {
-                          _openDrawerScreen(const WardenComplaintCenterScreen());
+                          _openDrawerScreen(WardenComplaintsScreen(hostelName: widget.hostelName));
                         },
                       ),
 
@@ -1395,13 +1431,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                         },
                       ),
 
-                      _drawerItem(
-                        icon: Icons.family_restroom_rounded,
-                        title: 'Residents & guardians',
-                        onTap: () {
-                          _openDrawerScreen(const StaffGuardiansScreen());
-                        },
-                      ),
+                      // Round 18: merged into Students & Parents.
 
 
                       _drawerItem(

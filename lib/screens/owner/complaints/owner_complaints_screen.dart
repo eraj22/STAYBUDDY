@@ -266,7 +266,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => _viewComplaint(complaint),
+        // Round 18: no details sheet; the card already shows everything.
         borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.all(16),
@@ -285,7 +285,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
             Text(complaint['category']?.toString() ?? 'Complaint', style: GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.teal)),
             if ((complaint['description']?.toString() ?? '').isNotEmpty) ...[
               const SizedBox(height: 3),
-              Text(complaint['description'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(fontSize: 11, color: OwnerFeaturePalette.textMuted)),
+              Text(complaint['description'].toString(), style: GoogleFonts.dmSans(fontSize: 11, color: OwnerFeaturePalette.textMuted)),
             ],
             const SizedBox(height: 10),
             _timestampLine(
@@ -310,7 +310,6 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.dmSans(fontSize: 10, fontWeight: FontWeight.w600, color: OwnerFeaturePalette.text),
               )),
-              const Icon(Icons.chevron_right_rounded, color: AppTheme.teal),
             ]),
           ]),
         ),
@@ -318,6 +317,7 @@ class _OwnerComplaintsScreenState extends State<OwnerComplaintsScreen> {
     );
   }
 
+  // ignore: unused_element
   void _viewComplaint(Map<String, dynamic> complaint) {
     final resolved = _isResolved(complaint);
     final anonymous = complaint['is_anonymous'] == true ||

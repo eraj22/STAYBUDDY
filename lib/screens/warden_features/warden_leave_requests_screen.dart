@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../api.dart';
 import '../../utils/currency.dart';
+import '../../widgets/date_month_slider.dart';
 import '../../widgets/feature_ui.dart';
 
 /// Warden: students asking to leave the hostel. Approve only when rent and
@@ -16,6 +17,10 @@ class WardenLeaveRequestsScreen extends StatefulWidget {
 
 class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
   final _key = GlobalKey<AsyncViewState<List<Map<String, dynamic>>>>();
+  // Round 18: date slider for the reviewed history (waiting requests always show).
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  int? _day;
+  DateTime? _created(Map<String, dynamic> r) => DateTime.tryParse('${r['created_at'] ?? ''}')?.toLocal();
 
   Future<List<Map<String, dynamic>>> _load() async {
     final data = await Api().getJson('/api/staff/leave-requests');
@@ -62,8 +67,25 @@ class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
           }
           // 10.37: waiting requests first, then the reviewed history.
           final pending = rows.where((r) => r['status'] == 'pending').toList();
-          final reviewed = rows.where((r) => r['status'] != 'pending').toList();
+          final reviewed = rows
+              .where((r) => r['status'] != 'pending')
+              .where((r) => DateMonthSlider.matches(_created(r), _month, _day))
+              .toList();
           return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+            DateMonthSlider(
+              month: _month,
+              day: _day,
+              helpText: 'Choose a request date',
+              markedDays: {
+                for (final r in rows)
+                  if (DateMonthSlider.matches(_created(r), _month, null)) _created(r)!.day,
+              },
+              onChanged: (month, day) => setState(() {
+                _month = month;
+                _day = day;
+              }),
+            ),
+            const SizedBox(height: 12),
             SectionTitle('Waiting for you (${pending.length})'),
             if (pending.isEmpty)
               Padding(
@@ -71,11 +93,11 @@ class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
                 child: Text('No requests are waiting.', style: GoogleFonts.dmSans(color: FX.sub, fontSize: 14)),
               ),
             ...pending.map(_card),
-            if (reviewed.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SectionTitle('Reviewed (${reviewed.length})'),
-              ...reviewed.map(_card),
-            ],
+            const SizedBox(height: 8),
+            SectionTitle('Reviewed (${reviewed.length})'),
+            if (reviewed.isEmpty)
+              Text('No reviewed requests on the chosen date.', style: GoogleFonts.dmSans(color: FX.sub, fontSize: 14)),
+            ...reviewed.map(_card),
           ]);
         },
       ),
@@ -114,7 +136,8 @@ class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
           ]),
           const SizedBox(height: 8),
           info(Icons.notes_rounded, 'Reason: ${r['reason'] ?? '-'}'),
-          if (created != null) info(Icons.event_outlined, 'Requested on ${created.day}/${created.month}/${created.year}'),
+          if (created != null) info(Icons.event_outlined, 'Requested: ${fmtDate(created, time: true)}'),
+          if (r['reviewed_at'] != null) info(Icons.event_available_outlined, 'Reviewed: ${fmtDate(r['reviewed_at'], time: true)}'),
           if (r['review_note'] != null && '${r['review_note']}'.isNotEmpty) info(Icons.comment_outlined, 'Your note: ${r['review_note']}'),
           if (dues != null) ...[
             const SizedBox(height: 12),

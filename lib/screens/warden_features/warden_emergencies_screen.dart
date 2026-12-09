@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
+import '../../widgets/date_month_slider.dart';
 import '../../widgets/feature_ui.dart';
 
 /// Warden emergencies: open alerts -> call / SMS the resident or parents -> Resolve.
@@ -19,6 +20,11 @@ class _WardenEmergenciesScreenState extends State<WardenEmergenciesScreen> {
   final _key = GlobalKey<AsyncViewState<List<Map<String, dynamic>>>>();
   bool _openOnly = true;
   Timer? _poll;
+  // Round 18: day-wise slider. Open alerts always stay visible, whatever the date.
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  int? _day = DateTime.now().day;
+  static bool _isOpen(Map<String, dynamic> e) => ['active', 'acknowledged', 'escalated'].contains(e['status']);
+  DateTime? _created(Map<String, dynamic> e) => DateTime.tryParse('${e['created_at'] ?? ''}')?.toLocal();
 
   @override
   void initState() {
@@ -46,13 +52,28 @@ class _WardenEmergenciesScreenState extends State<WardenEmergenciesScreen> {
         key: _key,
         loader: () => Api().emergencies(),
         builder: (context, all, reload) {
-          final items = _openOnly ? all.where((e) => ['active', 'acknowledged', 'escalated'].contains(e['status'])).toList() : all;
+          final items = (_openOnly ? all.where(_isOpen).toList() : all)
+              .where((e) => _isOpen(e) || DateMonthSlider.matches(_created(e), _month, _day))
+              .toList();
+          final slider = DateMonthSlider(
+            month: _month,
+            day: _day,
+            helpText: 'Choose an emergency date',
+            markedDays: {
+              for (final e in all)
+                if (DateMonthSlider.matches(_created(e), _month, null)) _created(e)!.day,
+            },
+            onChanged: (month, day) => setState(() {
+              _month = month;
+              _day = day;
+            }),
+          );
           if (items.isEmpty) {
-            return ListView(children: [EmptyState(icon: Icons.verified_user_rounded, title: _openOnly ? 'No open emergencies' : 'No emergencies yet', message: 'New SOS alerts from residents appear here.')]);
+            return ListView(padding: const EdgeInsets.all(16), children: [slider, const SizedBox(height: 12), EmptyState(icon: Icons.verified_user_rounded, title: _openOnly ? 'No open emergencies' : 'No emergencies on the chosen date', message: 'New SOS alerts from residents appear here.')]);
           }
           return ListView(
             padding: const EdgeInsets.all(16),
-            children: items
+            children: [slider, const SizedBox(height: 12), ...items
                 .map((e) => FeatureCard(
                       color: e['status'] == 'active' ? FX.dangerTint : null,
                       onTap: () async {
@@ -71,8 +92,7 @@ class _WardenEmergenciesScreenState extends State<WardenEmergenciesScreen> {
                         ),
                         StatusChip(e['status']?.toString() ?? 'active'),
                       ]),
-                    ))
-                .toList(),
+                    ))],
           );
         },
       ),

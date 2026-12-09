@@ -81,7 +81,13 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
     }
 
     try {
-      final response = await Api().getOwnerReports();
+      final response = await Api().getOwnerReports(range: const {
+        'This Week': 'week',
+        'This Month': 'month',
+        '3 Months': '3m',
+        '6 Months': '6m',
+        'This Year': 'year',
+      }[_selectedRange]);
 
       final reportsRaw = response['reports'];
 
@@ -155,7 +161,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
         _registeredStudents = List<dynamic>.from(
           reportData['registered_students'] ?? const [],
         ).whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
-        _newAdmissions = 0;
+        _newAdmissions = _asInt(reportData['new_admissions']);
 
         _isLoadingReports = false;
       });
@@ -421,9 +427,11 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
           return GestureDetector(
             onTap: () {
+              if (range == _selectedRange) return;
               setState(() {
                 _selectedRange = range;
               });
+              _loadReports();
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
@@ -457,7 +465,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       _ReportStat(
         title: 'Students',
         value: '$_totalStudents',
-        subtitle: '+$_newAdmissions this month',
+        subtitle: '+$_newAdmissions in ${_selectedRange.toLowerCase()}',
         icon: Icons.groups_rounded,
         color: AppTheme.teal,
         background: AppTheme.teal.withOpacity(0.07),
@@ -1515,7 +1523,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             pw.Text('No revenue recorded in this period.')
           else
             pw.Table.fromTextArray(
-              headers: const ['Month', 'Revenue'],
+              headers: const ['Period', 'Revenue'],
               data: _monthlyRevenue.map((e) => ['${e['month'] ?? ''}', currency(_asInt(e['value']))]).toList(),
             ),
           heading('Student growth'),
@@ -1613,7 +1621,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ["Today's attendance (%)", _attendancePercentage],
       [],
       ['Revenue trend'],
-      ['Month', 'Revenue (PKR)'],
+      ['Period', 'Revenue (PKR)'],
       ..._monthlyRevenue.map((e) => ['${e['month'] ?? ''}', _asInt(e['value'])]),
       [],
       ['Student growth'],

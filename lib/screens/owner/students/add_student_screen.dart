@@ -37,6 +37,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
   final _guardianNameCtrl = TextEditingController();
   final _guardianPhoneCtrl = TextEditingController();
   final _guardianEmailCtrl = TextEditingController();
+  final _guardianCnicCtrl = TextEditingController();
   final _guardianRelationCtrl = TextEditingController(text: 'Parent');
   final List<_GuardianForm> _additionalGuardians = [];
 
@@ -86,6 +87,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
     _guardianNameCtrl.dispose();
     _guardianPhoneCtrl.dispose();
     _guardianEmailCtrl.dispose();
+    _guardianCnicCtrl.dispose();
     _guardianRelationCtrl.dispose();
     for (final guardian in _additionalGuardians) guardian.dispose();
 
@@ -114,7 +116,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
       r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
     );
 
-    if (email.isNotEmpty && !emailRegex.hasMatch(email)) {
+    if (email.isEmpty || !emailRegex.hasMatch(email)) {
       _showError('Please enter a valid student email address.');
       return false;
     }
@@ -141,6 +143,16 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
     if (name.isEmpty || phone.isEmpty || relation.isEmpty) {
       _showError('Please provide primary guardian name, phone and relation.');
+      return false;
+    }
+
+    if (!RegExp(r'^[A-Za-z][A-Za-z ]{1,39}$').hasMatch(relation)) {
+      _showError('Relation with student must contain letters only (no numbers).');
+      return false;
+    }
+
+    if (!RegExp(r'^\d{13}$').hasMatch(_guardianCnicCtrl.text.trim())) {
+      _showError('Guardian CNIC must contain exactly 13 digits.');
       return false;
     }
 
@@ -171,6 +183,14 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
       }
       if (!guardian.validPhone || !guardian.validEmail) {
         _showError('Enter valid phone and email details for every guardian.');
+        return false;
+      }
+      if (!RegExp(r'^[A-Za-z][A-Za-z ]{1,39}$').hasMatch(guardian.relation.text.trim())) {
+        _showError('Relation with student must contain letters only (no numbers).');
+        return false;
+      }
+      if (!RegExp(r'^\d{13}$').hasMatch(guardian.cnic.text.trim())) {
+        _showError('Every guardian needs a 13-digit CNIC.');
         return false;
       }
     }
@@ -273,6 +293,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             'phone': _guardianPhoneCtrl.text.trim(),
             'email': _guardianEmailCtrl.text.trim(),
             'relation': _guardianRelationCtrl.text.trim(),
+            'cnic': _guardianCnicCtrl.text.trim(),
             'primary': true,
           },
           ..._additionalGuardians.map((guardian) => guardian.toJson()),
@@ -594,8 +615,8 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
         _field(
           controller: _emailCtrl,
-          label: 'Personal email (optional)',
-          hint: 'student@example.com (optional)',
+          label: 'Email',
+          hint: 'student@example.com',
           icon: Icons.email_outlined,
           keyboardType: TextInputType.emailAddress,
         ),
@@ -636,73 +657,6 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           hint: 'e.g. Lahore',
           icon: Icons.location_city_outlined,
           capitalization: TextCapitalization.words,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _admissionDateCtrl,
-          label: 'Admission date (optional)',
-          hint: 'YYYY-MM-DD',
-          icon: Icons.how_to_reg_outlined,
-          keyboardType: TextInputType.datetime,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _plannedJoiningDateCtrl,
-          label: 'Planned joining date (optional)',
-          hint: 'YYYY-MM-DD — actual date is recorded at check-in',
-          icon: Icons.event_available_outlined,
-          keyboardType: TextInputType.datetime,
-        ),
-
-        const SizedBox(height: 24),
-        _sectionHeading('Study, work & roommate matching'),
-        const SizedBox(height: 6),
-        Text('Ask the student in person. These preferences help you suggest compatible roommates; they never assign a room automatically.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
-        const SizedBox(height: 12),
-        _field(
-          controller: _instituteCtrl,
-          label: 'University, school or workplace',
-          hint: 'e.g. MUC / Future World College / Company',
-          icon: Icons.school_outlined,
-          capitalization: TextCapitalization.words,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _departmentCtrl,
-          label: 'Department, class or job role (optional)',
-          hint: 'e.g. Computer Science / Grade 12',
-          icon: Icons.badge_outlined,
-          capitalization: TextCapitalization.words,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _scheduleCtrl,
-          label: 'Daily routine preference (optional)',
-          hint: 'e.g. Early riser / studies at night',
-          icon: Icons.wb_sunny_outlined,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _sleepCtrl,
-          label: 'Sleep schedule (optional)',
-          hint: 'e.g. Sleeps before 11 PM',
-          icon: Icons.nightlight_outlined,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _cleanlinessCtrl,
-          label: 'Cleanliness preference (optional)',
-          hint: 'e.g. Very tidy',
-          icon: Icons.cleaning_services_outlined,
-        ),
-        const SizedBox(height: 12),
-        _field(
-          controller: _roommateNotesCtrl,
-          label: 'Roommate notes (optional)',
-          hint: 'Any preferences or needs discussed with the student',
-          icon: Icons.people_outline_rounded,
-          maxLines: 3,
-          capitalization: TextCapitalization.sentences,
         ),
       ],
     );
@@ -755,8 +709,26 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           controller: _guardianRelationCtrl,
           label: 'Relation with student',
           hint: 'e.g. Mother, Father, Sister, Guardian',
+          formatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')),
+            LengthLimitingTextInputFormatter(40),
+          ],
           icon: Icons.family_restroom_outlined,
           capitalization: TextCapitalization.words,
+        ),
+
+        const SizedBox(height: 12),
+
+        _field(
+          controller: _guardianCnicCtrl,
+          label: 'Guardian CNIC',
+          hint: '13 digit CNIC',
+          icon: Icons.badge_outlined,
+          keyboardType: TextInputType.number,
+          formatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(13),
+          ],
         ),
 
         const SizedBox(height: 12),
@@ -826,10 +798,28 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           controller: guardian.relation,
           label: 'Relation with student',
           hint: 'e.g. Uncle, Aunt, Guardian',
+          formatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')),
+            LengthLimitingTextInputFormatter(40),
+          ],
           icon: Icons.family_restroom_outlined,
           capitalization: TextCapitalization.words,
         ),
         const SizedBox(height: 12),
+        _field(
+          controller: guardian.cnic,
+          label: 'Guardian CNIC',
+          hint: '13 digit CNIC',
+          icon: Icons.badge_outlined,
+          keyboardType: TextInputType.number,
+          formatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(13),
+          ],
+        ),
+
+        const SizedBox(height: 12),
+
         _field(
           controller: guardian.email,
           label: 'Guardian email (optional)',
@@ -1118,6 +1108,8 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           icon: Icons.family_restroom_rounded,
           children: [
             _reviewRow('Name', _valueOrDash(_guardianNameCtrl.text)),
+            _reviewRow('Relation', _valueOrDash(_guardianRelationCtrl.text)),
+            _reviewRow('CNIC', _valueOrDash(_guardianCnicCtrl.text)),
             _reviewRow('Phone', _valueOrDash(_guardianPhoneCtrl.text)),
             _reviewRow('Email', _valueOrDash(_guardianEmailCtrl.text)),
           ],
@@ -1683,6 +1675,7 @@ class _GuardianForm {
   final phone = TextEditingController();
   final email = TextEditingController();
   final relation = TextEditingController();
+  final cnic = TextEditingController();
   bool get isComplete =>
       name.text.trim().isNotEmpty &&
       phone.text.trim().isNotEmpty &&
@@ -1698,6 +1691,7 @@ class _GuardianForm {
     'phone': phone.text.trim(),
     'email': email.text.trim(),
     'relation': relation.text.trim(),
+    'cnic': cnic.text.trim(),
     'primary': false,
   };
   void dispose() {
@@ -1705,5 +1699,6 @@ class _GuardianForm {
     phone.dispose();
     email.dispose();
     relation.dispose();
+    cnic.dispose();
   }
 }

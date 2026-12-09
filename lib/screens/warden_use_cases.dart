@@ -14,6 +14,7 @@ import 'warden_features/warden_empty_beds_view.dart';
 import '../widgets/web_centered.dart';
 import '../widgets/day_picker_bar.dart';
 import '../widgets/cnic_upload.dart';
+import 'student_features/guardians_screen.dart';
 
 // =============================================================================
 // THEME
@@ -115,6 +116,7 @@ class _WardenPage extends StatelessWidget {
   final String hostelName;
   final Widget child;
   final Widget? floatingActionButton;
+  final FloatingActionButtonLocation? floatingActionButtonLocation;
 
   /// Web view only: width of the centred page column (parent portal style).
   /// Null keeps the page full width (used by the two-pane chat).
@@ -125,6 +127,7 @@ class _WardenPage extends StatelessWidget {
     required this.hostelName,
     required this.child,
     this.floatingActionButton,
+    this.floatingActionButtonLocation,
     this.webMaxWidth = WebCentered.page,
   });
 
@@ -135,6 +138,7 @@ class _WardenPage extends StatelessWidget {
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: true,
         floatingActionButton: floatingActionButton,
+        floatingActionButtonLocation: floatingActionButtonLocation,
         body: VideoBackground(
           assetPath: 'assets/images/background.mp4',
           overlayOpacity: 0.58,
@@ -1745,12 +1749,36 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
                       ),
                     ),
                   ),
-                  CalendarDatePicker(
-                    initialDate: draft,
-                    firstDate: DateTime(2024),
-                    lastDate: DateTime(2100),
-                    onDateChanged: (value) =>
-                        setDialogState(() => draft = value),
+                  // Round 18: dark text on the light dialog so every date is readable.
+                  Theme(
+                    data: Theme.of(context).copyWith(
+                      colorScheme: const ColorScheme.light(
+                        primary: Color(0xFF0A6B6E),
+                        onPrimary: Colors.white,
+                        surface: Color(0xFFF2F5F5),
+                        onSurface: Colors.black87,
+                      ),
+                      textTheme: Theme.of(context).textTheme.apply(bodyColor: Colors.black87, displayColor: Colors.black87),
+                      // The app's dark date-picker theme uses white text; override it here.
+                      datePickerTheme: DatePickerThemeData(
+                        weekdayStyle: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                        subHeaderForegroundColor: Colors.black87,
+                        dayForegroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : (st.contains(WidgetState.disabled) ? Colors.black26 : Colors.black87)),
+                        dayBackgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? const Color(0xFF0A6B6E) : Colors.transparent),
+                        todayForegroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : const Color(0xFF0A6B6E)),
+                        todayBackgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? const Color(0xFF0A6B6E) : Colors.transparent),
+                        todayBorder: const BorderSide(color: Color(0xFF0A6B6E)),
+                        yearForegroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : Colors.black87),
+                        yearBackgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? const Color(0xFF0A6B6E) : Colors.transparent),
+                      ),
+                    ),
+                    child: CalendarDatePicker(
+                      initialDate: draft,
+                      firstDate: DateTime(2024),
+                      lastDate: DateTime(2100),
+                      onDateChanged: (value) =>
+                          setDialogState(() => draft = value),
+                    ),
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
@@ -3984,10 +4012,16 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
 
               const SizedBox(height: 16),
 
-              _PrimaryButton(
-                text: 'Allocate Room & Bed',
-                icon: Icons.meeting_room_rounded,
-                onPressed: _save,
+              // Round 18: a smaller button, centred.
+              Center(
+                child: SizedBox(
+                  width: 280,
+                  child: _PrimaryButton(
+                    text: 'Allocate Room & Bed',
+                    icon: Icons.meeting_room_rounded,
+                    onPressed: _save,
+                  ),
+                ),
               ),
             ],
           ),
@@ -4015,6 +4049,47 @@ class _WardenStudentDetailsScreenState
     extends State<WardenStudentDetailsScreen> {
   List<Map<String, dynamic>> _students = [];
   bool _loading = true;
+  // Round 18: search by name and filter by floor / room.
+  final _searchCtrl = TextEditingController();
+  String? _floorFilter;
+  String? _roomFilter;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  String _floorOf(Map<String, dynamic> s) => '${s['floor_label'] ?? ''}'.trim();
+  String _roomOf(Map<String, dynamic> s) => '${s['room_number'] ?? ''}'.trim();
+  List<String> get _floors => (_students.map(_floorOf).where((v) => v.isNotEmpty).toSet().toList()..sort());
+  List<String> get _rooms => (_students
+      .where((s) => _floorFilter == null || _floorOf(s) == _floorFilter)
+      .map(_roomOf)
+      .where((v) => v.isNotEmpty)
+      .toSet()
+      .toList()..sort());
+  List<Map<String, dynamic>> get _shownStudents {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    return _students.where((s) =>
+        (_floorFilter == null || _floorOf(s) == _floorFilter) &&
+        (_roomFilter == null || _roomOf(s) == _roomFilter) &&
+        (q.isEmpty || '${s['name'] ?? ''}'.toLowerCase().contains(q))).toList();
+  }
+
+  Widget _locationDropdown({required String? value, required String label, required List<String> values, required ValueChanged<String?> onChanged}) => DropdownButtonFormField<String>(
+        initialValue: values.contains(value) ? value : null,
+        isExpanded: true,
+        dropdownColor: const Color(0xFF063E40),
+        style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+        decoration: _inputDecoration(label, icon: Icons.layers_outlined).copyWith(contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2)),
+        iconEnabledColor: _mint,
+        items: [
+          DropdownMenuItem<String>(value: null, child: Text(label)),
+          ...values.map((entry) => DropdownMenuItem<String>(value: entry, child: Text(entry, overflow: TextOverflow.ellipsis))),
+        ],
+        onChanged: onChanged,
+      );
 
   @override
   void initState() {
@@ -4079,7 +4154,7 @@ class _WardenStudentDetailsScreenState
           : ListView.separated(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-              itemCount: _students.length + 1,
+              itemCount: _shownStudents.length + 2,
               separatorBuilder: (_, __) => const SizedBox(height: 9),
               itemBuilder: (_, index) {
                 if (index == 0) {
@@ -4095,7 +4170,41 @@ class _WardenStudentDetailsScreenState
                     ),
                   );
                 }
-                final student = _students[index - 1];
+                if (index == 1) {
+                  return Column(children: [
+                    TextField(
+                      controller: _searchCtrl,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _inputDecoration('Search by student name', icon: Icons.search_rounded),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(child: _locationDropdown(
+                        value: _floorFilter,
+                        label: 'All floors',
+                        values: _floors,
+                        onChanged: (v) => setState(() {
+                          _floorFilter = v;
+                          _roomFilter = null;
+                        }),
+                      )),
+                      const SizedBox(width: 8),
+                      Expanded(child: _locationDropdown(
+                        value: _roomFilter,
+                        label: 'All rooms',
+                        values: _rooms,
+                        onChanged: (v) => setState(() => _roomFilter = v),
+                      )),
+                    ]),
+                    if (_shownStudents.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 18),
+                        child: Text('No students match the search or filters.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)),
+                      ),
+                  ]);
+                }
+                final student = _shownStudents[index - 2];
 
                 final name = student['name'] ?? '';
 
@@ -4534,7 +4643,34 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
               const SizedBox(height: 10),
               _editField(controller: _parentCityCtrl, label: 'Guardian city (optional)', icon: Icons.location_city_outlined, required: false, validator: _shortTextValidator, inputFormatters: _nameFormatters),
               const SizedBox(height: 10),
-              _editField(controller: _parentCnicCtrl, label: 'Guardian CNIC (optional)', icon: Icons.badge_outlined, required: false, validator: _cnicValidator, keyboardType: TextInputType.number, inputFormatters: _cnicFormatters),
+              // Round 18: guardian CNIC is always required.
+              _editField(controller: _parentCnicCtrl, label: 'Guardian CNIC', icon: Icons.badge_outlined, validator: _cnicValidator, keyboardType: TextInputType.number, inputFormatters: _cnicFormatters),
+
+              // Round 18: "Residents & guardians" is merged in here: the
+              // guardian logins of this student open from their record.
+              if (!widget.isNew && int.tryParse('${widget.student['id']}') != null) ...[
+                const SizedBox(height: 14),
+                Center(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _mint,
+                      side: BorderSide(color: _mint.withOpacity(.55)),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    ),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => GuardiansScreen(
+                          studentId: int.parse('${widget.student['id']}'),
+                          studentName: '${widget.student['name'] ?? ''}',
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.family_restroom_rounded, size: 18),
+                    label: const Text('Guardian accounts (logins)'),
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 16),
 
@@ -4700,15 +4836,39 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                     alignment: Alignment.centerLeft,
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 10),
-                      child: Text('Select rent month'),
+                      child: Text('Select rent month', style: TextStyle(color: Color(0xFF06383A), fontWeight: FontWeight.w800, fontSize: 16)),
                     ),
                   ),
-                  CalendarDatePicker(
-                    initialDate: draft,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(DateTime.now().year + 10),
-                    onDateChanged: (value) =>
-                        setDialogState(() => draft = value),
+                  // Round 18: dark text on the light dialog so every date is readable.
+                  Theme(
+                    data: Theme.of(context).copyWith(
+                      colorScheme: const ColorScheme.light(
+                        primary: Color(0xFF0A6B6E),
+                        onPrimary: Colors.white,
+                        surface: Color(0xFFF2F5F5),
+                        onSurface: Colors.black87,
+                      ),
+                      textTheme: Theme.of(context).textTheme.apply(bodyColor: Colors.black87, displayColor: Colors.black87),
+                      // The app's dark date-picker theme uses white text; override it here.
+                      datePickerTheme: DatePickerThemeData(
+                        weekdayStyle: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600),
+                        subHeaderForegroundColor: Colors.black87,
+                        dayForegroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : (st.contains(WidgetState.disabled) ? Colors.black26 : Colors.black87)),
+                        dayBackgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? const Color(0xFF0A6B6E) : Colors.transparent),
+                        todayForegroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : const Color(0xFF0A6B6E)),
+                        todayBackgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? const Color(0xFF0A6B6E) : Colors.transparent),
+                        todayBorder: const BorderSide(color: Color(0xFF0A6B6E)),
+                        yearForegroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : Colors.black87),
+                        yearBackgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? const Color(0xFF0A6B6E) : Colors.transparent),
+                      ),
+                    ),
+                    child: CalendarDatePicker(
+                      initialDate: draft,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(DateTime.now().year + 10),
+                      onDateChanged: (value) =>
+                          setDialogState(() => draft = value),
+                    ),
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
@@ -6404,18 +6564,19 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                     child: Row(
                       children: [
                         isParent
+                            // Round 18: both lines are scaled to fit inside the badge.
                             ? Container(
-                                width: 54,
+                                width: 64,
                                 height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                                 decoration: BoxDecoration(
                                   color: _teal.withOpacity(0.20),
                                   borderRadius: BorderRadius.circular(13),
                                 ),
                                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  Text('STUDENT', style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 7, fontWeight: FontWeight.w800)),
+                                  FittedBox(fit: BoxFit.scaleDown, child: Text('STUDENT', maxLines: 1, style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 8, fontWeight: FontWeight.w800))),
                                   const SizedBox(height: 2),
-                                  Text(childName.isEmpty ? 'Unknown' : childName, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: _mint, fontSize: 8, fontWeight: FontWeight.w800)),
+                                  FittedBox(fit: BoxFit.scaleDown, child: Text(childName.isEmpty ? 'Unknown' : childName.split(' ').first, maxLines: 1, style: GoogleFonts.dmSans(color: _mint, fontSize: 11, fontWeight: FontWeight.w800))),
                                 ]),
                               )
                             : CircleAvatar(
@@ -6968,6 +7129,8 @@ class _WardenCleaningScheduleScreenState
     return _WardenPage(
       title: 'Cleaning Schedule',
       hostelName: widget.hostelName,
+      // Round 18: the Add button sits at the bottom centre.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: _teal,
         foregroundColor: Colors.white,

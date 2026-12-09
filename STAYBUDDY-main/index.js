@@ -1646,6 +1646,7 @@ registerDiscoveryCompletionRoutes({ app, pool, requireAuth, requireRole, isValid
 registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, ownerHasHostel, wardenHasHostel, documentStorage: createLocalDocumentStorage(), notifyUserSafe, notifyHostelStaff });
 registerAiRecommendRoutes({ app, pool, verifyAuthToken });
 registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt });
+require("./assistant_agent").registerAssistantRoutes({ app, pool, requireAuth });
 require("./round9_routes").registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt, notifyUserSafe, notifyHostelStaff, releaseHostelCapacity, documentStorage: createLocalDocumentStorage() });
 require("./cnic_document_routes").registerCnicDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, documentStorage: createLocalDocumentStorage() });
 registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
@@ -4594,7 +4595,7 @@ app.put("/api/parent/profile", requireAuth, requireRole("parent"), async (req, r
     if (name.length < 2 || name.length > 120) return res.status(400).json({ error: "Enter a valid full name" });
     if (personalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personalEmail)) return res.status(400).json({ error: "Enter a valid personal email address or leave it blank" });
     if (!/^03\d{9}$/.test(phone.replace(/[\s-]/g, ""))) return res.status(400).json({ error: "Enter a valid Pakistani phone number (03XXXXXXXXX)" });
-    if (!['father','mother','sibling','guardian'].includes(relation)) return res.status(400).json({ error: "Select the relation with your child" });
+    if (!/^[a-z][a-z ]{1,39}$/.test(relation)) return res.status(400).json({ error: "Select the relation with your child" });
     if (!/^\d{13}$/.test(cnic)) return res.status(400).json({ error: "CNIC must contain exactly 13 digits" });
     await operationalTablesReady;
     const result = await pool.query(
@@ -5157,9 +5158,14 @@ const bedNumber =
         name: String(guardian?.name || "").trim(), phone: String(guardian?.phone || "").trim(),
         email: String(guardian?.email || "").trim().toLowerCase() || null,
         relation: String(guardian?.relation || "").trim(), primary: guardian?.primary === true || index === 0,
+        cnic: String(guardian?.cnic || "").replace(/\D/g, ""),
       })).filter(guardian => guardian.name || guardian.phone || guardian.relation);
       if (!cleanedGuardians.length || !cleanedGuardians[0].name || !cleanedGuardians[0].phone || !cleanedGuardians[0].relation) {
         return res.status(400).json({ error: "Primary guardian name, phone and relation are required" });
+      }
+      // Round 18: every guardian needs a 13-digit CNIC.
+      if (cleanedGuardians.some((guardian) => !/^\d{13}$/.test(guardian.cnic))) {
+        return res.status(400).json({ error: "Every guardian needs a 13-digit CNIC" });
       }
 
       await client.query("BEGIN");
@@ -5414,8 +5420,8 @@ CURRENT_DATE + 30,
 
       await client.query(
         `INSERT INTO booking_applications
-          (booking_id,student_name,student_email,student_phone,student_cnic,student_city,university,department,semester,parent_name,parent_phone,parent_relation,parent_city,parent_email,admission_date,planned_joining_date)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+          (booking_id,student_name,student_email,student_phone,student_cnic,student_city,university,department,semester,parent_name,parent_phone,parent_relation,parent_city,parent_email,admission_date,planned_joining_date,parent_cnic)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
         [
           bookingResult.rows[0].id,
           name.trim(), personalEmail, phone?.trim() || null,
@@ -5424,14 +5430,15 @@ CURRENT_DATE + 30,
           parent_name?.trim() || null, parent_phone?.trim() || null,
           parent_relation?.trim() || null, parent_city?.trim() || null,
           parent_email?.trim().toLowerCase() || null, admission_date || null, planned_joining_date || null,
+          cleanedGuardians[0].cnic,
         ],
       );
 
       for (const guardian of cleanedGuardians) {
         await client.query(
-          `INSERT INTO student_guardians(student_user_id,name,phone,email,relation,is_primary)
-           VALUES($1,$2,$3,$4,$5,$6)`,
-          [student.id, guardian.name, guardian.phone, guardian.email, guardian.relation, guardian.primary]
+          `INSERT INTO student_guardians(student_user_id,name,phone,email,relation,is_primary,cnic)
+           VALUES($1,$2,$3,$4,$5,$6,$7)`,
+          [student.id, guardian.name, guardian.phone, guardian.email, guardian.relation, guardian.primary, guardian.cnic]
         );
       }
 
@@ -5528,7 +5535,7 @@ app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (r
     await client.query("BEGIN");
     const booking = await client.query(
       `SELECT b.id FROM bookings b JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id
-       WHERE b.user_id=$1 AND ho.owner_user_id=$2 ORDER BY b.id DESC LIMIT 1 FOR UPDATE`,
+       WHERE b.user_id=$1 AND ho.owner_user_id=$2 ORDER BY (b.status='confirmed') DESC,b.id DESC LIMIT 1 FOR UPDATE OF b`,
       [studentId, req.user.id],
     );
     if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Student not found for this hostel" }); }
@@ -6077,6 +6084,19 @@ app.get(
   async (req, res) => {
     try {
       await operationalTablesReady;
+      // Round 18: the This Week / This Month / 3 / 6 Months / This Year chips
+      // change every period-based figure, chart and export.
+      const RANGES = {
+        week: { since: "CURRENT_DATE - INTERVAL '6 days'", step: "1 day", trunc: "day", label: "Dy" },
+        month: { since: "date_trunc('month', CURRENT_DATE)", step: "1 week", trunc: "week", label: "DD Mon" },
+        "3m": { since: "date_trunc('month', CURRENT_DATE) - INTERVAL '2 months'", step: "1 month", trunc: "month", label: "Mon" },
+        "6m": { since: "date_trunc('month', CURRENT_DATE) - INTERVAL '5 months'", step: "1 month", trunc: "month", label: "Mon" },
+        year: { since: "date_trunc('year', CURRENT_DATE)", step: "1 month", trunc: "month", label: "Mon" },
+      };
+      const rangeKey = RANGES[String(req.query.range || "")] ? String(req.query.range) : "6m";
+      const R = RANGES[rangeKey];
+      const sinceResult = await pool.query(`SELECT (${R.since})::timestamp AS since`);
+      const since = sinceResult.rows[0].since;
 
       // ----------------------------------------------------------
       // 1. Get all hostels belonging to logged-in owner
@@ -6178,9 +6198,9 @@ app.get(
               WHERE status IN ('resolved', 'closed')
             )::int AS resolved
           FROM complaints
-          WHERE hostel_id = $1
+          WHERE hostel_id = $1 AND created_at >= $2
           `,
-          [hostelId]
+          [hostelId, since]
         );
 
         // Both verified student receipts and warden-recorded cash payments are
@@ -6194,14 +6214,14 @@ app.get(
             SELECT a.amount
             FROM fee_receipt_allocations a
             JOIN fee_receipt_submissions r ON r.id=a.receipt_submission_id
-            WHERE r.hostel_id = $1
+            WHERE r.hostel_id = $1 AND a.allocated_at >= $2
             UNION ALL
             SELECT c.amount
             FROM warden_cash_fee_payments c
-            WHERE c.hostel_id = $1 AND c.voided_at IS NULL
+            WHERE c.hostel_id = $1 AND c.voided_at IS NULL AND c.received_on >= $2::date
           ) payment
           `,
-          [hostelId]
+          [hostelId, since]
         );
 
         const feeSummaryResult = await pool.query(
@@ -6219,8 +6239,9 @@ app.get(
                SELECT amount FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL
              ) allocations
            ) paid ON true
-           WHERE s.hostel_id=$1 AND i.status <> 'cancelled'`,
-          [hostelId],
+           WHERE s.hostel_id=$1 AND i.status <> 'cancelled'
+             AND i.billing_month >= date_trunc('month', $2::timestamp)::date`,
+          [hostelId, since],
         );
 
         const registeredStudentsResult = await pool.query(
@@ -6260,10 +6281,10 @@ app.get(
              FROM complaints c
              JOIN users u ON u.id=c.user_id
              LEFT JOIN rooms r ON r.id=c.room_id
-            WHERE c.hostel_id=$1
+            WHERE c.hostel_id=$1 AND c.created_at >= $2
             ORDER BY c.created_at DESC
             LIMIT 100`,
-          [hostelId],
+          [hostelId, since],
         );
 
         const roomPerformanceResult = await pool.query(
@@ -6283,9 +6304,9 @@ app.get(
           `
           WITH months AS (
             SELECT generate_series(
-              date_trunc('month', CURRENT_DATE) - INTERVAL '5 months',
-              date_trunc('month', CURRENT_DATE),
-              INTERVAL '1 month'
+              date_trunc('${R.trunc}', $2::timestamp),
+              date_trunc('${R.trunc}', CURRENT_DATE::timestamp),
+              INTERVAL '${R.step}'
             ) AS month_start
           ), payments AS (
             SELECT a.amount, a.allocated_at AS received_at
@@ -6301,16 +6322,16 @@ app.get(
               AND c.voided_at IS NULL
           )
           SELECT
-            TO_CHAR(m.month_start, 'Mon') AS month,
+            TO_CHAR(m.month_start, '${R.label}') AS month,
             COALESCE(SUM(p.amount), 0)::numeric AS value
           FROM months m
           LEFT JOIN payments p
             ON p.received_at >= m.month_start
-           AND p.received_at < m.month_start + INTERVAL '1 month'
+           AND p.received_at < m.month_start + INTERVAL '${R.step}'
           GROUP BY m.month_start
           ORDER BY m.month_start
           `,
-          [hostelId]
+          [hostelId, since]
         );
 
         // ----------------------------------------------------------
@@ -6321,23 +6342,29 @@ app.get(
           `
           WITH months AS (
             SELECT generate_series(
-              date_trunc('month', CURRENT_DATE) - INTERVAL '5 months',
-              date_trunc('month', CURRENT_DATE),
-              INTERVAL '1 month'
+              date_trunc('${R.trunc}', $2::timestamp),
+              date_trunc('${R.trunc}', CURRENT_DATE::timestamp),
+              INTERVAL '${R.step}'
             ) AS month_start
           )
           SELECT
-            TO_CHAR(m.month_start, 'Mon') AS month,
+            TO_CHAR(m.month_start, '${R.label}') AS month,
             COUNT(DISTINCT b.user_id)::int AS value
           FROM months m
           LEFT JOIN bookings b
             ON b.hostel_id = $1
-           AND b.created_at < m.month_start + INTERVAL '1 month'
+           AND b.created_at < m.month_start + INTERVAL '${R.step}'
            AND b.status <> 'cancelled'
           GROUP BY m.month_start
           ORDER BY m.month_start
           `,
-          [hostelId]
+          [hostelId, since]
+        );
+
+        const admissionsResult = await pool.query(
+          `SELECT COUNT(DISTINCT user_id)::int AS count FROM bookings
+            WHERE hostel_id=$1 AND status <> 'cancelled' AND created_at >= $2`,
+          [hostelId, since],
         );
 
         const complaintSummary =
@@ -6381,6 +6408,9 @@ app.get(
             revenueResult.rows[0]?.revenue || 0
           ),
 
+          range: rangeKey,
+          since,
+          new_admissions: Number(admissionsResult.rows[0]?.count || 0),
           fees_collected: Number(feeSummaryResult.rows[0]?.collected || 0),
           fees_pending: Number(feeSummaryResult.rows[0]?.pending || 0),
           attendance_today: {

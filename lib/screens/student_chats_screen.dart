@@ -68,7 +68,10 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
         ...(data['parents'] as List? ?? const []).whereType<Map>().map((row) => {...Map<String, dynamic>.from(row), 'type': 'parent'}),
         ...(data['wardens'] as List? ?? const []).whereType<Map>().map((row) => {...Map<String, dynamic>.from(row), 'type': 'warden'}),
       ];
-      contacts.insert(0, {'type': 'roommates', 'name': 'Roommates', 'id': 'group', 'subtitle': 'Everyone in your hostel'});
+      // Round 18: no roommates chat for a student in a 1-seater room.
+      if (data['has_roommates'] != false) {
+        contacts.insert(0, {'type': 'roommates', 'name': 'Roommates', 'id': 'group', 'subtitle': 'Everyone in your hostel'});
+      }
       if (!mounted) return;
       setState(() {
         _contacts = contacts;

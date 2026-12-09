@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 import '../../widgets/static_background.dart';
 import '../../api.dart';
+import '../../widgets/date_month_slider.dart';
 
 class ParentNotificationsScreen extends StatefulWidget {
   const ParentNotificationsScreen({super.key});
@@ -28,6 +29,9 @@ class _ParentNotificationsScreenState
   static const Color purple = Color(0xFFB7A8FF);
 
   String _selectedFilter = 'All';
+  // Round 18: date slider (whole month or one day).
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  int? _day = DateTime.now().day;
   Timer? _notificationsRefreshTimer;
   bool _loadingNotifications = false;
 
@@ -78,6 +82,7 @@ class _ParentNotificationsScreenState
               ? data['body'].toString()
               : 'You have a new update from the hostel.',
           time: _formatTime(data['created_at']?.toString()),
+          createdAt: DateTime.tryParse(data['created_at']?.toString() ?? '')?.toLocal(),
           type: type,
           icon: _iconFor(type, data['type']?.toString()),
           color: _colorFor(type),
@@ -171,14 +176,10 @@ class _ParentNotificationsScreenState
   }
 
   List<_ParentNotification> get _filteredNotifications {
-    if (_selectedFilter == 'All') {
-      return _notifications;
-    }
-
+    // Open rent bills (no date) stay visible whatever date is chosen.
     return _notifications
-        .where(
-          (item) => item.type == _selectedFilter,
-        )
+        .where((item) => item.createdAt == null || DateMonthSlider.matches(item.createdAt, _month, _day))
+        .where((item) => _selectedFilter == 'All' || item.type == _selectedFilter)
         .toList();
   }
 
@@ -232,7 +233,21 @@ class _ParentNotificationsScreenState
                           crossAxisAlignment:
                               CrossAxisAlignment.start,
                           children: [
-                            _buildSummaryCard(),
+                            // Round 18: the date slider replaces the
+                            // "You are all caught up" card.
+                            DateMonthSlider(
+                              month: _month,
+                              day: _day,
+                              helpText: 'Choose a notification date',
+                              markedDays: {
+                                for (final n in _notifications)
+                                  if (n.createdAt != null && DateMonthSlider.matches(n.createdAt, _month, null)) n.createdAt!.day,
+                              },
+                              onChanged: (month, day) => setState(() {
+                                _month = month;
+                                _day = day;
+                              }),
+                            ),
 
                             const SizedBox(height: 20),
 
@@ -351,6 +366,7 @@ class _ParentNotificationsScreenState
     );
   }
 
+  // ignore: unused_element
   Widget _buildSummaryCard() {
     final unreadCount = _notifications
         .where((item) => item.unread)
@@ -766,6 +782,7 @@ class _ParentNotification {
   final String title;
   final String subtitle;
   final String time;
+  final DateTime? createdAt;
   final String type;
   final IconData icon;
   final Color color;
@@ -776,6 +793,7 @@ class _ParentNotification {
     required this.title,
     required this.subtitle,
     required this.time,
+    this.createdAt,
     required this.type,
     required this.icon,
     required this.color,

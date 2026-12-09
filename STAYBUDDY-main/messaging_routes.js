@@ -94,11 +94,15 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
   app.get("/api/student/hostels/:hostelId/chat-contacts", requireAuth, requireRole("student"), async (req, res) => {
     const hostelId = Number(req.params.hostelId);
     if (!isValidInt(hostelId)) return res.status(400).json({ error: "Invalid hostel id" });
+    // Round 18: the room's capacity tells the app whether a roommates chat makes sense.
     const booking = await pool.query(
-      "SELECT 1 FROM bookings WHERE user_id=$1 AND hostel_id=$2 AND status IN ('pending','confirmed') LIMIT 1",
+      `SELECT r.capacity FROM bookings b LEFT JOIN rooms r ON r.id=b.room_id
+        WHERE b.user_id=$1 AND b.hostel_id=$2 AND b.status IN ('pending','confirmed')
+        ORDER BY (b.status='confirmed') DESC, b.id DESC LIMIT 1`,
       [req.user.id, hostelId],
     );
     if (!booking.rowCount) return res.status(404).json({ error: "Student hostel assignment not found" });
+    const roomCapacity = booking.rows[0].capacity == null ? null : Number(booking.rows[0].capacity);
     const [parents, wardens] = await Promise.all([
       pool.query(
         `SELECT u.id,u.name,u.email,u.phone,profile.relation AS relationship
@@ -117,7 +121,7 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
         [hostelId],
       ),
     ]);
-    res.json({ parents: parents.rows, wardens: wardens.rows });
+    res.json({ parents: parents.rows, wardens: wardens.rows, room_capacity: roomCapacity, has_roommates: roomCapacity == null || roomCapacity > 1 });
   });
 
   app.post("/api/student/conversations", requireAuth, requireRole("student"), async (req, res) => {

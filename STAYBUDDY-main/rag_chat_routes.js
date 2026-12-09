@@ -4,6 +4,7 @@ const reasoning = require("./chat_reasoning");
 const { registerChatSupportRoutes } = require("./chat_support_routes");
 const roleAssistant = require("./role_assistant");
 const scope = require("./chat_scope");
+const agent = require("./assistant_agent");
 
 function cleanText(value, maximum = 4000) {
   return String(value || "").trim().slice(0, maximum);
@@ -349,6 +350,9 @@ async function buildLiveContext(pool,user,plan,message="") {
   }
   else if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
   if(!user && plan.needs_personal_data) context.push({type:"access",records:[],note:"Guest: sign in for account information."});
+  // Round 18: the assistant always sees the user's whole dashboard (own role only).
+  const dashboard=await agent.snapshot(pool,user,message).catch(()=>null);
+  if(dashboard) context.unshift(dashboard);
   return context;
 }
 
@@ -495,7 +499,7 @@ function personalActionSuggestions(user, plan, message, liveContext) {
 }
 
 function fallbackAnswer(chunks, liveContext, language) {
-  const facts = liveContext.filter((item) => item.type !== "assistant_buttons_shown_to_user").flatMap((item) => (item.records || []).slice(0, 5).map((record) => conciseRecord(record)));
+  const facts = liveContext.filter((item) => item.type !== "assistant_buttons_shown_to_user" && item.type !== "my_dashboard").flatMap((item) => (item.records || []).slice(0, 5).map((record) => conciseRecord(record)));
   if (language === "ur") {
     if (facts.length) return `آپ کے موجودہ اکاؤنٹ سے یہ معلومات ملیں:\n${facts.slice(0, 6).map((fact) => `- ${fact}`).join("\n")}\n\nمزید رہنمائی کے لیے نیچے دیے گئے مستند حوالہ جات دیکھیں۔`;
     if (chunks.length) return `دستیاب مستند معلومات کے مطابق:\n${chunks.slice(0, 2).map((chunk) => `- ${chunk.content}`).join("\n")}`;
@@ -517,7 +521,8 @@ async function generateAnswer({ query, history, role, language, intent, chunks, 
     return {reply,provider:cleanText(result.provider,80)||"rag_service",model:cleanText(result.model,120)||null,
       unavailable:false,confidence:null,escalation:result.escalation===true||intent==="human_support",
       grounded:result.grounded===true && (used.length>0||liveContext.length>0),
-      answer_kind:result.answer_kind||"grounded",uncertain:result.uncertain===true,used, intent};
+      answer_kind:result.answer_kind||"grounded",uncertain:result.uncertain===true,used, intent,
+      actions:Array.isArray(result.actions)?result.actions:[]};
   } catch(error) {
     if(signal?.aborted) throw error;
     console.warn("Chat generation unavailable:",error.name,error.message);
@@ -550,6 +555,10 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   // The assistant answers only about StayBuddy, its registered hostels and the
   // user's own records. Anything else gets a fixed reply: no records are read
   // and the language model is not asked.
+  // Signed-in users asking about their own hostel records are never off topic,
+  // even when the planner mislabels the message (round 18).
+  const aboutOwnRecords=user && /(penalt|fine|rent|student|resident|complain|message|warden|child|son|daughter|room|bed|leave|announce|invoice|receipt|booking|hostel|attendance|location|where is|profile|phone|cnic|emergenc|meeting|guardian|parent|payment|dues|notification)/i.test(message);
+  if(aboutOwnRecords && plan.intent==='general_knowledge') plan={...plan,intent:'general_support',needs_personal_data:true};
   if(plan.intent==='general_knowledge' || scope.isClearlyOffTopic(message)) {
     const generated={reply:scope.outOfScopeReply(plan.language,user?.role||"guest"),provider:"scope_guard",model:null,
       unavailable:false,confidence:null,escalation:false,grounded:true,answer_kind:"out_of_scope",uncertain:false,used:[],intent:plan.intent};
@@ -591,7 +600,10 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
     generated.reply += `\n\n${samplePriceNote}`;
   }
   const used=new Set(generated.used.map(String));
-  const actions=[...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions].filter((a,i,all)=>a.type!=="navigate"||all.findIndex(b=>b.type==="navigate"&&b.target===a.target)===i);
+  // Actions the model proposed from the role's catalog, checked against the user's own records.
+  const dashboardData=liveContext.find(c=>c.type==="my_dashboard")?.records?.[0];
+  const agentActions=agent.buildActions(user,generated.actions||[],dashboardData);
+  const actions=[...agentActions,...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions].filter((a,i,all)=>a.type==="navigate"?all.findIndex(b=>b.type==="navigate"&&b.target===a.target)===i:(!a.id||all.findIndex(b=>b.id===a.id)===i));
   for(const h of hostels?.records||[]) actions.push({type:"navigate",target:"hostel_details",label:h.name,hostel_id:h.id});
   // Comment buttons only for the complaint the student names, or else their two latest open ones.
   const namedComplaint=(String(message).match(/complaint\s*#?\s*(\d+)/i)||[])[1];

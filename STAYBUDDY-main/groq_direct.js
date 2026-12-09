@@ -41,8 +41,10 @@ const ANSWER_SCHEMA = {
     needs_human: { type: "boolean" },
     uncertain: { type: "boolean" },
     answer_kind: { type: "string", enum: ["grounded", "general_guidance", "clarification", "out_of_scope"] },
+    actions: { type: "array", items: { type: "object", additionalProperties: false,
+      properties: { name: { type: "string" }, args_json: { type: "string" } }, required: ["name", "args_json"] } },
   },
-  required: ["reply", "used_chunk_ids", "needs_human", "uncertain", "answer_kind"],
+  required: ["reply", "used_chunk_ids", "needs_human", "uncertain", "answer_kind", "actions"],
 };
 
 function enabled() {
@@ -72,7 +74,13 @@ async function complete(messages, schema, tokens, signal, attempt = 0) {
     await new Promise((resolve) => setTimeout(resolve, wait * 1000));
     return complete(messages, schema, tokens, signal, attempt + 1);
   }
-  if (!response.ok) throw new Error(`groq_http_${response.status}`);
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    if (process.env.CHAT_DEBUG === "1") console.warn("groq error body:", detail.slice(0, 400));
+    // The model sometimes writes JSON that misses the schema; one retry usually fixes it.
+    if (response.status === 400 && /json_validate_failed|failed_generation/i.test(detail) && attempt < 1) return complete(messages, schema, tokens, signal, attempt + 1);
+    throw new Error(`groq_http_${response.status}`);
+  }
   const body = await response.json();
   const choice = body.choices?.[0];
   if (!choice || choice.finish_reason !== "stop") throw new Error("groq_incomplete");
@@ -190,8 +198,10 @@ async function answer(data, signal) {
     authorized_knowledge: knowledge.map((k) => ({ chunk_id: Number(k.chunk_id), title: k.title, content: String(k.content || "").slice(0, 1500) })),
     authorized_live_data: live,
   };
-  const messages = [{ role: "system", content: answerPrompt(language, role) }, { role: "user", content: JSON.stringify(context) }];
-  let value = await complete(messages, ANSWER_SCHEMA, 360, signal);
+  const hasDashboard = live.some((s) => s.type === "my_dashboard");
+  const catalog = hasDashboard ? require("./assistant_agent").catalogPrompt(role) : "";
+  const messages = [{ role: "system", content: answerPrompt(language, role) + (catalog ? "\n" + catalog : "\nReturn an empty actions array.") }, { role: "user", content: JSON.stringify(context) }];
+  let value = await complete(messages, ANSWER_SCHEMA, 700, signal);
   // The model sometimes stops after the intro line ("Here are ...:") with no
   // list after it. Ask once more before giving up.
   const introOnly = (v) => {
@@ -202,7 +212,7 @@ async function answer(data, signal) {
     // "Here's a quick overview of ..." with nothing after it.
     return t.length < 160 && /^(here(’|')?s|here are|below (is|are))\b/i.test(t) && /\b(overview|summary|rundown|breakdown|list|details)\b/i.test(t);
   };
-  if (introOnly(value)) value = await complete(messages, ANSWER_SCHEMA, 360, signal);
+  if (introOnly(value)) value = await complete(messages, ANSWER_SCHEMA, 700, signal);
   if (typeof value.reply !== "string" || !value.reply.trim() || introOnly(value)) throw new Error("empty_answer");
   const allowed = new Set(knowledge.map((k) => Number(k.chunk_id)));
   const used = (value.used_chunk_ids || []).filter((n) => Number.isInteger(n) && allowed.has(n));
@@ -218,6 +228,7 @@ async function answer(data, signal) {
     uncertain: value.uncertain === true,
     escalation: value.needs_human === true || data.intent === "human_support",
     retrieved_chunk_ids: [...new Set(used)],
+    actions: hasDashboard && Array.isArray(value.actions) ? value.actions.slice(0, 4) : [],
   };
 }
 

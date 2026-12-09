@@ -23,6 +23,7 @@ import 'parent_notifications_screen.dart';
 import 'parent_profile_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../parent_features/parent_child_switcher.dart';
+import '../parent_features/parent_meetings_screen.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
   const ParentDashboardScreen({super.key});
@@ -165,6 +166,31 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       _todayAttendance?['direction']?.toString().toLowerCase() ?? '';
   bool get _hasAttendanceScan => _attendanceDirection == 'in' || _attendanceDirection == 'out';
   bool get _isInsideHostel => _attendanceDirection == 'in';
+
+  String? _voiceSessionId;
+
+  /// Screens the assistant's "open" buttons can lead to from the parent portal.
+  Widget? _parentScreenFor(String? target) => switch (target) {
+        'parent_location' => const ParentLocationScreen(),
+        'parent_attendance' => const ParentAttendanceScreen(),
+        'parent_fees' => const ParentFeesScreen(),
+        'parent_child_details' => const ParentChildDetailsScreen(),
+        'parent_announcements' => const ParentAnnouncementsScreen(),
+        'parent_emergency' => const ParentEmergencyScreen(),
+        'parent_chat_warden' => const ParentWardenChatScreen(),
+        'parent_chat_child' => const ParentChildChatScreen(),
+        'parent_notifications' => const ParentNotificationsScreen(),
+        'parent_profile' => const ParentProfileScreen(),
+        'parent_meetings' => const ParentMeetingsScreen(),
+        _ => null,
+      };
+
+  /// Markdown-free text for the voice panel and text-to-speech.
+  String _plainAnswer(String text) => text
+      .replaceAll('**', '')
+      .replaceAll(RegExp(r'^\s*[-*•]\s+', multiLine: true), '')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
 
   void _openScreen(Widget screen) {
     _parentNavigatorKey.currentState?.push(
@@ -359,9 +385,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                                 _dashboardAction(
                                   icon: Icons.mic_none_rounded,
                                   tooltip: 'Ask or give a command by voice',
-                                  // Voice goes through the AI assistant, so it
-                                  // answers and acts exactly like the chatbot.
-                                  onTap: () => _openScreen(const ChatbotScreen(startWithVoice: true)),
+                                  // Round 18: the voice assistant has its own panel.
+                                  // It uses the same assistant as the chatbot (same
+                                  // answers and confirm-first actions) but never
+                                  // opens the chatbot screen.
+                                  onTap: _startVoiceCommandPanel,
                                 ),
                                 const SizedBox(width: 8),
                                 _dashboardAction(
@@ -532,6 +560,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     bool commandSubmitted = false;
     bool speaking = false;
     bool autoListenStarted = false;
+    List<Map<String, dynamic>> voiceActions = [];
     StateSetter? updateSheet;
 
     Widget? screenRequested(String value) {
@@ -612,17 +641,25 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         speechNotice = '';
       });
       try {
-        final result = await Api().runParentVoiceCommand(
-          transcript: spokenText,
-          language: 'en',
-        );
+        // Same assistant as the chatbot, in a private "Voice assistant" chat.
+        _voiceSessionId ??= (Map<String, dynamic>.from(
+                (await Api().createChatSession(title: 'Voice assistant'))['session'] as Map? ?? const {}))['id']
+            ?.toString();
+        final result = await Api().sendChatMessage(sessionId: _voiceSessionId!, message: spokenText);
+        final assistant = Map<String, dynamic>.from(result['assistant_message'] as Map? ?? const {});
+        final meta = result['metadata'] is Map
+            ? Map<String, dynamic>.from(result['metadata'] as Map)
+            : assistant['metadata'] is Map ? Map<String, dynamic>.from(assistant['metadata'] as Map) : <String, dynamic>{};
+        final actions = (meta['actions'] ?? result['actions']) as List? ?? const [];
         if (updateSheet != null) {
           updateSheet!(() {
-            final clarifications = result['clarification_questions'];
-            answer = result['response_text']?.toString() ??
-                (clarifications is List && clarifications.isNotEmpty
-                    ? clarifications.first.toString()
-                    : 'I could not find an answer for that question.');
+            answer = _plainAnswer(assistant['content']?.toString() ?? 'I could not find an answer for that question.');
+            voiceActions = actions
+                .whereType<Map>()
+                .map((a) => Map<String, dynamic>.from(a))
+                .where((a) => a['type'] == 'api' || _parentScreenFor(a['target']?.toString()) != null)
+                .take(4)
+                .toList();
             loadingAnswer = false;
           });
           if (answer.isNotEmpty) await speakAnswer();
@@ -633,6 +670,64 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             answer = 'I could not answer that right now. Please try again.';
             loadingAnswer = false;
           });
+        }
+      }
+    }
+
+    Future<void> runVoiceAction(BuildContext sheetContext, Map<String, dynamic> action) async {
+      if (action['type'] != 'api') {
+        final screen = _parentScreenFor(action['target']?.toString());
+        if (screen == null) return;
+        Navigator.of(sheetContext).pop();
+        _openScreen(screen);
+        return;
+      }
+      final body = action['body'] is Map ? Map<String, dynamic>.from(action['body'] as Map) : <String, dynamic>{};
+      final prefill = action['prefill'] is Map ? Map<String, dynamic>.from(action['prefill'] as Map) : const <String, dynamic>{};
+      for (final field in List<String>.from(action['required_fields'] as List? ?? const [])) {
+        final controller = TextEditingController(text: prefill[field]?.toString() ?? '');
+        final value = await showDialog<String>(
+          context: sheetContext,
+          builder: (dialogContext) => AlertDialog(
+            title: Text('Enter ${field.replaceAll('_', ' ')}'),
+            content: TextField(controller: controller, autofocus: true, maxLines: 3,
+                style: const TextStyle(color: Colors.black87)),
+            actionsAlignment: MainAxisAlignment.spaceBetween,
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Continue')),
+            ],
+          ),
+        );
+        if (value == null || value.isEmpty) return;
+        body[field] = value;
+      }
+      final label = action['label']?.toString() ?? 'do this';
+      final confirmed = await showDialog<bool>(
+        context: sheetContext,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Please confirm'),
+          content: Text('Do you want me to ${label.isEmpty ? label : label[0].toLowerCase() + label.substring(1)}?'),
+          actionsAlignment: MainAxisAlignment.spaceBetween,
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm')),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      try {
+        await Api().executeAssistantAction({...action, 'body': body});
+        if (updateSheet != null) {
+          updateSheet!(() {
+            answer = action['success_message']?.toString() ?? 'Done.';
+            voiceActions = [];
+          });
+          await speakAnswer();
+        }
+      } catch (error) {
+        if (updateSheet != null) {
+          updateSheet!(() => answer = 'That could not be done: ${error.toString().replaceFirst('Exception: ', '')}');
         }
       }
     }
@@ -673,6 +768,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       updateSheet!(() {
         listening = true;
         transcript = '';
+        voiceActions = [];
         answer = '';
         speechNotice = '';
         commandSubmitted = false;
@@ -891,6 +987,26 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                           ),
                         ],
                       ),
+                    ),
+                  ],
+                  if (voiceActions.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final action in voiceActions)
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: action['type'] == 'api' ? mint : Colors.white.withOpacity(.14),
+                              foregroundColor: action['type'] == 'api' ? darkTeal : Colors.white,
+                            ),
+                            onPressed: () => runVoiceAction(context, action),
+                            icon: Icon(action['type'] == 'api' ? Icons.check_circle_outline_rounded : Icons.open_in_new_rounded, size: 16),
+                            label: Text(action['label']?.toString() ?? 'Open', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700)),
+                          ),
+                      ],
                     ),
                   ],
                   if (speechNotice.isNotEmpty) ...[
@@ -1544,9 +1660,13 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       bottom: 14,
       child: SafeArea(
         top: false,
+        // Round 18: centred and narrower, matching the centred layout.
+        child: Center(
+        child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
         child: Container(
           height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: Colors.black.withOpacity(.72),
             borderRadius: BorderRadius.circular(24),
@@ -1587,6 +1707,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
               ),
             ],
           ),
+        ),
+        ),
         ),
       ),
     );

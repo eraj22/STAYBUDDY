@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 import '../../widgets/static_background.dart';
 import '../../api.dart';
 import '../../utils/currency.dart';
+import '../../widgets/date_month_slider.dart';
 
 class ParentFeesScreen extends StatefulWidget {
   const ParentFeesScreen({super.key});
@@ -16,6 +17,14 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
   late VideoPlayerController _videoController;
   Map<String, dynamic> _child = const {};
   List<Map<String, dynamic>> _invoices = const [];
+  // Round 18: day-wise slider; filters invoices by the day they were issued.
+  DateTime _sliderMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  int? _sliderDay;
+  bool _sliderSet = false;
+  DateTime? _issued(Map<String, dynamic> invoice) =>
+      DateTime.tryParse(invoice['created_at']?.toString() ?? '')?.toLocal();
+  List<Map<String, dynamic>> get _shownInvoices =>
+      _invoices.where((invoice) => DateMonthSlider.matches(_issued(invoice), _sliderMonth, _sliderDay)).toList();
 
   static const Color background = Color(0xFF063E40);
   static const Color darkTeal = Color(0xFF074F51);
@@ -46,6 +55,12 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
       setState(() {
         _child = child;
         _invoices = invoices.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+        // Start on the month of the latest invoice so it is visible.
+        if (!_sliderSet && _invoices.isNotEmpty) {
+          final latest = _issued(_invoices.first);
+          if (latest != null) _sliderMonth = DateTime(latest.year, latest.month);
+          _sliderSet = true;
+        }
       });
     } catch (_) {}
   }
@@ -67,7 +82,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
     final suffix = date.hour >= 12 ? 'PM' : 'AM';
     return '$dateLabel • $hour:${date.minute.toString().padLeft(2, '0')} $suffix';
   }
-  Map<String, dynamic>? get _currentInvoice => _invoices.isEmpty ? null : _invoices.first;
+  Map<String, dynamic>? get _currentInvoice => _shownInvoices.isEmpty ? null : _shownInvoices.first;
   double get _totalInvoiced => _invoices.fold(0, (sum, invoice) => sum + _amount(invoice['amount']));
   double get _totalPaid => _invoices.fold(0, (sum, invoice) => sum + _amount(invoice['paid_amount']));
   double get _totalOutstanding => _invoices.fold(0, (sum, invoice) => sum + _amount(invoice['remaining_amount']));
@@ -116,6 +131,22 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildFeeSummary(),
+
+                            const SizedBox(height: 20),
+
+                            DateMonthSlider(
+                              month: _sliderMonth,
+                              day: _sliderDay,
+                              helpText: 'Choose an invoice date',
+                              markedDays: {
+                                for (final invoice in _invoices)
+                                  if (DateMonthSlider.matches(_issued(invoice), _sliderMonth, null)) _issued(invoice)!.day,
+                              },
+                              onChanged: (month, day) => setState(() {
+                                _sliderMonth = month;
+                                _sliderDay = day;
+                              }),
+                            ),
 
                             const SizedBox(height: 20),
 
@@ -373,7 +404,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
 
   Widget _buildCurrentFeeCard() {
     final invoice = _currentInvoice;
-    if (invoice == null) return _glassCard(child: Text('No rent invoice has been issued for this student yet.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
+    if (invoice == null) return _glassCard(child: Text(_invoices.isEmpty ? 'No rent invoice has been issued for this student yet.' : 'No rent invoice was issued on the chosen date.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
     final paid = _amount(invoice['paid_amount']);
     final remaining = _amount(invoice['remaining_amount']);
     final settled = remaining <= 0 && paid > 0;
@@ -463,10 +494,11 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
   }
 
   Widget _paymentHistoryCard() {
-    if (_invoices.isEmpty) return _glassCard(child: Text('No rent invoices have been issued yet.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
+    final shown = _shownInvoices;
+    if (shown.isEmpty) return _glassCard(child: Text(_invoices.isEmpty ? 'No rent invoices have been issued yet.' : 'No rent invoices were issued on the chosen date.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
     return _glassCard(
-      child: Column(children: List.generate(_invoices.length, (index) {
-        final invoice = _invoices[index];
+      child: Column(children: List.generate(shown.length, (index) {
+        final invoice = shown[index];
         final paid = _amount(invoice['paid_amount']);
         final remaining = _amount(invoice['remaining_amount']);
         final isPaid = paid > 0 && remaining <= 0;

@@ -1265,9 +1265,11 @@ class Api {
     );
   }
 
-  Future<Map<String, dynamic>> getOwnerReports() async {
+  Future<Map<String, dynamic>> getOwnerReports({String? range}) async {
     final response = await http.get(
-      Uri.parse('$_base/api/owner/reports'),
+      Uri.parse('$_base/api/owner/reports').replace(
+        queryParameters: range == null ? null : {'range': range},
+      ),
       headers: await _authHeaders(),
     );
 

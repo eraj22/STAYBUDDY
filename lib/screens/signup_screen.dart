@@ -190,8 +190,11 @@ class _SignupScreenState extends State<SignupScreen>
                 // Keep the form card directly below the welcome message.
                 const SizedBox(height: 28),
 
-                // Bottom sheet
-                Center(
+                // Round 18: the form sits below the headline, centred, and
+                // scrolls inside the remaining space instead of overlapping it.
+                Expanded(
+                  child: Align(
+                  alignment: Alignment.topCenter,
                   child: SizedBox(
                     width: ResponsiveShell.isWebPreview(context)
                         ? 440
@@ -359,6 +362,7 @@ class _SignupScreenState extends State<SignupScreen>
                     ),
                   ),
                 ),
+                ),
               ],
             ),
           ),
@@ -371,7 +375,7 @@ class _SignupScreenState extends State<SignupScreen>
   /// On wide windows the title sits to its left, so it can move further up.
   double _webLift(BuildContext context) {
     if (!ResponsiveShell.isWebPreview(context)) return 0;
-    return MediaQuery.sizeOf(context).width >= 1150 ? -150 : 0;
+    return 0;
   }
 
   Widget _genderChip(String value, String label, IconData icon) {

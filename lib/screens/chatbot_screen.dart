@@ -686,7 +686,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   Widget _emptyChat() {
     final suggestions = switch (_role) {
       'warden' => ['How many students are present today?', 'Show pending attendance appeals', 'Show the booking queue'],
-      'owner' => ['How many residents are in my hostels?', 'Show my fee summary', 'Enable attendance for my hostel'],
+      'owner' => ['How many residents are in my hostels?', 'Show my fee summary'],
       'parent' => ["When is my child's next fee due?", "Show my child's attendance", 'Notify me when my child returns'],
       _ => ['How do I book a hostel?', 'Show my due payments', 'What is my attendance status?'],
     };

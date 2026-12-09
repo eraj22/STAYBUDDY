@@ -26,7 +26,6 @@ import 'student_bed_availability_screen.dart';
 import 'student_chats_screen.dart';
 import 'student_roommate_search_screen.dart';
 import 'chatbot_screen.dart';
-import 'student_features/student_emergency_screen.dart';
 import 'student_features/student_search_screen.dart';
 import 'student_features/leave_hostel_screen.dart';
 import 'student_hostel_access_screen.dart';
@@ -303,7 +302,9 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
             const SizedBox(height: 2),
             Text('Alert your warden and parent', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.82), fontSize: 11)),
           ])),
-          const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
+          _sendingEmergency
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.send_rounded, color: Colors.white, size: 18),
         ]),
       ),
     ),
@@ -454,10 +455,41 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
     ])));
   Widget _drawerTile(IconData icon, String label, VoidCallback onTap, {bool smart = false}) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Material(color: const Color(0xB0003030), borderRadius: BorderRadius.circular(15), child: InkWell(onTap: () { Navigator.pop(context); onTap(); }, borderRadius: BorderRadius.circular(15), child: Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14), decoration: BoxDecoration(border: Border.all(color: smart ? const Color(0xFF25807B) : const Color(0xFF15514E)), borderRadius: BorderRadius.circular(15)), child: Row(children: [Icon(icon, color: smart ? AppTheme.tealMint : const Color(0xFFBED3D0), size: 21), const SizedBox(width: 14), Expanded(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: smart ? AppTheme.tealMint : Colors.white, fontSize: 13, fontWeight: FontWeight.w700)))])))));
 
-  void _openEmergency() => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const StudentEmergencyScreen()),
+  // Round 18: one tap sends the alert straight to the parent(s) and warden(s);
+  // there is no separate emergency screen any more.
+  bool _sendingEmergency = false;
+  Future<void> _openEmergency() async {
+    if (_sendingEmergency) return;
+    setState(() => _sendingEmergency = true);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sending emergency alert…'), duration: Duration(seconds: 2)));
+    Position? position;
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.whileInUse || permission == LocationPermission.always) {
+        position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high, timeLimit: const Duration(seconds: 5));
+      }
+    } catch (_) {
+      // Never delay an emergency because location is unavailable.
+    }
+    try {
+      await Api().createStudentEmergency(
+        latitude: position?.latitude,
+        longitude: position?.longitude,
+        accuracyMeters: position?.accuracy,
       );
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          backgroundColor: Color(0xFFB3261E),
+          content: Text('Emergency alert sent to your parent and warden.'),
+        ));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => _sendingEmergency = false);
+    }
+  }
 
   // ignore: unused_element
   Future<void> _confirmEmergency() async {

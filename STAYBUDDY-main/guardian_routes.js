@@ -29,7 +29,16 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
 
   async function guardiansOf(studentId) {
     const r = await pool.query(
-      `SELECT l.id AS link_id, l.parent_user_id, l.status, l.relation, l.is_primary, l.accepted_at, l.created_at,
+      `SELECT l.id AS link_id, l.parent_user_id, l.status,
+              -- A generic "guardian" link shows the relation given on the student's
+              -- records (guardian list or booking form) when there is one.
+              COALESCE(NULLIF(CASE WHEN LOWER(l.relation)='guardian' THEN NULL ELSE l.relation END,''),
+                (SELECT sg.relation FROM student_guardians sg WHERE sg.student_user_id=l.student_user_id
+                   AND (LOWER(sg.email)=LOWER(COALESCE(pp.personal_email,u.email)) OR regexp_replace(sg.phone,'\\D','','g')=regexp_replace(COALESCE(pp.phone,u.phone,''),'\\D','','g')) LIMIT 1),
+                (SELECT ba.parent_relation FROM booking_applications ba JOIN bookings b ON b.id=ba.booking_id
+                   WHERE b.user_id=l.student_user_id AND LOWER(ba.parent_name)=LOWER(u.name) ORDER BY b.id DESC LIMIT 1),
+                l.relation) AS relation,
+              l.is_primary, l.accepted_at, l.created_at,
               u.name, u.email AS login_email, COALESCE(pp.phone, u.phone) AS phone, pp.personal_email, pp.cnic,
               (SELECT COUNT(*)::int FROM parent_student_links o WHERE o.parent_user_id=l.parent_user_id AND o.status='active') AS linked_students
          FROM parent_student_links l JOIN users u ON u.id=l.parent_user_id LEFT JOIN parent_profiles pp ON pp.parent_user_id=u.id
@@ -82,9 +91,13 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
     const name = String(req.body?.name || "").trim();
     const email = cleanEmail(req.body?.email);
     const phone = String(req.body?.phone || "").trim() || null;
-    const cnic = String(req.body?.cnic || "").trim() || null;
-    const relation = RELATIONS.includes(String(req.body?.relation || "").toLowerCase()) ? String(req.body.relation).toLowerCase() : "guardian";
+    const cnic = String(req.body?.cnic || "").replace(/\D/g, "") || null;
+    // Round 18: "Other" relations are typed in; letters and spaces only.
+    const typed = String(req.body?.relation || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const relation = RELATIONS.includes(typed) && typed !== "other" ? typed : /^[a-z][a-z ]{1,39}$/.test(typed) && typed !== "other" ? typed : null;
     if (!name || name.length > 120 || !validEmail(email)) return res.status(400).json({ error: "Guardian name and a valid email are required" });
+    if (!relation) return res.status(400).json({ error: "Enter the relation with the student using letters only" });
+    if (!cnic || !/^\d{13}$/.test(cnic)) return res.status(400).json({ error: "Guardian CNIC must be exactly 13 digits" });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -174,7 +187,7 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
     const relation = req.user.role === "owner" ? "hostel_owners" : "warden_assignments";
     const column = req.user.role === "owner" ? "owner_user_id" : "warden_user_id";
     const r = await pool.query(
-      `SELECT DISTINCT ON (u.id) u.id, u.name, u.email, u.phone, h.name AS hostel_name, rm.room_number,
+      `SELECT DISTINCT ON (u.id) u.id, u.name, u.email, u.phone, h.name AS hostel_name, rm.room_number, rm.floor_label, b.bed_number,
               (SELECT COUNT(*)::int FROM parent_student_links l WHERE l.student_user_id=u.id AND l.status='active') AS guardian_count
          FROM bookings b JOIN ${relation} x ON x.hostel_id=b.hostel_id AND x.${column}=$1
          JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id LEFT JOIN rooms rm ON rm.id=b.room_id

@@ -201,6 +201,11 @@ class _LeaveHostelScreenState extends State<LeaveHostelScreen> {
                         Text('Reason: ${r['reason'] ?? ''}', style: _text(14, color: const Color(0xFFD6ECE9))),
                         if ((r['review_note'] ?? '').toString().isNotEmpty)
                           Text('Warden: ${r['review_note']}', style: _text(14, color: const Color(0xFFD6ECE9))),
+                        // Round 18: when it was sent and reviewed.
+                        const SizedBox(height: 6),
+                        Text('Requested: ${fmtDate(r['created_at'], time: true)}', style: _text(12, color: const Color(0xFFA9CFC9))),
+                        if (r['reviewed_at'] != null)
+                          Text('Reviewed: ${fmtDate(r['reviewed_at'], time: true)}', style: _text(12, color: const Color(0xFFA9CFC9))),
                       ]),
                     ),
                   )),
