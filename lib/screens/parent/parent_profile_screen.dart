@@ -19,7 +19,7 @@ class ParentProfileScreen extends StatefulWidget {
 class _ParentProfileScreenState
     extends State<ParentProfileScreen> {
   late VideoPlayerController _videoController;
-  String parentName = 'Parent';
+  String parentName = 'Guardian';
   String parentEmail = '';
   String parentPhone = '';
   String parentRelation = '';
@@ -68,7 +68,7 @@ class _ParentProfileScreenState
       }
       if (!mounted) return;
       setState(() {
-        parentName = user['name']?.toString().trim().isNotEmpty == true ? user['name'].toString() : 'Parent';
+        parentName = user['name']?.toString().trim().isNotEmpty == true ? user['name'].toString() : 'Guardian';
         parentEmail = user['personal_email']?.toString().trim() ?? '';
         parentPhone = user['phone']?.toString().trim() ?? '';
         parentRelation = user['relation']?.toString().trim() ?? '';
@@ -112,7 +112,7 @@ class _ParentProfileScreenState
             ),
           ),
           content: Text(
-            'Are you sure you want to logout from your Parent account?',
+            'Are you sure you want to logout from your Guardian account?',
             style: GoogleFonts.dmSans(
               color: Colors.white60,
               fontSize: 12,
@@ -202,7 +202,7 @@ class _ParentProfileScreenState
             ),
             const SizedBox(height: 16),
             Text(
-              'Personal Email (optional)',
+              'Personal Email',
               style: GoogleFonts.dmSans(
                 color: Colors.white70,
                 fontSize: 11,
@@ -318,7 +318,7 @@ class _ParentProfileScreenState
               final email = emailController.text.trim();
               final phone = phoneController.text.trim();
               final cnic = cnicController.text.trim();
-              final emailOk = email.isEmpty || RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+              final emailOk = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
               if (name.length < 2 ||
                   !RegExp(r'^03\d{9}$').hasMatch(phone) ||
                   selectedRelation.isEmpty ||
@@ -326,7 +326,7 @@ class _ParentProfileScreenState
                   !emailOk) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Enter a name, valid 03XXXXXXXXX phone, relation and 13-digit CNIC. Personal email is optional.'),
+                    content: Text('Enter a name, valid 03XXXXXXXXX phone, relation and 13-digit CNIC and a valid personal email.'),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -406,7 +406,7 @@ class _ParentProfileScreenState
 
                             _sectionTitle(
                               'Account Information',
-                              'Your registered Parent account details',
+                              'Your registered Guardian account details',
                             ),
 
                             const SizedBox(height: 12),
@@ -428,7 +428,7 @@ class _ParentProfileScreenState
 
                             _sectionTitle(
                               _children.length > 1 ? 'Linked Children (${_children.length})' : 'Linked Child',
-                              'Students connected with this account, in any hostel',
+                              'Residents connected with this account, in any hostel',
                             ),
 
                             const SizedBox(height: 12),
@@ -576,7 +576,7 @@ class _ParentProfileScreenState
           const SizedBox(height: 4),
 
           Text(
-            'Parent Account',
+            'Guardian Account',
             style: GoogleFonts.dmSans(
               color: mint,
               fontSize: 12,
@@ -656,7 +656,7 @@ class _ParentProfileScreenState
         children: [
           _ProfileInfoRow(
             icon: Icons.person_outline_rounded,
-            label: 'Parent Name',
+            label: 'Guardian Name',
             value: parentName,
           ),
           _ProfileInfoRow(
@@ -668,7 +668,7 @@ class _ParentProfileScreenState
           ),
           _ProfileInfoRow(
             icon: Icons.email_outlined,
-            label: 'Personal Email (optional)',
+            label: 'Personal Email',
             value: parentEmail.isEmpty ? 'Not added' : parentEmail,
           ),
           _ProfileInfoRow(
@@ -726,7 +726,7 @@ class _ParentProfileScreenState
                   CrossAxisAlignment.start,
               children: [
                 Text(
-                  child['name']?.toString() ?? 'No linked student',
+                  child['name']?.toString() ?? 'No linked resident',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
@@ -776,7 +776,7 @@ class _ParentProfileScreenState
           _settingsItem(
             icon: Icons.lock_outline_rounded,
             title: 'Change Password',
-            subtitle: 'Update your Parent account password',
+            subtitle: 'Update your Guardian account password',
             onTap: () => showChangePasswordDialog(context),
           ),
 

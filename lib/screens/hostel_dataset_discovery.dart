@@ -2646,11 +2646,7 @@ class _BottomPanel extends StatelessWidget {
                   icon: Icons.route_rounded,
                   onTap: onDistance,
                 ),
-                _FilterChip(
-                  label: 'Type',
-                  icon: Icons.wc_rounded,
-                  onTap: onHostelType,
-                ),
+                // Round 19c: no Girls/Boys filter; gender is chosen at sign-up.
                 _FilterChip(
                   label: 'Budget',
                   icon: Icons.payments_outlined,

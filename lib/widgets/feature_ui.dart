@@ -173,7 +173,9 @@ String fmtDate(dynamic value, {bool time = false}) {
 String titleCase(dynamic value) {
   final text = (value ?? '').toString().replaceAll('_', ' ').trim();
   if (text.isEmpty) return '—';
-  return text.split(' ').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
+  // Round 19: role words are shown as Resident / Guardian.
+  const roleWords = {'student': 'resident', 'students': 'residents', 'parent': 'guardian', 'parents': 'guardians'};
+  return text.split(' ').map((w) => roleWords[w.toLowerCase()] ?? w).map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
 }
 
 int? asInt(dynamic v) => v == null ? null : (v is int ? v : int.tryParse(v.toString()) ?? double.tryParse(v.toString())?.toInt());

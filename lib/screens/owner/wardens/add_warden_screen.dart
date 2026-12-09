@@ -63,15 +63,15 @@ class _AddWardenScreenState
 
   final Map<String, bool>
       _permissions = {
-    'Manage students': true,
+    'Manage residents': true,
     'View complaints': true,
     'Update attendance': true,
     'Post announcements': true,
     'Manage room allocation': true,
-    'View student & parent details': true,
+    'View resident & guardian details': true,
     'Assign penalties': true,
     'Update cleaning schedule': true,
-    'Chat with parents & students': true,
+    'Chat with guardians & residents': true,
   };
 
   @override

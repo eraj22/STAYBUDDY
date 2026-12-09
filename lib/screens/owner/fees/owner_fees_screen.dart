@@ -109,7 +109,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${record['student_name'] ?? 'Student'}', style: GoogleFonts.dmSans(color: const Color(0xFFD7E7E4), fontSize: 14)),
+              Text('${record['student_name'] ?? 'Resident'}', style: GoogleFonts.dmSans(color: const Color(0xFFD7E7E4), fontSize: 14)),
               const SizedBox(height: 16),
               Text('Amount (PKR)', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
@@ -333,7 +333,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                               ),
                             ),
                             Text(
-                              'Monthly student rent register',
+                              'Monthly resident rent register',
                               style: GoogleFonts.dmSans(
                                 color: Colors.white54,
                                 fontSize: 9,
@@ -374,7 +374,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                   Padding(
                     padding: const EdgeInsets.all(30),
                     child: Text(
-                      'No registered students found for this hostel.',
+                      'No registered residents found for this hostel.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.dmSans(color: Colors.white70),
                     ),
@@ -425,7 +425,7 @@ class _OwnerFeesScreenState extends State<OwnerFeesScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      record['student_name']?.toString() ?? 'Student',
+                      record['student_name']?.toString() ?? 'Resident',
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,

@@ -38,7 +38,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
   final _guardianPhoneCtrl = TextEditingController();
   final _guardianEmailCtrl = TextEditingController();
   final _guardianCnicCtrl = TextEditingController();
-  final _guardianRelationCtrl = TextEditingController(text: 'Parent');
+  final _guardianRelationCtrl = TextEditingController(text: 'Guardian');
   final List<_GuardianForm> _additionalGuardians = [];
 
   final _monthlyFeeCtrl = TextEditingController(text: '15000');
@@ -108,7 +108,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
     final city = _cityCtrl.text.trim();
 
     if (name.isEmpty || phone.isEmpty || cnic.isEmpty || city.isEmpty) {
-      _showError('Please fill all student information.');
+      _showError('Please fill all resident information.');
       return false;
     }
 
@@ -117,13 +117,13 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
     );
 
     if (email.isEmpty || !emailRegex.hasMatch(email)) {
-      _showError('Please enter a valid student email address.');
+      _showError('Please enter a valid resident email address.');
       return false;
     }
 
     if (phone.length != 11 || !phone.startsWith('03')) {
       _showError(
-        'Student phone number must contain 11 digits and start with 03.',
+        'Resident phone number must contain 11 digits and start with 03.',
       );
       return false;
     }
@@ -147,7 +147,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
     }
 
     if (!RegExp(r'^[A-Za-z][A-Za-z ]{1,39}$').hasMatch(relation)) {
-      _showError('Relation with student must contain letters only (no numbers).');
+      _showError('Relation with resident must contain letters only (no numbers).');
       return false;
     }
 
@@ -165,12 +165,13 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
     final email = _guardianEmailCtrl.text.trim();
 
-    if (email.isNotEmpty) {
+    // Round 19: the guardian email is required.
+    {
       final emailRegex = RegExp(
         r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
       );
 
-      if (!emailRegex.hasMatch(email)) {
+      if (email.isEmpty || !emailRegex.hasMatch(email)) {
         _showError('Please enter a valid guardian email address.');
         return false;
       }
@@ -186,7 +187,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         return false;
       }
       if (!RegExp(r'^[A-Za-z][A-Za-z ]{1,39}$').hasMatch(guardian.relation.text.trim())) {
-        _showError('Relation with student must contain letters only (no numbers).');
+        _showError('Relation with resident must contain letters only (no numbers).');
         return false;
       }
       if (!RegExp(r'^\d{13}$').hasMatch(guardian.cnic.text.trim())) {
@@ -385,7 +386,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
     context: context,
     useRootNavigator: false,
     builder: (context) => AlertDialog(
-      title: const Text('Student login created'),
+      title: const Text('Resident login created'),
       content: SelectableText(
         'Username: ${response['login_username'] ?? _emailCtrl.text.trim()}\nTemporary password: ${response['temp_password'] ?? ''}\n\nPlease share these securely with the student.',
       ),
@@ -560,7 +561,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
   String get _stepTitle {
     switch (_currentStep) {
       case 0:
-        return 'Student Information';
+        return 'Resident Information';
       case 1:
         return 'Guardian Details';
       case 2:
@@ -573,13 +574,13 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
   String get _stepSubtitle {
     switch (_currentStep) {
       case 0:
-        return 'Enter the student\'s basic information';
+        return 'Enter the resident\'s basic information';
       case 1:
-        return 'Add parent or guardian contact details';
+        return 'Add guardian contact details';
       case 2:
         return 'Assign an available room and bed';
       default:
-        return 'Review everything before adding the student';
+        return 'Review everything before adding the resident';
     }
   }
 
@@ -592,7 +593,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
       children: [
         _introCard(
           icon: Icons.person_add_alt_1_rounded,
-          title: 'Student profile',
+          title: 'Resident profile',
           subtitle:
               'This information will appear across hostel management records.',
         ),
@@ -616,7 +617,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         _field(
           controller: _emailCtrl,
           label: 'Email',
-          hint: 'student@example.com',
+          hint: 'resident@example.com',
           icon: Icons.email_outlined,
           keyboardType: TextInputType.emailAddress,
         ),
@@ -684,7 +685,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         _field(
           controller: _guardianNameCtrl,
           label: 'Guardian name',
-          hint: 'Parent or guardian full name',
+          hint: 'Guardian full name',
           icon: Icons.person_outline_rounded,
           capitalization: TextCapitalization.words,
         ),
@@ -707,7 +708,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
         _field(
           controller: _guardianRelationCtrl,
-          label: 'Relation with student',
+          label: 'Relation with resident',
           hint: 'e.g. Mother, Father, Sister, Guardian',
           formatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')),
@@ -736,7 +737,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         _field(
           controller: _guardianEmailCtrl,
           label: 'Guardian email',
-          hint: 'Optional',
+          hint: 'guardian@example.com',
           icon: Icons.email_outlined,
           keyboardType: TextInputType.emailAddress,
         ),
@@ -796,7 +797,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         const SizedBox(height: 12),
         _field(
           controller: guardian.relation,
-          label: 'Relation with student',
+          label: 'Relation with resident',
           hint: 'e.g. Uncle, Aunt, Guardian',
           formatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')),
@@ -822,8 +823,8 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
         _field(
           controller: guardian.email,
-          label: 'Guardian email (optional)',
-          hint: 'Optional',
+          label: 'Guardian email',
+          hint: 'guardian@example.com',
           icon: Icons.email_outlined,
           keyboardType: TextInputType.emailAddress,
         ),
@@ -846,7 +847,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           icon: Icons.bed_rounded,
           title: 'Accommodation',
           subtitle:
-              'Choose the room and bed that will be assigned to this student.',
+              'Choose the room and bed that will be assigned to this resident.',
         ),
 
         const SizedBox(height: 20),
@@ -1084,13 +1085,13 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           icon: Icons.fact_check_rounded,
           title: 'Almost done',
           subtitle:
-              'Review the student information before creating the record.',
+              'Review the resident information before creating the record.',
         ),
 
         const SizedBox(height: 20),
 
         _reviewSection(
-          title: 'Student',
+          title: 'Resident',
           icon: Icons.person_outline_rounded,
           children: [
             _reviewRow('Name', _valueOrDash(_nameCtrl.text)),
@@ -1136,8 +1137,8 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
         _switchCard(
           icon: Icons.password_rounded,
-          title: 'Generate student credentials',
-          subtitle: 'Prepare a StayBuddy login account for this student.',
+          title: 'Generate resident credentials',
+          subtitle: 'Prepare a StayBuddy login account for this resident.',
           value: _createStudentLogin,
           onChanged: (value) {
             setState(() {
@@ -1150,8 +1151,8 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
 
         _switchCard(
           icon: Icons.family_restroom_rounded,
-          title: 'Prepare parent invitation',
-          subtitle: 'Create parent access after the student record is created.',
+          title: 'Prepare guardian invitation',
+          subtitle: 'Create guardian access after the resident record is created.',
           value: _createParentLogin,
           onChanged: (value) {
             setState(() {
@@ -1176,7 +1177,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'For now this screen saves the student to the local UI only. '
+                  'For now this screen saves the resident to the local UI only. '
                   'Later we will connect the same form to your backend API.',
                   style: GoogleFonts.dmSans(
                     fontSize: 11,
@@ -1609,7 +1610,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
                           children: [
                             Text(
                               _currentStep == _totalSteps - 1
-                                  ? 'Create Student'
+                                  ? 'Create Resident'
                                   : 'Continue',
                               style: GoogleFonts.dmSans(
                                 fontSize: 14,
@@ -1682,7 +1683,6 @@ class _GuardianForm {
       relation.text.trim().isNotEmpty;
   bool get validPhone => RegExp(r'^03\d{9}$').hasMatch(phone.text.trim());
   bool get validEmail =>
-      email.text.trim().isEmpty ||
       RegExp(
         r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
       ).hasMatch(email.text.trim());

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../theme.dart';
@@ -140,7 +141,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       setState(() {
         _role = role;
         _loading = false;
-        _error = 'Sign in as a student, parent, warden, or owner to use your personal assistant.';
+        _error = 'Sign in as a resident, guardian, warden, or owner to use your personal assistant.';
       });
       return;
     }
@@ -328,8 +329,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       final password = result['temporary_password']?.toString();
       final done = action['success_message']?.toString() ?? 'Done.';
       if (password != null && password.isNotEmpty) {
-        await _showResult(done, 'Hostel access password for ${result['student_name'] ?? 'the student'}:', password,
-            'Share it with the student privately. They use it in My Bookings to pick a bed.');
+        await _showResult(done, 'Hostel access password for ${result['student_name'] ?? 'the resident'}:', password,
+            'Share it with the resident privately. They use it in My Bookings to pick a bed.');
       } else {
         _showSuccess(done);
       }
@@ -685,7 +686,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   Widget _emptyChat() {
     final suggestions = switch (_role) {
-      'warden' => ['How many students are present today?', 'Show pending attendance appeals', 'Show the booking queue'],
+      'warden' => ['How many residents are present today?', 'Show pending attendance appeals', 'Show the booking queue'],
       'owner' => ['How many residents are in my hostels?', 'Show my fee summary'],
       'parent' => ["When is my child's next fee due?", "Show my child's attendance", 'Notify me when my child returns'],
       _ => ['How do I book a hostel?', 'Show my due payments', 'What is my attendance status?'],
@@ -752,6 +753,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     final metadata = message['metadata'] is Map ? Map<String, dynamic>.from(message['metadata'] as Map) : <String, dynamic>{};
     final allActions = (metadata['actions'] as List? ?? const []).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
     final actions = allActions.where((item) => item['type'] == 'api').toList();
+    // Round 19c: call buttons open the phone dialer.
+    final calls = allActions.where((item) => item['type'] == 'call' && (item['phone']?.toString().isNotEmpty ?? false)).take(2).toList();
     final seenTargets = <String>{};
     final screens = allActions
         .where((item) => item['type'] == 'navigate' && _canOpen(item) && seenTargets.add('${item['target']}:${item['hostel_id'] ?? ''}'))
@@ -803,6 +806,19 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   : OutlinedButton.styleFrom(foregroundColor: Colors.white, backgroundColor: AppTheme.teal.withOpacity(.55), side: const BorderSide(color: AppTheme.tealMint)),
               icon: const Icon(Icons.verified_user_outlined, size: 16),
               label: Text(action['label']?.toString() ?? 'Confirm action'),
+            )).toList()),
+          ],
+          if (assistant && calls.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: calls.map((action) => FilledButton.icon(
+              onPressed: () async {
+                final uri = Uri(scheme: 'tel', path: action['phone'].toString());
+                final ok = await launchUrl(uri);
+                if (!ok && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Call ${action['phone']} from your phone.')));
+              },
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.teal, foregroundColor: Colors.white),
+              icon: const Icon(Icons.call_rounded, size: 16),
+              label: Text(action['label']?.toString() ?? 'Call'),
             )).toList()),
           ],
           if (assistant && screens.isNotEmpty) ...[

@@ -236,14 +236,14 @@ class _StaffCnicDocumentsPanelState extends State<StaffCnicDocumentsPanel> {
             .map((p) => Map<String, dynamic>.from(p))
             .toList();
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _row(student, 'Student'),
+          _row(student, 'Resident'),
           if (parents.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('No parent account is linked yet, so there is no parent CNIC.', style: GoogleFonts.dmSans(fontSize: 12, color: muted)),
+              child: Text('No guardian account is linked yet, so there is no guardian CNIC.', style: GoogleFonts.dmSans(fontSize: 12, color: muted)),
             )
           else
-            ...parents.map((p) => _row(p, (p['relation']?.toString().trim().isNotEmpty ?? false) ? 'Parent (${p['relation']})' : 'Parent')),
+            ...parents.map((p) => _row(p, (p['relation']?.toString().trim().isNotEmpty ?? false) ? 'Guardian (${p['relation']})' : 'Parent')),
         ]);
       },
     );

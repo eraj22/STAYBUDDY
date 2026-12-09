@@ -2,6 +2,7 @@ import 'dart:async';
 import 'notifications_inbox_screen.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../widgets/assistant_icon_button.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -54,12 +55,43 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
   List<dynamic> _complaints = const [];
   List<dynamic> _attendanceItems = const [];
 
-  int get _hostelId => int.tryParse(widget.assignment['hostel_id'].toString()) ?? 0;
-  String get _hostelName => widget.assignment['hostel_name']?.toString() ?? 'My Hostel';
-  String get _studentName => _profile['name']?.toString().trim().isNotEmpty == true ? _profile['name'].toString() : 'Student';
+  // Round 19: the room is re-read from the server so a room change made by
+  // the warden or owner shows up without signing out.
+  Map<String, dynamic>? _liveAssignment;
+  Timer? _assignmentTimer;
+  Map<String, dynamic> get _assignment => _liveAssignment ?? widget.assignment;
+
+  Future<void> _refreshAssignment() async {
+    try {
+      final access = await Api().getStudentAccess();
+      final list = (access['assignments'] is List ? access['assignments'] as List : const []).whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+      if (list.isEmpty || !mounted) return;
+      final current = list.firstWhere((m) => '${m['booking_id']}' == '${widget.assignment['booking_id']}', orElse: () => list.first);
+      final old = _assignment;
+      if ('${old['room_id']}|${old['bed_number']}|${old['room_number']}|${old['floor_label']}' !=
+          '${current['room_id']}|${current['bed_number']}|${current['room_number']}|${current['floor_label']}' || _liveAssignment == null) {
+        setState(() => _liveAssignment = current);
+      }
+    } catch (_) {}
+  }
 
   @override
-  void initState() { super.initState(); _loadDashboard(); _loadUnreadCount(); }
+  void dispose() {
+    _assignmentTimer?.cancel();
+    super.dispose();
+  }
+
+  int get _hostelId => int.tryParse(_assignment['hostel_id'].toString()) ?? 0;
+  String get _hostelName => _assignment['hostel_name']?.toString() ?? 'My Hostel';
+  String get _studentName => _profile['name']?.toString().trim().isNotEmpty == true ? _profile['name'].toString() : 'Resident';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+    _loadUnreadCount();
+    _assignmentTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshAssignment());
+  }
 
   int _unreadNotifications = 0;
 
@@ -76,6 +108,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
   Future<void> _loadDashboard() async {
     if (mounted) setState(() { _loading = true; _loadError = null; });
     try {
+      unawaited(_refreshAssignment());
       final data = await Future.wait([
         _safe(Api().getStudentProfile()), _safe(Api().getComplaints()),
         _safe(Api().getStudentAttendanceEvents(hostelId: _hostelId)),
@@ -144,7 +177,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.verified_user_rounded, color: AppTheme.tealMint, size: 16),
                   const SizedBox(width: 7),
-                  Text('Student Portal', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                  Text('Resident Portal', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
                 ]),
               )))),
             const SizedBox(width: 8),
@@ -190,7 +223,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
         if (_needsRoom) ...[const SizedBox(height: 24), _chooseRoomCard()],
         const SizedBox(height: 31), _residentStatusAndEmergency(),
         const SizedBox(height: 30), _section('Today at your hostel', 'Your live resident overview'), const SizedBox(height: 15), _liveStats(),
-        const SizedBox(height: 30), _section('Quick access', 'Open the hostel tools you use most'), const SizedBox(height: 14), _quickAccess(),
+        const SizedBox(height: 30), Row(children: [Expanded(child: _section('Quick access', 'Open the hostel tools you use most')), const AssistantIconButton(tooltip: 'Ask about your stay')]), const SizedBox(height: 14), _quickAccess(),
           ]),
         ),
       ),
@@ -198,11 +231,11 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
   );
 
   /// Joined with the hostel password but no bed chosen yet.
-  bool get _needsRoom => widget.assignment['room_id'] == null && !_roomChosen;
+  bool get _needsRoom => _assignment['room_id'] == null && !_roomChosen;
   bool _roomChosen = false;
 
   Future<void> _chooseRoom() async {
-    final bookingId = int.tryParse('${widget.assignment['booking_id']}');
+    final bookingId = int.tryParse('${_assignment['booking_id']}');
     if (bookingId == null) return;
     final done = await showChooseRoomSheet(context, bookingId: bookingId, hostelId: _hostelId);
     if (!done || !mounted) return;
@@ -300,7 +333,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Emergency Alert', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
-            Text('Alert your warden and parent', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.82), fontSize: 11)),
+            Text('Alert your warden and guardian', style: GoogleFonts.dmSans(color: Colors.white.withOpacity(.82), fontSize: 11)),
           ])),
           _sendingEmergency
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
@@ -355,7 +388,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
       mainAxisSpacing: 12,
       childAspectRatio: desktop ? 1.65 : 1.08,
       children: [
-        _stat(Icons.bed_rounded, 'My room', '${widget.assignment['room_number'] ?? '—'}'),
+        _stat(Icons.bed_rounded, 'My room', '${_assignment['room_number'] ?? '—'}'),
         _stat(Icons.qr_code_scanner_rounded, 'Today scans', '$_todayScanCount'),
         _stat(Icons.receipt_long_rounded, 'Due balance', formatPkr(totals['remaining'])),
         _stat(Icons.report_problem_outlined, 'Open issues', '$issues'),
@@ -481,7 +514,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           backgroundColor: Color(0xFFB3261E),
-          content: Text('Emergency alert sent to your parent and warden.'),
+          content: Text('Emergency alert sent to your guardian and warden.'),
         ));
       }
     } catch (error) {
@@ -564,7 +597,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
               ),
               const SizedBox(height: 18),
               Text(
-                'Your linked parent will be notified so they can check on you.',
+                'Your linked guardian will be notified so they can check on you.',
                 style: GoogleFonts.dmSans(
                   color: const Color(0xFFE3F2EF),
                   fontSize: 14,
@@ -663,7 +696,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(alertPosition == null
               ? 'Emergency alert sent. The location could not be captured.'
-              : 'Emergency alert and alert-time location sent to your parent.'),
+              : 'Emergency alert and alert-time location sent to your guardian.'),
         ));
       }
     } catch (error) {
@@ -717,7 +750,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Verified resident', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
         const SizedBox(height: 3),
-        Text('${_floorDisplay(widget.assignment['floor_label'])}  ·  Room ${widget.assignment['room_number'] ?? '—'}  ·  Bed ${widget.assignment['bed_number'] ?? '—'}', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12)),
+        Text('${_floorDisplay(_assignment['floor_label'])}  ·  Room ${_assignment['room_number'] ?? '—'}  ·  Bed ${_assignment['bed_number'] ?? '—'}', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12)),
       ])),
     ]),
   );
@@ -735,7 +768,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
       }
       if (!snapshot.hasData) return const Center(child: Padding(padding: EdgeInsets.all(36), child: CircularProgressIndicator(color: AppTheme.teal)));
       final p = snapshot.data!;
-      final assignment = widget.assignment;
+      final assignment = _assignment;
       final floor = assignment['floor_label']?.toString().trim();
       final isWeb = ResponsiveShell.isWebPreview(context);
       return _sheetBody(
@@ -745,7 +778,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
             constraints: BoxConstraints(maxWidth: isWeb ? 900 : double.infinity),
             child: ListView(
               children: [
-                _recordSection('Student details', Icons.person_outline_rounded, {
+                _recordSection('Resident details', Icons.person_outline_rounded, {
                   'Name': p['name'],
                   'Email': p['personal_email'],
                   'Phone number': p['phone'],
@@ -777,7 +810,7 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
                         _personalRecords(this.context);
                       },
                       icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Edit my student details'),
+                      label: const Text('Edit my resident details'),
                     ),
                   ),
                 ),
@@ -805,8 +838,9 @@ class _StudentHostelHubScreenState extends State<StudentHostelHubScreen> {
           'Relationship': list[i]['relation'],
           'Phone number': list[i]['phone'],
           'Email': list[i]['email'],
-          if (i == 0) 'CNIC': p['parent_cnic'],
-          if (i == 0) 'City': p['parent_city'],
+          // Round 19: every guardian shows their own CNIC and city.
+          'CNIC': list[i]['cnic'] ?? (list.length == 1 ? p['parent_cnic'] : null),
+          'City': list[i]['city'] ?? (list.length == 1 ? p['parent_city'] : null),
         }),
     ];
   }
@@ -1528,7 +1562,7 @@ class _StudentChatContactsScreenState extends State<_StudentChatContactsScreen> 
   String? _error;
 
   String get _title => widget.recipientType == 'parent'
-      ? 'Chat with parent'
+      ? 'Chat with guardian'
       : 'Chat with warden';
 
   @override
@@ -1650,7 +1684,7 @@ class _StudentChatContactsScreenState extends State<_StudentChatContactsScreen> 
                                   padding: const EdgeInsets.all(24),
                                   child: Text(
                                     widget.recipientType == 'parent'
-                                        ? 'No active parent accounts are linked to your profile.'
+                                        ? 'No active guardian accounts are linked to your profile.'
                                         : 'No active wardens are registered for this hostel.',
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.dmSans(

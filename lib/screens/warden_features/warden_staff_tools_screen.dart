@@ -27,7 +27,7 @@ class _StaffMeetingRequestsScreenState extends State<StaffMeetingRequestsScreen>
     final note = await promptText(
       context,
       title: switch (status) { 'accepted' => 'Accept meeting', 'declined' => 'Decline meeting', 'completed' => 'Mark completed', _ => 'Reschedule meeting' },
-      hint: 'Note for the parent (optional)',
+      hint: 'Note for the guardian (optional)',
       required: status == 'declined',
       confirm: 'Send',
     );
@@ -39,7 +39,7 @@ class _StaffMeetingRequestsScreenState extends State<StaffMeetingRequestsScreen>
         'response_note': note,
         if (when != null) 'scheduled_for': when.toUtc().toIso8601String(),
       }),
-      success: 'Parent notified',
+      success: 'Guardian notified',
     );
     if (ok) _key.currentState?.reload();
   }
@@ -47,13 +47,13 @@ class _StaffMeetingRequestsScreenState extends State<StaffMeetingRequestsScreen>
   @override
   Widget build(BuildContext context) {
     return FeatureScaffold(
-      title: 'Parent meeting requests',
+      title: 'Guardian meeting requests',
       body: AsyncView<List<Map<String, dynamic>>>(
         key: _key,
         loader: () async => Api().listOf(await Api().getJson('/api/staff/meeting-requests'), 'meetings'),
         builder: (context, meetings, reload) {
           if (meetings.isEmpty) {
-            return ListView(children: const [EmptyState(icon: Icons.event_available_rounded, title: 'No meeting requests', message: 'Requests from parents appear here.')]);
+            return ListView(children: const [EmptyState(icon: Icons.event_available_rounded, title: 'No meeting requests', message: 'Requests from guardians appear here.')]);
           }
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -287,7 +287,7 @@ class _StaffTransportScreenState extends State<StaffTransportScreen> {
     await runAction(
       context,
       () => _api.postJsonKeyed('/api/staff/transport-assignments/${assignment['id']}/events', {'event_type': type, 'occurred_at': DateTime.now().toUtc().toIso8601String()}),
-      success: 'Parents notified: ${titleCase(type)}',
+      success: 'Guardians notified: ${titleCase(type)}',
     );
   }
 

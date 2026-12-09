@@ -574,7 +574,7 @@ class _OwnerHostelProfileScreenState extends State<OwnerHostelProfileScreen>
           _divider(),
           _infoRow(Icons.payments_rounded, 'Payment', 'Cash · Bank Transfer'),
           _divider(),
-          _infoRow(Icons.school_rounded, 'For', 'University Students'),
+          _infoRow(Icons.school_rounded, 'For', 'University Residents'),
         ],
       ),
     ]);

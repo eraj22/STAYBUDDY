@@ -109,7 +109,7 @@ class _CurfewTabState extends State<_CurfewTab> {
               style: FilledButton.styleFrom(backgroundColor: FX.button, minimumSize: const Size.fromHeight(46)),
               onPressed: _evaluating || data['curfew_enabled'] != true ? null : () => _evaluate(hostelId),
               icon: _evaluating ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.rule_rounded),
-              label: Text(data['curfew_enabled'] == true ? 'Evaluate curfew now (notify parents)' : 'Curfew rules not enabled for this hostel'),
+              label: Text(data['curfew_enabled'] == true ? 'Evaluate curfew now (notify guardians)' : 'Curfew rules not enabled for this hostel'),
             ),
             const SectionTitle('Residents'),
             ...residents.map((r) {

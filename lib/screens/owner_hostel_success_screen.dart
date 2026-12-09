@@ -290,7 +290,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
             const SizedBox(height: 8),
 
             Text(
-              'Your hostel is live: students can now find it in search and on the map.',
+              'Your hostel is live: residents can now find it in search and on the map.',
               textAlign: TextAlign.center,
               style: GoogleFonts.dmSans(
                 color: Colors.white.withOpacity(0.58),
@@ -651,7 +651,7 @@ class _OwnerHostelSuccessScreenState extends State<OwnerHostelSuccessScreen>
                 child: _achievementCard(
                   icon: Icons.map_rounded,
                   label: 'On Map',
-                  sub: 'Shown on the student map',
+                  sub: 'Shown on the resident map',
                 ),
               ),
               const SizedBox(width: 8),

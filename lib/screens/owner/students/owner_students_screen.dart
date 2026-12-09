@@ -94,7 +94,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     try {
       await Api().updateOwnerBooking(bookingId, 'rejected');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request rejected and the student\'s details deleted. The student has been notified.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Request rejected and the resident\'s details deleted. The student has been notified.')));
       await _loadStudents();
       await _loadFreeBeds();
     } catch (error) {
@@ -123,7 +123,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
             'bookingStatus': data['booking_status']?.toString() ?? '',
             'hostelId': data['hostel_id'],
             'credentialIssued': data['hostel_credential_id'] != null,
-            'name': data['name']?.toString() ?? 'Student',
+            'name': data['name']?.toString() ?? 'Resident',
             'email': personalEmail,
             'loginUsername': data['email']?.toString() ?? '',
             'phone': data['phone']?.toString() ?? '',
@@ -279,7 +279,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Could not load students',
+                      'Could not load residents',
                       style: TextStyle(color: Colors.white),
                     ),
                     const SizedBox(height: 12),
@@ -366,7 +366,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               ),
               const SizedBox(height: 22),
               Text(
-                'Students',
+                'Residents',
                 style: GoogleFonts.dmSans(
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
@@ -437,7 +437,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Student Overview',
+            'Resident Overview',
             style: GoogleFonts.dmSans(
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -539,7 +539,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           color: const Color(0xFF163E40),
         ),
         decoration: InputDecoration(
-          hintText: 'Search student, email or room...',
+          hintText: 'Search resident, email or room...',
           hintStyle: GoogleFonts.dmSans(
             color: const Color(0xFF527275),
             fontSize: 13,
@@ -669,7 +669,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       children: [
         Expanded(
           child: Text(
-            'All Students',
+            'All Residents',
             style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
@@ -881,8 +881,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                     Expanded(
                       child: Text(
                         student['parentLinked']
-                            ? 'Parent account linked'
-                            : 'Parent account not linked',
+                            ? 'Guardian account linked'
+                            : 'Guardian account not linked',
                         style: GoogleFonts.dmSans(
                           fontSize: 11,
                           color: student['parentLinked']
@@ -1011,7 +1011,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'No students found',
+            'No residents found',
             style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
@@ -1020,7 +1020,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Try changing the filters or add a new student.',
+            'Try changing the filters or add a new resident.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               fontSize: 12,
@@ -1040,7 +1040,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       elevation: 3,
       icon: const Icon(Icons.person_add_alt_1_rounded),
       label: Text(
-        'Add Student',
+        'Add Resident',
         style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       onPressed: _openAddStudent,
@@ -1063,8 +1063,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           title: const Text('Booking approved'),
           content: SelectableText(
             result['email_sent'] == true
-                ? 'The hostel password was emailed to ${student['name']}.\n\nThey tap Password on this booking in My Bookings to open your hostel\'s student portal and choose their room.\n\nPassword (for your records): $password'
-                : 'The email could not be sent, so please give ${student['name']} this hostel password yourself:\n\n$password\n\nThey tap Password on this booking in My Bookings to open your hostel\'s student portal and choose their room.',
+                ? 'The hostel password was emailed to ${student['name']}.\n\nThey tap Password on this booking in My Bookings to open your hostel\'s resident portal and choose their room.\n\nPassword (for your records): $password'
+                : 'The email could not be sent, so please give ${student['name']} this hostel password yourself:\n\n$password\n\nThey tap Password on this booking in My Bookings to open your hostel\'s resident portal and choose their room.',
           ),
           actions: [
             TextButton(
@@ -1159,7 +1159,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               children: [
                 _menuTile(
                   icon: Icons.download_outlined,
-                  title: 'Export student list',
+                  title: 'Export resident list',
                   subtitle: 'Download PDF or Excel-compatible CSV',
                   onTap: () {
                     Navigator.pop(context);
@@ -1169,7 +1169,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                 _menuTile(
                   icon: Icons.password_rounded,
                   title: 'Manage credentials',
-                  subtitle: 'Student login accounts',
+                  subtitle: 'Resident login accounts',
                   onTap: () {
                     Navigator.pop(context);
                     Navigator.push(context, MaterialPageRoute(builder: (_) => OwnerCredentialsScreen(hostelName: widget.hostelName)));
@@ -1191,9 +1191,9 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Export student list', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+            Text('Export resident list', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
             const SizedBox(height: 8),
-            Text('Includes the currently saved student, room, bed and contact records.', style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70)),
+            Text('Includes the currently saved resident, room, bed and contact records.', style: GoogleFonts.dmSans(fontSize: 11, color: Colors.white70)),
             const SizedBox(height: 16),
             ListTile(
               leading: const Icon(Icons.picture_as_pdf_outlined, color: AppTheme.tealMint),
@@ -1233,7 +1233,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     report.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4.landscape,
       build: (_) => [
-        pw.Text('${widget.hostelName} — Complete Student List', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+        pw.Text('${widget.hostelName} — Complete Resident List', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 6),
         pw.Text('Generated ${DateTime.now().toLocal()}', style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
         pw.SizedBox(height: 12),
@@ -1242,7 +1242,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           padding: const pw.EdgeInsets.all(12),
           decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(6)),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(student['name']?.toString() ?? 'Student', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+            pw.Text(student['name']?.toString() ?? 'Resident', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 8),
             pw.Wrap(spacing: 12, runSpacing: 2, children: [
               detail('Personal email', student['email']), detail('StayBuddy login', student['loginUsername']),
@@ -1270,7 +1270,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       ]),
     ]);
     await saveBytes(Uint8List.fromList(utf8.encode(csv)), 'staybuddy-students.csv', 'text/csv;charset=utf-8');
-    _temporaryMessage('Excel-compatible student list downloaded.');
+    _temporaryMessage('Excel-compatible resident list downloaded.');
   }
 
   Widget _menuTile({

@@ -140,7 +140,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
             index: 1,
             icon: Icons.groups_outlined,
             selectedIcon: Icons.groups_rounded,
-            label: 'Students',
+            label: 'Residents',
           ),
           _navItem(
             index: 2,

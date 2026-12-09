@@ -64,7 +64,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
     if (!isValidInt(hostelId) || !isValidInt(studentId) || !identifier) return res.status(400).json({ error: "hostel_id, student_id, and external_identifier are required" });
     if (!await wardenHasHostel(pool, req.user.id, hostelId)) return res.status(404).json({ error: "Hostel not found" });
     const resident = await pool.query("SELECT 1 FROM bookings WHERE hostel_id=$1 AND user_id=$2 AND status IN ('pending','confirmed')", [hostelId, studentId]);
-    if (resident.rowCount === 0) return res.status(409).json({ error: "Student has no active booking at this hostel" });
+    if (resident.rowCount === 0) return res.status(409).json({ error: "Resident has no active booking at this hostel" });
     const result = await pool.query(`INSERT INTO resident_attendance_identifiers (hostel_id,student_user_id,external_identifier,enrolled_by_user_id)
       VALUES ($1,$2,$3,$4) ON CONFLICT (hostel_id,external_identifier) DO UPDATE SET student_user_id=EXCLUDED.student_user_id, active=true, revoked_at=NULL, enrolled_by_user_id=EXCLUDED.enrolled_by_user_id, enrolled_at=NOW() RETURNING *`, [hostelId, studentId, identifier, req.user.id]);
     res.status(201).json({ identifier: result.rows[0] });
@@ -96,12 +96,12 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
     if(!isValidInt(hostelId)||!isValidInt(studentId)||!["in","out"].includes(direction)||Number.isNaN(Date.parse(occurredAt))||!idempotencyKey||idempotencyKey.length>160)return res.status(400).json({error:"hostel_id, student_id, direction, occurred_at, and Idempotency-Key are required"});
     if(!await wardenHasHostel(pool,req.user.id,hostelId))return res.status(404).json({error:"Hostel not found"});
     const resident=await pool.query(`SELECT 1 FROM bookings b WHERE b.hostel_id=$1 AND b.user_id=$2 AND b.status='confirmed' AND b.room_id IS NOT NULL AND NULLIF(TRIM(COALESCE(b.bed_number,'')),'') IS NOT NULL`,[hostelId,studentId]);
-    if(!resident.rowCount)return res.status(409).json({error:"Student does not have a confirmed room and bed assignment at this hostel"});
+    if(!resident.rowCount)return res.status(409).json({error:"Resident does not have a confirmed room and bed assignment at this hostel"});
     const client=await pool.connect();
     try{
       await client.query("BEGIN");
       const latest=await client.query(`SELECT COALESCE(c.corrected_direction,e.direction) AS direction FROM attendance_events e LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.hostel_id=$1 AND e.student_user_id=$2 ORDER BY COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC LIMIT 1`,[hostelId,studentId]);
-      if(latest.rowCount && latest.rows[0].direction===direction){await client.query("ROLLBACK");return res.status(409).json({error:`Student is already recorded ${direction.toUpperCase()}`});}
+      if(latest.rowCount && latest.rows[0].direction===direction){await client.query("ROLLBACK");return res.status(409).json({error:`Resident is already recorded ${direction.toUpperCase()}`});}
       const result=await client.query(`INSERT INTO attendance_events (hostel_id,student_user_id,direction,occurred_at,source,entry_point,idempotency_key,metadata,created_by_user_id) VALUES ($1,$2,$3,$4,'manual',$5,$6,$7::jsonb,$8) ON CONFLICT DO NOTHING RETURNING *`,[hostelId,studentId,direction,occurredAt,entryPoint,idempotencyKey,JSON.stringify({manual:true}),req.user.id]);
       if(!result.rowCount){const existing=await client.query("SELECT * FROM attendance_events WHERE hostel_id=$1 AND source='manual' AND idempotency_key=$2",[hostelId,idempotencyKey]);await client.query("ROLLBACK");return res.json({event:existing.rows[0],duplicate:true});}
       const consequences=await applyEventConsequences(client,result.rows[0],createNotification);
@@ -144,7 +144,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
         const status = String(record.status || '');
         if (!isValidInt(studentId) || !['present', 'absent'].includes(status)) throw new Error('Invalid attendance record');
         const resident = await client.query("SELECT 1 FROM bookings WHERE hostel_id=$1 AND user_id=$2 AND status='confirmed'", [hostel.rows[0].hostel_id, studentId]);
-        if (!resident.rowCount) throw new Error('A listed student is not assigned to this hostel');
+        if (!resident.rowCount) throw new Error('A listed resident is not assigned to this hostel');
         await client.query(
           `INSERT INTO daily_warden_attendance (hostel_id,student_user_id,attendance_date,status,marked_by_warden_id)
            VALUES ($1,$2,$3::date,$4,$5)
@@ -239,7 +239,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
           if (exception.rowCount) {
             created += 1;
             const parents = await client.query(`SELECT l.parent_user_id FROM parent_student_links l WHERE l.student_user_id=$1 AND l.status='active'`, [student.user_id]);
-            for (const parent of parents.rows) await createNotification(client, parent.parent_user_id, "attendance_exception", "Student absent at curfew", "Your linked student is recorded outside the hostel after curfew.", { attendance_exception_id: exception.rows[0].id, student_id: student.user_id, hostel_id: hostelId }, "attendance_updates");
+            for (const parent of parents.rows) await createNotification(client, parent.parent_user_id, "attendance_exception", "Resident absent at curfew", "Your linked resident is recorded outside the hostel after curfew.", { attendance_exception_id: exception.rows[0].id, student_id: student.user_id, hostel_id: hostelId }, "attendance_updates");
           }
         }
       }
@@ -250,7 +250,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
   app.get("/api/parent/children/:studentId/attendance", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
     const linked = await pool.query("SELECT 1 FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active'", [req.user.id, studentId]);
-    if (!isValidInt(studentId) || linked.rowCount === 0) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || linked.rowCount === 0) return res.status(404).json({ error: "Linked resident not found" });
     const result = await pool.query(`SELECT e.*,COALESCE(c.corrected_direction,e.direction) effective_direction,COALESCE(c.corrected_occurred_at,e.occurred_at) effective_occurred_at,(c.id IS NOT NULL) corrected,h.name hostel_name FROM attendance_events e JOIN hostels h ON h.id=e.hostel_id LEFT JOIN LATERAL (SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.student_user_id=$1 AND COALESCE(c.corrected_occurred_at,e.occurred_at)>=COALESCE($2::timestamptz,NOW()-INTERVAL '7 days') AND COALESCE(c.corrected_occurred_at,e.occurred_at)<=COALESCE($3::timestamptz,NOW()) ORDER BY effective_occurred_at DESC,e.id DESC`, [studentId, req.query.from || null, req.query.to || null]);
     res.json({ events: result.rows });
   });
@@ -341,7 +341,7 @@ function registerAttendanceRoutes({ app, pool, requireAuth, requireRole, isValid
           { action_id: actionId, attendance_event_id: eventId }, 'attendance_updates');
       }
       const parents = await client.query(`SELECT l.parent_user_id FROM parent_student_links l WHERE l.student_user_id=$1 AND l.status='active'`, [event.rows[0].student_user_id]);
-      for (const parent of parents.rows) await createNotification(client, parent.parent_user_id, "attendance_correction", "Attendance record corrected", "A hostel attendance record for your linked student was corrected by authorized staff.", { attendance_event_id: eventId, student_id: event.rows[0].student_user_id, hostel_id: event.rows[0].hostel_id, direction, occurred_at }, "attendance_updates");
+      for (const parent of parents.rows) await createNotification(client, parent.parent_user_id, "attendance_correction", "Attendance record corrected", "A hostel attendance record for your linked resident was corrected by authorized staff.", { attendance_event_id: eventId, student_id: event.rows[0].student_user_id, hostel_id: event.rows[0].hostel_id, direction, occurred_at }, "attendance_updates");
       await client.query("COMMIT");
       res.status(201).json({ correction: result.rows[0], curfew_recalculated: true });
     } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }

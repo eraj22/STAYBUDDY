@@ -566,7 +566,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        event['student_name']?.toString() ?? 'Student',
+                        event['student_name']?.toString() ?? 'Resident',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.dmSans(
@@ -646,7 +646,7 @@ class _WardenQrAttendanceScreenState extends State<WardenQrAttendanceScreen> {
           ),
           const SizedBox(height: 5),
           Text(
-            'Students scan this at the hostel gate to record IN or OUT with server time.',
+            'Residents scan this at the hostel gate to record IN or OUT with server time.',
             textAlign: TextAlign.center,
             style: GoogleFonts.dmSans(
               color: const Color(0xBFD0E8E5),

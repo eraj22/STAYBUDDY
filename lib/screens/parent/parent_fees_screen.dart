@@ -138,6 +138,8 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
                               month: _sliderMonth,
                               day: _sliderDay,
                               helpText: 'Choose an invoice date',
+                              // Round 19: rent is monthly, so no day strip.
+                              showDays: false,
                               markedDays: {
                                 for (final invoice in _invoices)
                                   if (DateMonthSlider.matches(_issued(invoice), _sliderMonth, null)) _issued(invoice)!.day,
@@ -279,7 +281,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _child['name']?.toString() ?? 'Linked student',
+            _child['name']?.toString() ?? 'Linked resident',
             style: GoogleFonts.dmSans(
               color: Colors.white,
               fontSize: 22,
@@ -404,7 +406,7 @@ class _ParentFeesScreenState extends State<ParentFeesScreen> {
 
   Widget _buildCurrentFeeCard() {
     final invoice = _currentInvoice;
-    if (invoice == null) return _glassCard(child: Text(_invoices.isEmpty ? 'No rent invoice has been issued for this student yet.' : 'No rent invoice was issued on the chosen date.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
+    if (invoice == null) return _glassCard(child: Text(_invoices.isEmpty ? 'No rent invoice has been issued for this resident yet.' : 'No rent invoice was issued on the chosen date.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)));
     final paid = _amount(invoice['paid_amount']);
     final remaining = _amount(invoice['remaining_amount']);
     final settled = remaining <= 0 && paid > 0;

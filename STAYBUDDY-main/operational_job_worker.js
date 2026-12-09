@@ -242,7 +242,7 @@ async function processAttendanceCurfewCheck(client) {
           AND COALESCE((SELECT attendance_updates FROM notification_preferences WHERE user_id=wa.warden_user_id),true)`, [setting.hostel_id, data]);
     }
   }
-  return { delivered:true, detail:`${created} curfew exception(s) created; ${notified} parent notification(s) queued`, created, notified };
+  return { delivered:true, detail:`${created} curfew exception(s) created; ${notified} guardian notification(s) queued`, created, notified };
 }
 
 async function processOneJob(pool, workerId) {

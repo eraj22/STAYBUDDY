@@ -315,13 +315,13 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   final List<Map<String, dynamic>> _types = [
     {
       'label': 'Girls Hostel',
-      'subtitle': 'For female students only',
+      'subtitle': 'For female residents only',
       'icon': Icons.female_rounded,
       'value': 'girls',
     },
     {
       'label': 'Boys Hostel',
-      'subtitle': 'For male students only',
+      'subtitle': 'For male residents only',
       'icon': Icons.male_rounded,
       'value': 'boys',
     },

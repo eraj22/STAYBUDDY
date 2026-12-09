@@ -51,7 +51,7 @@ class _ParentHostelDocsScreenState extends State<ParentHostelDocsScreen> with Pa
       build: (_) => [
         pw.Text('StayBuddy rent statement', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
-        pw.Text('Student: $childName'),
+        pw.Text('Resident: $childName'),
         pw.Text('Generated: ${fmtDate(DateTime.now(), time: true)}'),
         pw.SizedBox(height: 14),
         pw.TableHelper.fromTextArray(
@@ -82,7 +82,7 @@ class _ParentHostelDocsScreenState extends State<ParentHostelDocsScreen> with Pa
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Text('Rent receipt', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 10),
-        pw.Text('Student: $childName'),
+        pw.Text('Resident: $childName'),
         pw.Text('Hostel: ${invoice['hostel_name'] ?? ''}'),
         pw.Text('Invoice #${invoice['id']} — ${invoice['title'] ?? 'Monthly hostel fee'}'),
         pw.Text('Billing month: ${fmtDate(invoice['billing_month'])}'),

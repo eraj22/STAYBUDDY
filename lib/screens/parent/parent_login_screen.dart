@@ -106,7 +106,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
       final user = Map<String, dynamic>.from(result['user'] as Map);
       if (user['role']?.toString().toLowerCase() != 'parent') {
         await AuthStore.clear();
-        throw Exception('This account is not a parent account.');
+        throw Exception('This account is not a guardian account.');
       }
       if (!mounted) return;
       Navigator.pushReplacement(
@@ -243,7 +243,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
         const SizedBox(height: 18),
 
         Text(
-          'Secure access for registered StayBuddy parents',
+          'Secure access for registered StayBuddy guardians',
           textAlign: TextAlign.center,
           style: GoogleFonts.dmSans(color: Colors.white38, fontSize: 11),
         ),
@@ -290,7 +290,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
         const SizedBox(height: 5),
 
         Text(
-          'Parent Portal',
+          'Guardian Portal',
           style: GoogleFonts.dmSans(
             color: _mint,
             fontSize: 14,
@@ -357,7 +357,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Parent Login',
+                      'Guardian Login',
                       style: GoogleFonts.playfairDisplay(
                         fontSize: 24,
                         height: 1,
@@ -387,7 +387,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen>
 
           _buildTextField(
             controller: _loginController,
-            hint: 'Enter your parent login ID',
+            hint: 'Enter your guardian login ID',
             icon: Icons.person_outline_rounded,
           ),
 

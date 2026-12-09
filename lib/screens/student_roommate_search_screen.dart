@@ -258,7 +258,7 @@ class _StudentRoommateSearchScreenState
                                   ],
                                 ),
                                 const SizedBox(height: 6),
-                                Text('Suggestions are ranked by lifestyle and study signals both students chose to share.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11)),
+                                Text('Suggestions are ranked by lifestyle and study signals both residents chose to share.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11)),
                                 const SizedBox(height: 3),
                                 Text('The percentage compares the details available from both profiles.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 10)),
                                 const SizedBox(height: 10),
@@ -370,7 +370,7 @@ class _StudentRoommateSearchScreenState
               ),
             ),
             const SizedBox(height: 5),
-            Text('Degree programme and semester are required; everything else is optional. Tell us openly about routines or preferences we did not ask about; matching looks for shared keywords in this description. Your full description is not shown to other students.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11, height: 1.3)),
+            Text('Degree programme and semester are required; everything else is optional. Tell us openly about routines or preferences we did not ask about; matching looks for shared keywords in this description. Your full description is not shown to other residents.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11, height: 1.3)),
           ],
         ),
       );
@@ -433,7 +433,7 @@ class _StudentRoommateSearchScreenState
           activeColor: AppTheme.tealMint,
           onChanged: (value) => setState(() => _shareProfile = value),
           title: Text('Share my profile for matching', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
-          subtitle: Text('Other opted-in students can see your name and university in suggestions. Your selected preferences are used to find compatible matches. Turn this off whenever you like.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), height: 1.3, fontSize: 11)),
+          subtitle: Text('Other opted-in residents can see your name and university in suggestions. Your selected preferences are used to find compatible matches. Turn this off whenever you like.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), height: 1.3, fontSize: 11)),
         ),
       );
 
@@ -454,7 +454,7 @@ class _StudentRoommateSearchScreenState
             CircleAvatar(backgroundColor: AppTheme.tealMint.withOpacity(.12), child: const Icon(Icons.person_rounded, color: AppTheme.tealMint)),
             const SizedBox(width: 11),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(match['name']?.toString() ?? 'Student', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+              Text(match['name']?.toString() ?? 'Resident', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
               Text(affiliation.isEmpty ? 'Hostel resident' : affiliation, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 11)),
             ])),
             const SizedBox(width: 8),
@@ -507,22 +507,38 @@ class _StudentRoommateSearchScreenState
         context: context,
         builder: (dialogContext) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
           backgroundColor: const Color(0xFF063B39),
-          title: Text('Choose a bed with ${match['name'] ?? 'your match'}', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
+          title: Text('Choose bed', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
           content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Floor ${selectedRoom['floor_label'] ?? ''} · Room ${selectedRoom['room_number'] ?? ''}', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4))),
+            // Round 19c: floor labels already say "Floor 2", so no extra "Floor".
+            Text('${'${selectedRoom['floor_label'] ?? ''}'.toLowerCase().contains('floor') ? selectedRoom['floor_label'] : 'Floor ${selectedRoom['floor_label'] ?? ''}'} · Room ${selectedRoom['room_number'] ?? ''}', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4))),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: beds.map((bed) {
               final number = bed['bed_number'].toString();
               return ChoiceChip(label: Text('Bed $number'), selected: selectedBed == number, onSelected: (_) => setDialogState(() => selectedBed = number));
             }).toList()),
             const SizedBox(height: 12),
-            TextField(controller: _requestReason, maxLines: 2, onChanged: (_) => setDialogState(() {}), style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: 'Reason for request', labelStyle: const TextStyle(color: Color(0xFFB7D8D4)), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white.withOpacity(.25))))),
+            // Round 19c: dark field so the typed reason is readable (the theme fills inputs white).
+            TextField(controller: _requestReason, maxLines: 2, onChanged: (_) => setDialogState(() {}), cursorColor: Colors.white,
+              style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                labelText: 'Reason for request', hintText: 'e.g. We study together',
+                labelStyle: const TextStyle(color: Color(0xFFB7D8D4)), floatingLabelStyle: const TextStyle(color: Color(0xFF5DCAA5)),
+                hintStyle: const TextStyle(color: Colors.white38),
+                filled: true, fillColor: Colors.black.withOpacity(.22),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.white.withOpacity(.25))),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF5DCAA5))),
+              )),
             const SizedBox(height: 8),
             Text('The request goes to your warden for approval.', style: GoogleFonts.dmSans(color: const Color(0xFF9FC1BE), fontSize: 11)),
           ])),
+          // Round 19c: Cancel at the bottom-left, Send request at the bottom-right, both inside the box.
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-            FilledButton(onPressed: selectedBed == null || _requestReason.text.trim().length < 3 ? null : () => Navigator.pop(dialogContext, true), child: const Text('Send request')),
+            Row(children: [
+              Flexible(child: TextButton(style: TextButton.styleFrom(foregroundColor: Colors.white), onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel', overflow: TextOverflow.ellipsis))),
+              const Spacer(),
+              Flexible(flex: 3, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0E7C74), foregroundColor: Colors.white, disabledBackgroundColor: Colors.white.withOpacity(.12), disabledForegroundColor: Colors.white60), onPressed: selectedBed == null || _requestReason.text.trim().length < 3 ? null : () => Navigator.pop(dialogContext, true), child: const Text('Send request', overflow: TextOverflow.ellipsis))),
+            ]),
           ],
         )),
       );

@@ -72,7 +72,7 @@ class _RoleScreenState extends State<RoleScreen>
         );
         break;
 
-      case 'Student':
+      case 'Resident':
         Navigator.pushReplacementNamed(
           context,
           Routes.login,
@@ -88,7 +88,7 @@ class _RoleScreenState extends State<RoleScreen>
         );
         break;
 
-      case 'Parent':
+      case 'Guardian':
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -276,7 +276,7 @@ class _RoleData {
 
 const _roles = [
   _RoleData(
-    label: 'Student',
+    label: 'Resident',
     description:
         'Find and explore hostels near you',
     icon: Icons.school_rounded,
@@ -297,7 +297,7 @@ const _roles = [
   ),
 
   _RoleData(
-    label: 'Parent',
+    label: 'Guardian',
     description:
         "Stay updated on your child's accommodation",
     icon: Icons.people_rounded,

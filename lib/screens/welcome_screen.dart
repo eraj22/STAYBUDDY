@@ -158,7 +158,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             border: Border.all(color: Colors.white.withOpacity(.2)),
           ),
           child: Text(
-            'STUDENT HOUSING',
+            'RESIDENT HOUSING',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(.86),
               fontSize: 11,
@@ -281,7 +281,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
               border: Border.all(color: Colors.white.withOpacity(0.2)),
             ),
             child: Text(
-              'Student Housing',
+              'Resident Housing',
               style: GoogleFonts.dmSans(
                 fontSize: context.sp(11),
                 color: Colors.white.withOpacity(0.8),

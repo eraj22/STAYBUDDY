@@ -452,7 +452,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         _switchTile(
           icon: Icons.password_rounded,
           title: 'Auto Generate Credentials',
-          subtitle: 'Create logins when students or wardens are added',
+          subtitle: 'Create logins when residents or wardens are added',
           value: _autoGenerateCredentials,
           color: AppTheme.teal,
           onChanged: (value) {
@@ -464,8 +464,8 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         _divider(),
         _switchTile(
           icon: Icons.family_restroom_rounded,
-          title: 'Parent Portal Access',
-          subtitle: 'Allow linked parents to access student information',
+          title: 'Guardian Portal Access',
+          subtitle: 'Allow linked guardians to access resident information',
           value: _parentAccess,
           color: const Color(0xFF3478B7),
           onChanged: (value) {
@@ -568,7 +568,7 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
         _navigationTile(
           icon: Icons.download_outlined,
           title: 'Export All Data',
-          subtitle: 'Download students, rooms and reports',
+          subtitle: 'Download residents, rooms and reports',
           color: const Color(0xFF3478B7),
           onTap: () {
             _showExportSheet();
@@ -1351,11 +1351,11 @@ class _OwnerSettingsScreenState extends State<OwnerSettingsScreen> {
               children: [
                 _bottomMenuTile(
                   icon: Icons.groups_outlined,
-                  title: 'Student Records',
-                  subtitle: 'Export student data',
+                  title: 'Resident Records',
+                  subtitle: 'Export resident data',
                   onTap: () {
                     Navigator.pop(context);
-                    _showTemporary('Student export will be connected later.');
+                    _showTemporary('Resident export will be connected later.');
                   },
                 ),
                 _bottomMenuTile(

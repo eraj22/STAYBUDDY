@@ -232,7 +232,7 @@ class _ParentConversationScreenState extends State<ParentConversationScreen> {
       Padding(padding: const EdgeInsets.fromLTRB(20, 0, 18, 18), child: Text('Your family and hostel contacts', style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 11))),
       _contactTile(
         title: _child['name']?.toString() ?? 'Your child',
-        subtitle: _child['hostel_name']?.toString() ?? 'Your child · Student',
+        subtitle: _child['hostel_name']?.toString() ?? 'Your child · Resident',
         icon: Icons.family_restroom_rounded,
         selected: !_withWarden,
         onTap: () => _switchConversation(false),

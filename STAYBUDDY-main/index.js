@@ -1206,7 +1206,7 @@ async function sendParentInvitationEmail(parent, student, token) {
   await transporter.sendMail({
     from: `"StayBuddy" <${process.env.EMAIL_USER}>`,
     to: parent.email,
-    subject: "Accept your StayBuddy parent invitation",
+    subject: "Accept your StayBuddy guardian invitation",
     text: `${student.name} invited you to access their StayBuddy accommodation information. Accept within ${PARENT_INVITATION_TTL_HOURS} hours: ${parentInvitationUrl(token)}`,
   });
 }
@@ -1647,6 +1647,8 @@ registerBookingDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt,
 registerAiRecommendRoutes({ app, pool, verifyAuthToken });
 registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt });
 require("./assistant_agent").registerAssistantRoutes({ app, pool, requireAuth });
+// Round 19c: the assistant sees every guardian of a resident (looked up when asked).
+require("./assistant_agent").setGuardianDetails((id) => (app.locals.guardianDetails ? app.locals.guardianDetails(id) : []));
 require("./round9_routes").registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt, notifyUserSafe, notifyHostelStaff, releaseHostelCapacity, documentStorage: createLocalDocumentStorage() });
 require("./cnic_document_routes").registerCnicDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, documentStorage: createLocalDocumentStorage() });
 registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
@@ -2455,7 +2457,7 @@ app.get("/api/student/hostels", requireAuth, requireRole("student"), async (req,
     );
     res.json(result.rows);
   } catch (err) {
-    console.error("STUDENT HOSTEL DISCOVERY FAILED:", err);
+    console.error("RESIDENT HOSTEL DISCOVERY FAILED:", err);
     res.status(500).json({ error: "Failed to load registered hostels" });
   }
 });
@@ -2807,10 +2809,10 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     }
     if (application) {
       const a = application;
-      if (a.student_name && !isPersonName(a.student_name)) return res.status(400).json({ error: "Student name can contain letters and spaces only" });
-      if (a.student_phone && !isPkPhone(a.student_phone)) return res.status(400).json({ error: "Student phone must be 11 digits, e.g. 03001234567" });
-      if (a.student_cnic && !isCnic(a.student_cnic)) return res.status(400).json({ error: "Student CNIC must be 13 digits" });
-      if (a.student_email && !isEmailAddress(a.student_email)) return res.status(400).json({ error: "Student email is not valid" });
+      if (a.student_name && !isPersonName(a.student_name)) return res.status(400).json({ error: "Resident name can contain letters and spaces only" });
+      if (a.student_phone && !isPkPhone(a.student_phone)) return res.status(400).json({ error: "Resident phone must be 11 digits, e.g. 03001234567" });
+      if (a.student_cnic && !isCnic(a.student_cnic)) return res.status(400).json({ error: "Resident CNIC must be 13 digits" });
+      if (a.student_email && !isEmailAddress(a.student_email)) return res.status(400).json({ error: "Resident email is not valid" });
       if (a.parent_name && !isPersonName(a.parent_name)) return res.status(400).json({ error: "Guardian name can contain letters and spaces only" });
       if (a.parent_phone && !isPkPhone(a.parent_phone)) return res.status(400).json({ error: "Guardian phone must be 11 digits, e.g. 03001234567" });
       if (a.parent_cnic && !isCnic(a.parent_cnic)) return res.status(400).json({ error: "Guardian CNIC must be 13 digits" });
@@ -2897,7 +2899,7 @@ app.post("/api/bookings", requireAuth, requireRole("student"), async (req, res) 
     await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,NULL,'pending',$2,'student hostel enquiry')", [bookingResult.rows[0].id, userId]);
 
     await client.query("COMMIT");
-    const studentName = application && application.student_name ? String(application.student_name).slice(0, 160) : (req.user.name || "A student");
+    const studentName = application && application.student_name ? String(application.student_name).slice(0, 160) : (req.user.name || "A resident");
     await notifyHostelStaff(hostelId, "booking_request", "New booking request",
       `${studentName} sent a booking request for ${hostelResult.rows[0].name}.`, { booking_id: bookingResult.rows[0].id, hostel_id: hostelId });
     res.status(201).json({
@@ -3079,10 +3081,10 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
       "UPDATE bookings SET status='cancelled',updated_at=NOW() WHERE id=$1 RETURNING *",
       [bookingId]
     );
-    await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,'cancelled',$3,$4)", [bookingId,currentStatus,req.user.id,String(req.body.reason||'student cancellation').slice(0,2000)]);
+    await client.query("INSERT INTO booking_status_history (booking_id,previous_status,next_status,actor_user_id,reason) VALUES ($1,$2,'cancelled',$3,$4)", [bookingId,currentStatus,req.user.id,String(req.body.reason||'resident cancellation').slice(0,2000)]);
 
     await client.query("COMMIT");
-    await notifyHostelStaff(booking.hostel_id, "booking_cancelled", "Student cancelled a booking",
+    await notifyHostelStaff(booking.hostel_id, "booking_cancelled", "Resident cancelled a booking",
       `${req.user.name || "A student"} cancelled booking #${bookingId}.`, { booking_id: bookingId, hostel_id: booking.hostel_id });
     if (booking.room_id) await app.locals.notifyBedFree?.(booking.hostel_id, booking.room_id);
     res.json({ message: "Booking cancelled", booking: updatedResult.rows[0] });
@@ -3221,7 +3223,7 @@ app.patch("/api/complaints/:id", requireAuth, async (req, res) => {
     
     const { status, assigned_to, resolved_at } = req.body;
     if (status !== "closed" || assigned_to != null || resolved_at != null || Object.keys(req.body).some((key) => key !== "status")) {
-      return res.status(400).json({ error: "Students may only close their own complaint" });
+      return res.status(400).json({ error: "Residents may only close their own complaint" });
     }
     
     if (status != null && !isValidComplaintStatus(status)) {
@@ -3651,7 +3653,7 @@ app.post("/api/auth/register", async (req, res) => {
     if (!isPersonName(name)) return res.status(400).json({ error: "Name can contain letters and spaces only" });
     if (!isEmailAddress(email)) return res.status(400).json({ error: "Invalid email address" });
     if (role !== "student") {
-      return res.status(403).json({ error: "Public registration is available for students only" });
+      return res.status(403).json({ error: "Public registration is available for residents only" });
     }
     if (!isPassword(password)) {
       return res.status(400).json({ error: "Password must be at least 8 characters and include a letter and a number" });
@@ -3836,8 +3838,8 @@ app.get("/api/student/access", requireAuth, requireRole("student"), async (req, 
       assignments: result.rows,
     });
   } catch (error) {
-    console.error("Student access lookup failed:", error);
-    res.status(500).json({ error: "Failed to load student hostel access" });
+    console.error("Resident access lookup failed:", error);
+    res.status(500).json({ error: "Failed to load resident hostel access" });
   }
 });
 
@@ -3961,7 +3963,7 @@ app.patch("/api/warden/room-change-requests/:id", requireAuth, requireRole("ward
     const targetBed = await client.query("SELECT id,status FROM room_beds WHERE room_id=$1 AND bed_number=$2 FOR UPDATE", [request.requested_room_id, request.requested_bed_number]);
     if (!booking.rowCount || !targetRoom.rowCount || !targetBed.rowCount || targetBed.rows[0].status !== 'available' || Number(targetRoom.rows[0].available_capacity) < 1) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The requested bed is no longer available' }); }
     const current = booking.rows[0];
-    if (Number(current.room_id) === Number(request.requested_room_id) && String(current.bed_number) === String(request.requested_bed_number)) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Student already has this bed' }); }
+    if (Number(current.room_id) === Number(request.requested_room_id) && String(current.bed_number) === String(request.requested_bed_number)) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Resident already has this bed' }); }
     const alreadyUsed = await client.query("SELECT 1 FROM bookings WHERE room_id=$1 AND bed_number=$2 AND status='confirmed' AND id<>$3", [request.requested_room_id, request.requested_bed_number, current.id]);
     if (alreadyUsed.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'The requested bed is no longer available' }); }
     if (current.room_id != null) {
@@ -4292,40 +4294,10 @@ app.get("/api/student/profile", requireAuth, requireRole("student"), async (req,
       [req.user.id]
     );
     const profile = result.rows[0] || {};
-    // Every guardian: linked guardian logins first, then the guardians written
-    // on the latest booking form that have no login yet.
-    const linked = await pool.query(
-      `SELECT parent.name, profile.relation, COALESCE(NULLIF(profile.phone,''),NULLIF(parent.phone,'')) AS phone,
-              NULLIF(CASE WHEN profile.personal_email ILIKE '%@staybuddy.local' THEN NULL ELSE profile.personal_email END,'') AS email
-         FROM parent_student_links link
-         JOIN users parent ON parent.id=link.parent_user_id AND parent.role='parent'
-         LEFT JOIN parent_profiles profile ON profile.parent_user_id=parent.id
-        WHERE link.student_user_id=$1 AND link.status='active'
-        ORDER BY link.accepted_at NULLS LAST, link.id`, [req.user.id]);
-    const form = await pool.query(
-      `SELECT a.parent_name,a.parent_relation,a.parent_phone,a.parent_email,
-              a.secondary_guardian_name,a.secondary_guardian_relation,a.secondary_guardian_phone,a.secondary_guardian_email,
-              a.extra_guardians
-         FROM bookings b JOIN booking_applications a ON a.booking_id=b.id
-        WHERE b.user_id=$1 ORDER BY b.updated_at DESC NULLS LAST,b.id DESC LIMIT 1`, [req.user.id]).catch(() => ({ rows: [] }));
-    const guardians = linked.rows.map((g) => ({ name: g.name, relation: g.relation, phone: g.phone, email: g.email, has_login: true }));
-    const seen = new Set(guardians.map((g) => String(g.name || '').trim().toLowerCase()));
-    const f = form.rows[0];
-    if (f) {
-      const fromForm = [
-        { name: f.parent_name, relation: f.parent_relation, phone: f.parent_phone, email: f.parent_email },
-        { name: f.secondary_guardian_name, relation: f.secondary_guardian_relation, phone: f.secondary_guardian_phone, email: f.secondary_guardian_email },
-        ...(Array.isArray(f.extra_guardians) ? f.extra_guardians : []),
-      ];
-      for (const g of fromForm) {
-        const key = String(g?.name || '').trim().toLowerCase();
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        guardians.push({ name: g.name, relation: g.relation || null, phone: g.phone || null, email: g.email || null, has_login: false });
-      }
-    }
+    // Round 19: every guardian with their own CNIC and city (shared helper).
+    const guardians = app.locals.guardianDetails ? await app.locals.guardianDetails(req.user.id).catch(() => []) : [];
     res.json({ ...profile, guardians });
-  } catch (error) { res.status(500).json({ error: "Failed to fetch student profile" }); }
+  } catch (error) { res.status(500).json({ error: "Failed to fetch resident profile" }); }
 });
 
 app.put("/api/student/profile", requireAuth, requireRole("student"), async (req, res) => {
@@ -4379,7 +4351,7 @@ app.put("/api/student/profile", requireAuth, requireRole("student"), async (req,
       await pool.query("UPDATE warden_student_records SET personal_email=$2, updated_at=NOW() WHERE student_user_id=$1", [req.user.id, personalEmail]).catch(() => {});
     }
     res.json({ success: true, profile: result.rows[0] });
-  } catch (error) { res.status(500).json({ error: "Failed to update student profile" }); }
+  } catch (error) { res.status(500).json({ error: "Failed to update resident profile" }); }
 });
 
 app.get("/api/notification-preferences", requireAuth, async (req, res) => {
@@ -4419,12 +4391,12 @@ app.post("/api/student/parents/invitations", requireAuth, requireRole("student")
   try {
     await operationalTablesReady;
     const email = String(req.body.email || "").trim().toLowerCase();
-    if (!email) return res.status(400).json({ error: "Parent email is required" });
+    if (!email) return res.status(400).json({ error: "Guardian email is required" });
     const parentResult = await client.query(
       "SELECT id,name,email FROM users WHERE LOWER(email)=LOWER($1) AND role='parent'",
       [email]
     );
-    if (parentResult.rowCount === 0) return res.status(404).json({ error: "A provisioned parent account with this email was not found" });
+    if (parentResult.rowCount === 0) return res.status(404).json({ error: "A provisioned guardian account with this email was not found" });
     const parent = parentResult.rows[0];
     const token = crypto.randomBytes(32).toString("base64url");
     const tokenHash = hashPasswordResetToken(token);
@@ -4436,7 +4408,7 @@ app.post("/api/student/parents/invitations", requireAuth, requireRole("student")
     );
     if (existing.rowCount > 0) {
       await client.query("ROLLBACK");
-      return res.status(409).json({ error: existing.rows[0].status === "active" ? "This parent is already linked" : "A parent invitation is already pending" });
+      return res.status(409).json({ error: existing.rows[0].status === "active" ? "This guardian is already linked" : "A guardian invitation is already pending" });
     }
     const invitation = await client.query(
       `INSERT INTO parent_student_links (parent_user_id,student_user_id,invited_by_student_id,invitation_token_hash,expires_at)
@@ -4450,15 +4422,15 @@ app.post("/api/student/parents/invitations", requireAuth, requireRole("student")
     try {
       const student = await pool.query("SELECT id,name FROM users WHERE id=$1", [req.user.id]);
       await sendParentInvitationEmail(parent, student.rows[0], token);
-      res.status(201).json({ invitation: invitation.rows[0], message: "Parent invitation sent" });
+      res.status(201).json({ invitation: invitation.rows[0], message: "Guardian invitation sent" });
     } catch (error) {
       await pool.query("UPDATE parent_student_links SET status='revoked', revoked_at=NOW() WHERE id=$1 AND status='pending'", [invitation.rows[0].id]);
-      console.error("Parent invitation email failed:", error.message);
-      res.status(503).json({ error: "Unable to deliver the parent invitation" });
+      console.error("Guardian invitation email failed:", error.message);
+      res.status(503).json({ error: "Unable to deliver the guardian invitation" });
     }
   } catch (error) {
     await client.query("ROLLBACK");
-    res.status(500).json({ error: "Failed to create parent invitation" });
+    res.status(500).json({ error: "Failed to create guardian invitation" });
   } finally { client.release(); }
 });
 
@@ -4474,7 +4446,7 @@ app.get("/api/student/parents", requireAuth, requireRole("student"), async (req,
       [req.user.id]
     );
     res.json({ parents: links.rows });
-  } catch (error) { res.status(500).json({ error: "Failed to fetch parent links" }); }
+  } catch (error) { res.status(500).json({ error: "Failed to fetch guardian links" }); }
 });
 
 app.delete("/api/student/parents/:parentId", requireAuth, requireRole("student"), async (req, res) => {
@@ -4482,7 +4454,7 @@ app.delete("/api/student/parents/:parentId", requireAuth, requireRole("student")
   try {
     await operationalTablesReady;
     const parentId = Number(req.params.parentId);
-    if (!isValidInt(parentId)) return res.status(400).json({ error: "Invalid parent id" });
+    if (!isValidInt(parentId)) return res.status(400).json({ error: "Invalid guardian id" });
     await client.query("BEGIN");
     const revoked = await client.query(
       `UPDATE parent_student_links SET status='revoked', revoked_at=NOW()
@@ -4490,11 +4462,11 @@ app.delete("/api/student/parents/:parentId", requireAuth, requireRole("student")
        RETURNING id,parent_user_id,student_user_id,status,revoked_at`,
       [parentId, req.user.id]
     );
-    if (revoked.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Parent link not found" }); }
+    if (revoked.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Guardian link not found" }); }
     await client.query("UPDATE attendance_return_watches SET active=false WHERE parent_user_id=$1 AND student_user_id=$2 AND active=true", [parentId, req.user.id]);
     await client.query("COMMIT");
     res.json({ link: revoked.rows[0] });
-  } catch (error) { await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to revoke parent link" }); } finally { client.release(); }
+  } catch (error) { await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to revoke guardian link" }); } finally { client.release(); }
 });
 
 app.post("/api/parent/invitations/accept", requireAuth, requireRole("parent"), async (req, res) => {
@@ -4511,7 +4483,7 @@ app.post("/api/parent/invitations/accept", requireAuth, requireRole("parent"), a
     );
     if (invitation.rowCount === 0 || invitation.rows[0].status !== "pending" || new Date(invitation.rows[0].expires_at) <= new Date()) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "This parent invitation is invalid or expired" });
+      return res.status(400).json({ error: "This guardian invitation is invalid or expired" });
     }
     const accepted = await client.query(
       `UPDATE parent_student_links SET status='active', accepted_at=NOW()
@@ -4522,7 +4494,7 @@ app.post("/api/parent/invitations/accept", requireAuth, requireRole("parent"), a
     res.json({ link: accepted.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
-    res.status(500).json({ error: "Failed to accept parent invitation" });
+    res.status(500).json({ error: "Failed to accept guardian invitation" });
   } finally { client.release(); }
 });
 
@@ -4580,9 +4552,9 @@ app.get("/api/parent/profile", requireAuth, requireRole("parent"), async (req, r
         WHERE u.id=$1 AND u.role='parent'`,
       [req.user.id],
     );
-    if (!result.rowCount) return res.status(404).json({ error: "Parent profile not found" });
+    if (!result.rowCount) return res.status(404).json({ error: "Guardian profile not found" });
     res.json({ profile: result.rows[0] });
-  } catch (_) { res.status(500).json({ error: "Failed to fetch parent profile" }); }
+  } catch (_) { res.status(500).json({ error: "Failed to fetch guardian profile" }); }
 });
 
 app.put("/api/parent/profile", requireAuth, requireRole("parent"), async (req, res) => {
@@ -4616,7 +4588,7 @@ app.put("/api/parent/profile", requireAuth, requireRole("parent"), async (req, r
     res.json({ profile: result.rows[0] });
   } catch (error) {
     if (error && error.code === "23505") return res.status(409).json({ error: "This email is already in use" });
-    res.status(500).json({ error: "Failed to update parent profile" });
+    res.status(500).json({ error: "Failed to update guardian profile" });
   }
 });
 
@@ -4625,7 +4597,7 @@ app.get("/api/parent/children/:studentId/overview", requireAuth, requireRole("pa
     await operationalTablesReady;
     const studentId = Number(req.params.studentId);
     if (!isValidInt(studentId) || !await parentHasStudent(pool, req.user.id, studentId)) {
-      return res.status(404).json({ error: "Linked student not found" });
+      return res.status(404).json({ error: "Linked resident not found" });
     }
     const [student, bookings, payments, announcements, wardens, attendance] = await Promise.all([
       pool.query(
@@ -4682,7 +4654,7 @@ app.get("/api/parent/children/:studentId/overview", requireAuth, requireRole("pa
         [studentId],
       ),
     ]);
-    if (student.rowCount === 0) return res.status(404).json({ error: "Linked student not found" });
+    if (student.rowCount === 0) return res.status(404).json({ error: "Linked resident not found" });
     res.json({ student: student.rows[0], bookings: bookings.rows, payments: payments.rows, announcements: announcements.rows, wardens: wardens.rows, today_attendance: attendance.rows[0] || null });
   } catch (error) { res.status(500).json({ error: "Failed to fetch child overview" }); }
 });
@@ -5015,7 +4987,7 @@ app.post(
 
       res.status(201).json({
         success: true,
-        message: "Hostel registered and now visible to students",
+        message: "Hostel registered and now visible to residents",
         hostel,
         roomsCreated: normalizedRegistrationRooms.length,
       });
@@ -5090,12 +5062,12 @@ ba.special_requirements,hac.id AS hostel_credential_id
       });
     } catch (error) {
       console.error(
-        "Owner students fetch failed:",
+        "Owner residents fetch failed:",
         error
       );
 
       res.status(500).json({
-        error: "Failed to fetch owner students",
+        error: "Failed to fetch owner residents",
       });
     }
   }
@@ -5140,7 +5112,7 @@ const bedNumber =
     : null;
       if (!name || !phone) {
         return res.status(400).json({
-          error: "Student name and phone number are required",
+          error: "Resident name and phone number are required",
         });
       }
       const personalEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
@@ -5462,7 +5434,7 @@ CURRENT_DATE + 30,
         success: true,
 
         message:
-          "Student created successfully",
+          "Resident created successfully",
 
         student: {
           ...student,
@@ -5505,7 +5477,7 @@ CURRENT_DATE + 30,
 
       return res.status(500).json({
         error:
-          "Failed to create student",
+          "Failed to create resident",
         detail: error.message,
       });
     } finally {
@@ -5516,7 +5488,7 @@ CURRENT_DATE + 30,
 
 app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (req, res) => {
   const studentId = Number(req.params.id);
-  if (!isValidInt(studentId)) return res.status(400).json({ error: "Invalid student id" });
+  if (!isValidInt(studentId)) return res.status(400).json({ error: "Invalid resident id" });
   const text = (key, limit = 254) => String(req.body?.[key] || "").trim().slice(0, limit);
   const name = text("name", 160), enteredEmail = text("email", 254).toLowerCase(), phone = text("phone", 32);
   // The generated StayBuddy login belongs to users.email, never to the
@@ -5528,7 +5500,7 @@ app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (r
   };
   const admissionDate = dateValue("admission_date");
   const plannedJoiningDate = dateValue("planned_joining_date");
-  if (!name) return res.status(400).json({ error: "Student name is required" });
+  if (!name) return res.status(400).json({ error: "Resident name is required" });
   const client = await pool.connect();
   try {
     await ensureBookingApplicationTable();
@@ -5538,7 +5510,7 @@ app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (r
        WHERE b.user_id=$1 AND ho.owner_user_id=$2 ORDER BY (b.status='confirmed') DESC,b.id DESC LIMIT 1 FOR UPDATE OF b`,
       [studentId, req.user.id],
     );
-    if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Student not found for this hostel" }); }
+    if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Resident not found for this hostel" }); }
     // Login username remains stable. This optional email is the student's personal contact email.
     const user = await client.query("UPDATE users SET name=$1,phone=$2 WHERE id=$3 AND role='student' RETURNING id,name,email,phone", [name,phone || null,studentId]);
     await client.query(
@@ -5580,14 +5552,14 @@ app.patch("/api/owner/students/:id", requireAuth, requireRole("owner"), async (r
     res.json({ success: true, student: user.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
-    res.status(500).json({ error: "Failed to update student details" });
+    res.status(500).json({ error: "Failed to update resident details" });
   } finally { client.release(); }
 });
 
 // Owners use this as a recommendation aid only; they still decide who shares a room.
 app.get("/api/owner/students/:id/roommate-matches", requireAuth, requireRole("owner"), async (req, res) => {
   const studentId = Number(req.params.id);
-  if (!isValidInt(studentId)) return res.status(400).json({ error: "Invalid student id" });
+  if (!isValidInt(studentId)) return res.status(400).json({ error: "Invalid resident id" });
   try {
     await operationalTablesReady;
     const target = await pool.query(
@@ -5597,7 +5569,7 @@ app.get("/api/owner/students/:id/roommate-matches", requireAuth, requireRole("ow
        WHERE b.user_id=$1 AND ho.owner_user_id=$2 ORDER BY b.id DESC LIMIT 1`,
       [studentId, req.user.id],
     );
-    if (!target.rowCount) return res.status(404).json({ error: "Student not found for this hostel" });
+    if (!target.rowCount) return res.status(404).json({ error: "Resident not found for this hostel" });
     const preference = target.rows[0];
     const candidates = await pool.query(
       `SELECT u.id,u.name,r.room_number,
@@ -5669,7 +5641,7 @@ app.post("/api/owner/bookings/:id/hostel-access-credentials", requireAuth, requi
     );
     await client.query("COMMIT");
     await notifyUserSafe(booking.rows[0].user_id, "booking_access", "Booking approved — hostel password sent",
-      "Your booking was approved. Your hostel password has been sent to your email. Tap Password on this booking in My Bookings to open the hostel's student portal and choose your room.",
+      "Your booking was approved. Your hostel password has been sent to your email. Tap Password on this booking in My Bookings to open the hostel's resident portal and choose your room.",
       { booking_id: bookingId, hostel_id: booking.rows[0].hostel_id });
     let emailSent = false;
     try {
@@ -5680,7 +5652,7 @@ app.post("/api/owner/bookings/:id/hostel-access-credentials", requireAuth, requi
       if (c?.email && !/@staybuddy\.local$/i.test(c.email)) {
         await transporter.sendMail({ from: `"StayBuddy" <${process.env.EMAIL_USER}>`, to: c.email,
           subject: `Your booking at ${c.hostel_name} was approved`,
-          text: `Hello ${c.name},\n\n${c.hostel_name} approved your booking request #${bookingId}.\n\nHostel password: ${temporaryPassword}\n\nOpen StayBuddy > My Bookings, tap Password on this booking and enter it to open the hostel's student portal, where you can choose your room and bed.\n\nStayBuddy` });
+          text: `Hello ${c.name},\n\n${c.hostel_name} approved your booking request #${bookingId}.\n\nHostel password: ${temporaryPassword}\n\nOpen StayBuddy > My Bookings, tap Password on this booking and enter it to open the hostel's resident portal, where you can choose your room and bed.\n\nStayBuddy` });
         emailSent = true;
       }
     } catch (error) { console.error("Hostel password email failed:", error.message); }
@@ -5716,7 +5688,7 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
        FOR UPDATE OF b`,
       [bookingId, req.user.id]
     );
-    if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Approve the student's booking first, then generate parent credentials" }); }
+    if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Approve the resident's booking first, then generate guardian credentials" }); }
     // A student can have several guardians: the owner picks (or types) one
     // guardian per request. The guardian's personal email is required because
     // the login is emailed to them.
@@ -5770,15 +5742,15 @@ app.post("/api/owner/bookings/:id/parent-credentials", requireAuth, requireRole(
       await transporter.sendMail({ from: `"StayBuddy" <${process.env.EMAIL_USER}>`, to: parentEmail,
         subject: temporaryPassword ? "Your StayBuddy guardian login" : `${i.student_name || 'A student'} is now linked to your StayBuddy account`,
         text: temporaryPassword
-          ? `Hello ${parentName},\n\n${i.hostel_name || 'The hostel'} created a StayBuddy guardian account for you so you can follow ${i.student_name || 'your student'}'s stay.\n\nUsername: ${username}\nPassword: ${temporaryPassword}\n\nOpen StayBuddy, choose Parent / Guardian and sign in. Please change your password after signing in.\n\nStayBuddy`
+          ? `Hello ${parentName},\n\n${i.hostel_name || 'The hostel'} created a StayBuddy guardian account for you so you can follow ${i.student_name || 'your student'}'s stay.\n\nUsername: ${username}\nPassword: ${temporaryPassword}\n\nOpen StayBuddy, choose Guardian / Guardian and sign in. Please change your password after signing in.\n\nStayBuddy`
           : `Hello ${parentName},\n\n${i.student_name || 'A student'} at ${i.hostel_name || 'a hostel'} is now linked to your StayBuddy guardian account (username: ${username}). Sign in with your existing password.\n\nStayBuddy` });
       emailSent = true;
     } catch (error) { console.error("Guardian login email failed:", error.message); }
     res.status(201).json({ parent_name: parentName, parent_email: parentEmail, login_email: loginEmail, username, email_sent: emailSent, temporary_password: temporaryPassword, existing_account: temporaryPassword == null });
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("Parent credential generation failed:", error.message);
-    res.status(500).json({ error: "Failed to generate parent credentials" });
+    console.error("Guardian credential generation failed:", error.message);
+    res.status(500).json({ error: "Failed to generate guardian credentials" });
   } finally { client.release(); }
 });
 
@@ -5795,7 +5767,7 @@ app.get("/api/owner/parent-credentials", requireAuth, requireRole("owner"), asyn
        ORDER BY p.id,l.student_user_id,l.created_at DESC`, [req.user.id]
     );
     res.json({ parents: result.rows });
-  } catch (error) { res.status(500).json({ error: "Failed to load parent credentials" }); }
+  } catch (error) { res.status(500).json({ error: "Failed to load guardian credentials" }); }
 });
 
 app.patch("/api/owner/bookings/:id", requireAuth, requireRole("owner"), async (req, res) => {
@@ -5898,7 +5870,7 @@ app.patch("/api/owner/complaints/:id", requireAuth, requireRole("owner"), async 
     await operationalTablesReady;
     const complaintId = Number(req.params.id); const status = req.body.status;
     if (!isValidInt(complaintId) || !isValidComplaintStatus(status)) return res.status(400).json({ error: "A valid complaint id and status are required" });
-    if (status === "closed") return res.status(400).json({ error: "Wardens resolve complaints; students or the auto-close job close them" });
+    if (status === "closed") return res.status(400).json({ error: "Wardens resolve complaints; residents or the auto-close job close them" });
     await client.query("BEGIN");
     const complaint = await client.query("SELECT c.* FROM complaints c JOIN hostel_owners ho ON ho.hostel_id=c.hostel_id WHERE c.id=$1 AND ho.owner_user_id=$2 FOR UPDATE", [complaintId, req.user.id]);
     if (complaint.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Complaint not found" }); }
@@ -5942,19 +5914,11 @@ app.get(
           -- The real number of rooms set up, falling back to the registration estimate.
           COALESCE(NULLIF((SELECT COUNT(*)::int FROM rooms rm WHERE rm.hostel_id=h.id), 0), h.total_rooms) AS total_rooms,
 
-          COALESCE(h.total_capacity, 0)::int AS total,
-
-          (
-            SELECT COUNT(*)::int FROM bookings b
-             WHERE b.hostel_id=h.id AND b.status='confirmed'
-               AND b.room_id IS NOT NULL AND b.bed_number IS NOT NULL
-          ) AS occupied,
-
-          GREATEST(0, COALESCE(h.total_capacity, 0) - (
-            SELECT COUNT(*)::int FROM bookings b
-             WHERE b.hostel_id=h.id AND b.status='confirmed'
-               AND b.room_id IS NOT NULL AND b.bed_number IS NOT NULL
-          ))::int AS available,
+          -- Round 19c: one live bed count for every screen: beds in the
+          -- hostel's rooms, and distinct beds held by confirmed residents.
+          COALESCE(NULLIF((SELECT SUM(rm.capacity) FROM rooms rm WHERE rm.hostel_id=h.id),0),h.total_capacity,0)::int AS total,
+          (SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL) AS occupied,
+          GREATEST(0, COALESCE(NULLIF((SELECT SUM(rm.capacity) FROM rooms rm WHERE rm.hostel_id=h.id),0),h.total_capacity,0) - (SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL))::int AS available,
 
           (
             SELECT COUNT(DISTINCT b.user_id)::int
@@ -6108,13 +6072,10 @@ app.get(
           h.name AS hostel_name,
           h.city,
           h.hostel_type,
-          COALESCE(h.total_capacity, 0)::int AS total,
-          COALESCE(h.available_capacity, 0)::int AS available,
-          GREATEST(
-            COALESCE(h.total_capacity, 0) -
-            COALESCE(h.available_capacity, 0),
-            0
-          )::int AS occupied
+          -- Round 19c: live bed counts (same as the owner dashboard).
+          COALESCE(NULLIF((SELECT SUM(rm.capacity) FROM rooms rm WHERE rm.hostel_id=h.id),0),h.total_capacity,0)::int AS total,
+          GREATEST(0, COALESCE(NULLIF((SELECT SUM(rm.capacity) FROM rooms rm WHERE rm.hostel_id=h.id),0),h.total_capacity,0) - (SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL))::int AS available,
+          (SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL) AS occupied
         FROM hostels h
         INNER JOIN hostel_owners ho
           ON ho.hostel_id = h.id
@@ -6933,8 +6894,9 @@ app.get("/api/warden/dashboard", requireAuth, requireRole("warden"), async (req,
          h.id,
          h.name,
          h.city,
-         h.total_capacity,
-         h.available_capacity,
+         -- Round 19c: live bed counts (same as the owner dashboard).
+         COALESCE(NULLIF((SELECT SUM(rm.capacity) FROM rooms rm WHERE rm.hostel_id=h.id),0),h.total_capacity,0)::int AS total_capacity,
+         GREATEST(0, COALESCE(NULLIF((SELECT SUM(rm.capacity) FROM rooms rm WHERE rm.hostel_id=h.id),0),h.total_capacity,0) - (SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL))::int AS available_capacity,
          (SELECT COUNT(DISTINCT b.user_id)::int FROM bookings b
            WHERE b.hostel_id=h.id AND b.status='confirmed') AS confirmed_students,
          (SELECT COUNT(*)::int FROM complaints c
@@ -7083,8 +7045,8 @@ app.get("/api/warden/students", requireAuth, requireRole("warden"), async (req, 
         : { ...row, id: row.student_id };
     }));
   } catch (error) {
-    console.error("Get warden students failed:", error);
-    res.status(500).json({ error: "Failed to fetch warden students" });
+    console.error("Get warden residents failed:", error);
+    res.status(500).json({ error: "Failed to fetch warden residents" });
   }
 });
 
@@ -7107,7 +7069,7 @@ app.get("/api/warden/unallocated-students", requireAuth, requireRole("warden"), 
     );
     res.json(result.rows);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch unallocated students' });
+    res.status(500).json({ error: 'Failed to fetch unallocated residents' });
   }
 });
 
@@ -7136,8 +7098,8 @@ function wardenStudentProfileError(data) {
     const date = new Date(`${value}T00:00:00Z`);
     return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
   };
-  if (!nameOk(data.name) || !phoneOk(data.phone) || !cnicOk(data.cnic)) return 'Student name must use letters only; phone must be 03XXXXXXXXX and CNIC exactly 13 digits.';
-  if (data.personal_email && !emailOk(data.personal_email)) return 'Enter a valid student personal email, or leave it blank.';
+  if (!nameOk(data.name) || !phoneOk(data.phone) || !cnicOk(data.cnic)) return 'Resident name must use letters only; phone must be 03XXXXXXXXX and CNIC exactly 13 digits.';
+  if (data.personal_email && !emailOk(data.personal_email)) return 'Enter a valid resident personal email, or leave it blank.';
   if (!nameOk(data.guardian_name) || !nameOk(data.guardian_relationship) || !phoneOk(data.guardian_phone)) return 'Guardian name and relationship must use letters only; phone must be 03XXXXXXXXX.';
   if (data.guardian_email && !emailOk(data.guardian_email)) return 'Enter a valid guardian personal email, or leave it blank.';
   if (data.guardian_cnic && !cnicOk(data.guardian_cnic)) return 'Guardian CNIC must contain exactly 13 digits.';
@@ -7199,7 +7161,7 @@ async function wardenCanManageStudent(wardenId, studentId) {
 
 app.get("/api/warden/students/:id", requireAuth, requireRole("warden"), async (req, res) => {
   const studentId = Number(req.params.id);
-  if (!isValidInt(studentId) || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(404).json({ error: 'Student not found' });
+  if (!isValidInt(studentId) || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(404).json({ error: 'Resident not found' });
   const result = await pool.query(
     `SELECT u.id, u.name,u.email AS login_email,COALESCE(NULLIF(d.personal_email,''),NULLIF(CASE WHEN ba.student_email ILIKE '%@staybuddy.local' THEN NULL ELSE ba.student_email END,'')) AS personal_email,u.phone, COALESCE(d.cnic,ba.student_cnic) AS cnic,
             d.address, COALESCE(d.guardian_name,ba.parent_name,pg.name) AS guardian_name,
@@ -7238,7 +7200,7 @@ app.post("/api/warden/students", requireAuth, requireRole("warden"), async (req,
     await client.query('BEGIN');
     const generatedLogin = `student.${data.phone.replace(/\D/g, '')}@staybuddy.local`;
     const exists = await client.query('SELECT id FROM users WHERE email=$1', [generatedLogin]);
-    if (exists.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'A student account with this phone number already exists' }); }
+    if (exists.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'A resident account with this phone number already exists' }); }
     const temporaryPassword = `SB@${crypto.randomBytes(6).toString('hex').toUpperCase()}x`;
     const student = await client.query(
       `INSERT INTO users (name,email,phone,password_hash,role) VALUES ($1,$2,$3,$4,'student') RETURNING id,name,email,phone`,
@@ -7277,7 +7239,7 @@ app.post("/api/warden/students", requireAuth, requireRole("warden"), async (req,
     await client.query('COMMIT');
     const credentialEmailSent = await emailLoginCredentials({ to: data.personal_email, name: data.name, roleLabel: "Student", username: generatedLogin.split('@')[0], password: temporaryPassword, where: "Your hostel" });
     res.status(201).json({ student: student.rows[0], booking_id: booking.rows[0].id, temporary_password: temporaryPassword, email_sent: credentialEmailSent });
-  } catch (error) { await client.query('ROLLBACK'); res.status(500).json({ error: 'Failed to create student record' }); }
+  } catch (error) { await client.query('ROLLBACK'); res.status(500).json({ error: 'Failed to create resident record' }); }
   finally { client.release(); }
 });
 
@@ -7286,7 +7248,7 @@ app.put("/api/warden/students/:id", requireAuth, requireRole("warden"), async (r
   await ensureBookingApplicationTable();
   const studentId = Number(req.params.id), data = wardenStudentPayload(req.body);
   const profileError = wardenStudentProfileError(data);
-  if (!isValidInt(studentId) || profileError || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(400).json({ error: profileError || 'Valid student record is required' });
+  if (!isValidInt(studentId) || profileError || !await wardenCanManageStudent(req.user.id, studentId)) return res.status(400).json({ error: profileError || 'Valid resident record is required' });
   const hostel = await pool.query('SELECT hostel_id FROM warden_assignments WHERE warden_user_id=$1 LIMIT 1', [req.user.id]);
   try {
     await pool.query('UPDATE users SET name=$1,phone=$2 WHERE id=$3 AND role=\'student\'', [data.name, data.phone || null, studentId]);
@@ -7299,7 +7261,7 @@ app.put("/api/warden/students/:id", requireAuth, requireRole("warden"), async (r
     );
     await syncWardenStudentSharedRecords(pool, studentId, data);
     res.json({ success: true });
-  } catch (error) { if (error.code === '23505') return res.status(409).json({ error: 'This email is already in use' }); res.status(500).json({ error: 'Failed to update student record' }); }
+  } catch (error) { if (error.code === '23505') return res.status(409).json({ error: 'This email is already in use' }); res.status(500).json({ error: 'Failed to update resident record' }); }
 });
 
 app.get("/api/warden/room-allocations", requireAuth, requireRole("warden"), async (req, res) => {
@@ -7382,7 +7344,7 @@ app.patch("/api/warden/bookings/:id", requireAuth, requireRole("warden"), async 
 app.post("/api/warden/complaints", requireAuth, requireRole("warden"), async (req, res) => {
   const studentId = Number(req.body.student_id);
   const description = String(req.body.description || '').trim();
-  if (!isValidInt(studentId) || description.length < 3 || description.length > 4000) return res.status(400).json({ error: 'Student and a complaint description of 3 to 4000 characters are required' });
+  if (!isValidInt(studentId) || description.length < 3 || description.length > 4000) return res.status(400).json({ error: 'Resident and a complaint description of 3 to 4000 characters are required' });
   const languageCheck = englishComplaintValidation(description);
   if (!languageCheck.valid) return res.status(400).json({ error: languageCheck.error });
   try {
@@ -7393,7 +7355,7 @@ app.post("/api/warden/complaints", requireAuth, requireRole("warden"), async (re
        ORDER BY b.id DESC LIMIT 1`,
       [studentId, req.user.id],
     );
-    if (!booking.rowCount) return res.status(404).json({ error: 'Student is not assigned to your hostel' });
+    if (!booking.rowCount) return res.status(404).json({ error: 'Resident is not assigned to your hostel' });
     const aiResult = await callAiComplaintCategorizer(description);
     if (!aiResult?.success || !aiResult.category) {
       return res.status(503).json({ error: 'The trained complaint AI is unavailable. Start the Complaint AI service and try again.' });
@@ -7481,7 +7443,7 @@ app.patch("/api/warden/complaints/:id", requireAuth, requireRole("warden"), asyn
     );
     if (complaint.rowCount === 0) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Complaint not found" }); }
     if (!canTransitionComplaintStatus(complaint.rows[0].status, status)) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Invalid complaint status transition" }); }
-    if (status === "closed") { await client.query("ROLLBACK"); return res.status(400).json({ error: "Students accept resolutions; the durable job closes unchallenged resolutions" }); }
+    if (status === "closed") { await client.query("ROLLBACK"); return res.status(400).json({ error: "Residents accept resolutions; the durable job closes unchallenged resolutions" }); }
     const finalizing = status === "resolved";
     const existingResolution = finalizing ? await client.query("SELECT id FROM complaint_resolution_records WHERE complaint_id=$1", [complaintId]) : null;
     const resolutionFieldsSupplied = ["safe_resolution_summary", "actions_taken", "prevention_follow_up_notes"].some((key) => Object.hasOwn(req.body, key));
@@ -8166,7 +8128,7 @@ app.delete("/api/bookings/:id/room-allocation", requireAuth, requireRole("warden
     );
     if (!booking.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found" }); }
     const current = booking.rows[0];
-    if (current.room_id == null) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This student has no room allocation" }); }
+    if (current.room_id == null) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This resident has no room allocation" }); }
     await client.query("UPDATE rooms SET available_capacity=LEAST(capacity, available_capacity+1) WHERE id=$1", [current.room_id]);
     const updated = await client.query("UPDATE bookings SET room_id=NULL, bed_number=NULL, updated_at=NOW() WHERE id=$1 RETURNING *", [bookingId]);
     await client.query("COMMIT");

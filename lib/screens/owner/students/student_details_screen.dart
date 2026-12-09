@@ -58,7 +58,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
               sliver: SliverToBoxAdapter(
                 child: _sectionTitle(
-                  title: 'Student Information',
+                  title: 'Resident Information',
                   subtitle: 'Personal and contact details',
                 ),
               ),
@@ -94,7 +94,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
               sliver: SliverToBoxAdapter(
                 child: _sectionTitle(
-                  title: 'Guardian & Parent',
+                  title: 'Guardian',
                   subtitle: 'Linked family information',
                 ),
               ),
@@ -116,7 +116,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 sliver: SliverToBoxAdapter(
                   child: _sectionTitle(
                     title: 'CNIC Pictures',
-                    subtitle: 'Uploaded by the student and parent',
+                    subtitle: 'Uploaded by the resident and guardian',
                   ),
                 ),
               ),
@@ -173,7 +173,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               const SizedBox(height: 14),
 
               Text(
-                student['name']?.toString() ?? 'Student',
+                student['name']?.toString() ?? 'Resident',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
@@ -395,7 +395,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               width: cardWidth,
               child: _quickInfoCard(
                 icon: Icons.family_restroom_rounded,
-                label: 'Parent',
+                label: 'Guardian',
                 value: parentLinked
                     ? 'Linked'
                     : 'Not linked',
@@ -626,7 +626,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Text(
                       isAssigned
                           ? 'Bed $bed · $hostelName'
-                          : 'Assign a room and bed to this student',
+                          : 'Assign a room and bed to this resident',
                       style: GoogleFonts.dmSans(
                         fontSize: 11,
                         color: AppTheme.textMuted,
@@ -702,7 +702,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   Future<void> _showRoomAssignment(BuildContext context) async {
     final bookingId = int.tryParse(student['bookingId']?.toString() ?? '');
     if (bookingId == null) {
-      _temporaryMessage(context, 'This student booking is not available yet.');
+      _temporaryMessage(context, 'This resident booking is not available yet.');
       return;
     }
     try {
@@ -726,7 +726,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Assign room & bed', style: GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
                 const SizedBox(height: 5),
-                Text('Choose the exact room and free bed for this student.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
+                Text('Choose the exact room and free bed for this resident.', style: GoogleFonts.dmSans(fontSize: 11, color: AppTheme.textMuted)),
                 const SizedBox(height: 18),
                 DropdownButtonFormField<int>(
                   value: int.tryParse(selected?['id']?.toString() ?? ''),
@@ -875,7 +875,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      parentLinked ? 'Parent account linked' : 'Parent not linked',
+                      parentLinked ? 'Guardian account linked' : 'Guardian not linked',
                       style: GoogleFonts.dmSans(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -885,8 +885,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       parentLinked
-                          ? 'Parent can access student information'
-                          : 'Generate invitation for parent access',
+                          ? 'Guardian can access resident information'
+                          : 'Generate invitation for guardian access',
                       style: GoogleFonts.dmSans(
                         fontSize: 10,
                         color: AppTheme.textMuted,
@@ -957,7 +957,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      feeDue ? 'Current month hostel fee is pending' : paid ? 'No pending hostel fee' : 'A fee invoice has not been generated for this student.',
+                      feeDue ? 'Current month hostel fee is pending' : paid ? 'No pending hostel fee' : 'A fee invoice has not been generated for this resident.',
                       style: GoogleFonts.dmSans(
                         fontSize: 11,
                         color: AppTheme.textMuted,
@@ -1060,7 +1060,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           icon: Icons.password_rounded,
           title: 'Generate Credentials',
           subtitle:
-              'Create student login username and password',
+              'Create resident login username and password',
           color: AppTheme.teal,
           onTap: () {
             _temporaryMessage(
@@ -1106,7 +1106,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               ? 'Disable Login'
               : 'Enable Login',
           subtitle: isActive
-              ? 'Temporarily prevent student access'
+              ? 'Temporarily prevent resident access'
               : 'Restore account access',
           color: const Color(0xFFC07421),
           onTap: () {
@@ -1145,7 +1145,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                'Student Management',
+                'Resident Management',
                 style: GoogleFonts.dmSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -1159,8 +1159,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
           Text(
             isActive
-                ? 'Deactivate the student when they leave the hostel. Their historical records will remain available.'
-                : 'This student account is currently inactive.',
+                ? 'Deactivate the resident when they leave the hostel. Their historical records will remain available.'
+                : 'This resident account is currently inactive.',
             style: GoogleFonts.dmSans(
               fontSize: 11,
               height: 1.5,
@@ -1188,8 +1188,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               ),
               label: Text(
                 isActive
-                    ? 'Deactivate Student'
-                    : 'Reactivate Student',
+                    ? 'Deactivate Resident'
+                    : 'Reactivate Resident',
                 style: GoogleFonts.dmSans(
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
@@ -1422,8 +1422,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           ),
           title: Text(
             isActive
-                ? 'Deactivate Student?'
-                : 'Reactivate Student?',
+                ? 'Deactivate Resident?'
+                : 'Reactivate Resident?',
             style: GoogleFonts.dmSans(
               fontSize: 20,
               fontWeight: FontWeight.w700,
@@ -1432,8 +1432,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           ),
           content: Text(
             isActive
-                ? 'The student will no longer be able to login, but their records will remain available.'
-                : 'This student will regain access to their StayBuddy account.',
+                ? 'The resident will no longer be able to login, but their records will remain available.'
+                : 'This resident will regain access to their StayBuddy account.',
             style: GoogleFonts.dmSans(
               fontSize: 12,
               height: 1.5,
@@ -1459,8 +1459,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 _temporaryMessage(
                   context,
                   isActive
-                      ? 'Student deactivation will be connected to backend later.'
-                      : 'Student reactivation will be connected to backend later.',
+                      ? 'Resident deactivation will be connected to backend later.'
+                      : 'Resident reactivation will be connected to backend later.',
                 );
               },
               style: ElevatedButton.styleFrom(

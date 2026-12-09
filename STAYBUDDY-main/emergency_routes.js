@@ -97,7 +97,7 @@ function registerEmergencyRoutes({ app, pool, requireAuth, requireRole, isValidI
   app.get("/api/parent/children/:studentId/emergencies", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
     const link = await pool.query("SELECT 1 FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active'", [req.user.id, studentId]);
-    if (!isValidInt(studentId) || !link.rowCount) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !link.rowCount) return res.status(404).json({ error: "Linked resident not found" });
     const incidents = await pool.query(`
       SELECT e.*, s.name AS student_name, h.name AS hostel_name, r.room_number,
         COALESCE((

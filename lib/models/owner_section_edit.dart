@@ -69,6 +69,6 @@ Map<String,dynamic> ownerRegistrationArguments(Map<String,dynamic> hostel,Map<St
 }
 
 String hostelProfileSummary(String value){
-  final metadata=RegExp(r'^(Mess Included|Extra Mess Charges|Mess Charges|Meals Per Day|Meal Type|Meal Timings|Menu Items|Attendance System|Entry Card System|CCTV Installed|CCTV Areas|Warden Onsite|Guard Shifts|Curfew|Curfew Time|Attendance Type|Late Entry Allowed|Parent Absence Notification|Guest Policy|Payment Methods|Fine Policy|Fine Details|Additional Rules|Additional Facilities|Additional Rules Notes):');
+  final metadata=RegExp(r'^(Mess Included|Extra Mess Charges|Mess Charges|Meals Per Day|Meal Type|Meal Timings|Menu Items|Attendance System|Entry Card System|CCTV Installed|CCTV Areas|Warden Onsite|Guard Shifts|Curfew|Curfew Time|Attendance Type|Late Entry Allowed|Guardian Absence Notification|Guest Policy|Payment Methods|Fine Policy|Fine Details|Additional Rules|Additional Facilities|Additional Rules Notes):');
   return value.split('\n').where((line)=>!metadata.hasMatch(line.trim())).map((line)=>line.startsWith('Profile Summary: ')?line.substring(17):line).join('\n').trim();
 }

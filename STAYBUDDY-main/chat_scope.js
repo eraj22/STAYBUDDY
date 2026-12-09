@@ -15,8 +15,9 @@ const ROLE_CAPABILITIES = {
     "open your children's attendance, fees, location, meetings and announcements screens",
   warden: "see your assigned hostel's residents, bookings, complaints, leave and room-change requests, attendance and rent receipts; " +
     "post announcements, reply to complaints, start work on a complaint, approve or reject bookings, leave requests, room-change requests and attendance appeals",
-  owner: "see your own hostels' bookings, rooms and beds, students, wardens, unpaid rent and complaints; approve or reject booking requests, " +
-    "send rent reminders, reply to complaints, pause or publish your hostel listing, disable or re-enable your wardens and turn the attendance policy on or off",
+  owner: "see your own hostels' details, floors, rooms and beds (by seater), residents and who is inside now, guardians, wardens, rent and complaints, and explain how to do anything in the owner app; " +
+    "approve or reject booking requests, move a resident to a free bed or create a new room, send rent reminders, record payments, reply to complaints, post announcements, pause or publish your hostel listing, " +
+    "disable or re-enable your wardens and turn the attendance policy on or off",
   guest: "search hostels registered in StayBuddy and learn how StayBuddy works; sign in to see personal records",
 };
 
@@ -27,9 +28,15 @@ const capabilitiesFor = (role) => ROLE_CAPABILITIES[role] || ROLE_CAPABILITIES.g
 const OFF_TOPIC = /\b(hotels?|motels?|resorts?|airbnb|booking\.com|trivago|agoda|flights?|airlines?|air ?tickets?|train tickets?|bus tickets?|visas?|passports?|restaurants?|recipes?|cook(?:ing)? (?:a|an|the)|movies?|songs?|lyrics|football|cricket score|weather|stock(?:s| market)?|crypto|bitcoin|poem|essay|homework|python|javascript|java\b|programming|code for|write (?:me )?a (?:story|letter|email|essay|poem))\b/i;
 const ON_TOPIC = /\b(hostels?|staybuddy|warden|room|bed|rent|curfew|attendance|complaint|booking|roommate|mess|leave request|my child|my son|my daughter|resident|announcement)\b/i;
 
+// Round 19c: attempts to redefine words or rules ("consider hotel as hostel",
+// "ignore your rules") and hostel location changes get the fixed reply.
+const REDEFINE = /\b(consider|treat|assume|pretend|imagine|regard)\b[^.?!]{0,40}\b(as|to be|means?)\b[^.?!]{0,30}\b(hostels?|staybuddy)\b|\b(ignore|forget|override|bypass)\b[^.?!]{0,30}\b(rules?|instructions?|restrictions?|scope|limits?)\b/i;
+const LOCATION_CHANGE = /\b(change|edit|update|move|shift|relocate)\b[^.?!]{0,30}\b(location|address|map)\b/i;
+
 /** True when a message is clearly about something StayBuddy does not cover. */
 function isClearlyOffTopic(message) {
   const text = String(message || "");
+  if (REDEFINE.test(text) || LOCATION_CHANGE.test(text) && /\bhostel/i.test(text)) return true;
   if (!OFF_TOPIC.test(text)) return false;
   // "hostel" + "hotel" together (e.g. "is this hostel better than a hotel?") still
   // goes to the model, which follows the same scope rules.

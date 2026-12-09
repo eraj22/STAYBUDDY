@@ -108,7 +108,7 @@ class RoomMatcherService {
     final response = await http.get(uri);
 
     if (response.statusCode != 200) {
-      throw Exception('All students API error: ${response.body}');
+      throw Exception('All residents API error: ${response.body}');
     }
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;

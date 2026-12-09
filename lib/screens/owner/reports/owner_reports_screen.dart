@@ -262,7 +262,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
                 sliver: SliverToBoxAdapter(
                   child: _sectionTitle(
-                    title: 'Student Growth',
+                    title: 'Resident Growth',
                     subtitle: 'Admissions over recent months',
                   ),
                 ),
@@ -463,7 +463,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   Widget _buildSummaryGrid() {
     final items = [
       _ReportStat(
-        title: 'Students',
+        title: 'Residents',
         value: '$_totalStudents',
         subtitle: '+$_newAdmissions in ${_selectedRange.toLowerCase()}',
         icon: Icons.groups_rounded,
@@ -848,7 +848,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             children: [
               Expanded(
                 child: _growthInfo(
-                  label: 'Current Students',
+                  label: 'Current Residents',
                   value: '$_totalStudents',
                   color: AppTheme.teal,
                 ),
@@ -1262,7 +1262,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                   ),
                 ),
                 Text(
-                  '${complaint['student_name']?.toString() ?? 'Student'}${location.isEmpty ? '' : ' · $location'}',
+                  '${complaint['student_name']?.toString() ?? 'Resident'}${location.isEmpty ? '' : ' · $location'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dmSans(
@@ -1481,7 +1481,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
     final currency = formatPkr;
     // 10.30: the PDF carries every section shown on the Reports page.
     final reportRows = <List<String>>[
-      ['Registered students', '$_totalStudents'],
+      ['Registered residents', '$_totalStudents'],
       ['New admissions', '$_newAdmissions'],
       ['Occupied beds', '$_occupiedBeds / $_totalBeds'],
       ['Available beds', '${(_totalBeds - _occupiedBeds).clamp(0, 1 << 30)}'],
@@ -1526,7 +1526,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
               headers: const ['Period', 'Revenue'],
               data: _monthlyRevenue.map((e) => ['${e['month'] ?? ''}', currency(_asInt(e['value']))]).toList(),
             ),
-          heading('Student growth'),
+          heading('Resident growth'),
           if (_studentGrowth.isEmpty)
             pw.Text('No admissions in this period.')
           else
@@ -1569,7 +1569,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             pw.Text(complaintCounts.entries.map((e) => '${e.key}: ${e.value}').join('   ·   ')),
             pw.SizedBox(height: 6),
             pw.Table.fromTextArray(
-              headers: const ['Student', 'Category', 'Status', 'Room', 'Submitted'],
+              headers: const ['Resident', 'Category', 'Status', 'Room', 'Submitted'],
               data: _complaints.map((c) => [
                     c['student_name']?.toString() ?? '',
                     c['category']?.toString() ?? 'Complaint',
@@ -1579,16 +1579,16 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                   ]).toList(),
             ),
           ],
-          heading('Registered students'),
+          heading('Registered residents'),
           if (_registeredStudents.isEmpty)
-            pw.Text('No registered students found.')
+            pw.Text('No registered residents found.')
           else
             pw.Table.fromTextArray(
-              headers: const ['Student', 'Floor', 'Room', 'Bed', 'Fee status'],
+              headers: const ['Resident', 'Floor', 'Room', 'Bed', 'Fee status'],
               data: _registeredStudents.map((student) {
                 final remaining = _asAmount(student['remaining_fee']);
                 return [
-                  student['name']?.toString() ?? 'Student',
+                  student['name']?.toString() ?? 'Resident',
                   student['floor_label']?.toString() ?? '—',
                   student['room_number']?.toString() ?? '—',
                   student['bed_number']?.toString() ?? '—',
@@ -1610,7 +1610,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ['StayBuddy Owner Report', widget.hostelName, _selectedRange],
       [],
       ['Summary metric', 'Value'],
-      ['Registered students', _totalStudents],
+      ['Registered residents', _totalStudents],
       ['Occupied beds', _occupiedBeds],
       ['Total beds', _totalBeds],
       ['Fees collected (PKR)', _feesCollected],
@@ -1624,7 +1624,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ['Period', 'Revenue (PKR)'],
       ..._monthlyRevenue.map((e) => ['${e['month'] ?? ''}', _asInt(e['value'])]),
       [],
-      ['Student growth'],
+      ['Resident growth'],
       ['Month', 'Admissions'],
       ..._studentGrowth.map((e) => ['${e['month'] ?? ''}', _asInt(e['value'])]),
       [],
@@ -1639,11 +1639,11 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             _asInt(item['monthly_rent']) * _asInt(item['occupied']),
           ]),
       [],
-      ['Students'],
+      ['Residents'],
       ['Name', 'Floor', 'Room', 'Bed', 'Fee due (PKR)'],
       ..._registeredStudents.map(
         (student) => [
-          student['name']?.toString() ?? 'Student',
+          student['name']?.toString() ?? 'Resident',
           student['floor_label']?.toString() ?? '',
           student['room_number']?.toString() ?? '',
           student['bed_number']?.toString() ?? '',
@@ -1652,7 +1652,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       ),
       [],
       ['Complaints'],
-      ['Student', 'Category', 'Status', 'Floor', 'Room', 'Bed', 'Submitted'],
+      ['Resident', 'Category', 'Status', 'Floor', 'Room', 'Bed', 'Submitted'],
       ..._complaints.map(
         (complaint) => [
           complaint['student_name']?.toString() ?? '',

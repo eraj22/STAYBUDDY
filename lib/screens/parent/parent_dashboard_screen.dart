@@ -147,11 +147,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     await _loadLinkedChild();
   }
 
-  String get _childName => _child['name']?.toString() ?? 'No linked student';
+  String get _childName => _child['name']?.toString() ?? 'No linked resident';
   String get _programme =>
       _child['department']?.toString().trim().isNotEmpty == true
       ? _child['department'].toString()
-      : 'Student profile';
+      : 'Resident profile';
   String get _university =>
       _child['university']?.toString().trim().isNotEmpty == true
       ? _child['university'].toString()
@@ -379,7 +379,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                             const SizedBox(height: 30),
 
                             _sectionTitle(
-                              'Parent Services',
+                              'Guardian Services',
                               'Stay connected to your child’s hostel life',
                               actions: [
                                 _dashboardAction(
@@ -475,7 +475,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  'Parent Portal',
+                  'Guardian Portal',
                   style: GoogleFonts.dmSans(
                     color: Colors.white,
                     fontSize: 11,

@@ -17,7 +17,12 @@ class DateMonthSlider extends StatefulWidget {
     required this.onChanged,
     this.markedDays = const {},
     this.helpText = 'Choose a date',
+    this.showDays = true,
   });
+
+  /// Round 19: false shows only the month bar (no day strip), for records
+  /// that are per month such as rent. Tapping the bar then picks a month.
+  final bool showDays;
 
   /// Any date inside the shown month.
   final DateTime month;
@@ -93,7 +98,47 @@ class _DateMonthSliderState extends State<DateMonthSlider> {
 
   void _moveMonth(int delta) => widget.onChanged(DateTime(widget.month.year, widget.month.month + delta), null);
 
+  Future<void> _pickMonth() async {
+    final now = DateTime.now();
+    var year = widget.month.year;
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Row(children: [
+            IconButton(color: AppTheme.tealMint, onPressed: () => setLocal(() => year--), icon: const Icon(Icons.chevron_left_rounded)),
+            Expanded(child: Text('$year', textAlign: TextAlign.center)),
+            IconButton(color: AppTheme.tealMint, disabledColor: Colors.white24, onPressed: year >= now.year ? null : () => setLocal(() => year++), icon: const Icon(Icons.chevron_right_rounded)),
+          ]),
+          content: SizedBox(
+            width: 320,
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (var m = 1; m <= 12; m++)
+                SizedBox(
+                  width: 92,
+                  child: (year == widget.month.year && m == widget.month.month)
+                      ? FilledButton(onPressed: () => Navigator.pop(ctx, DateTime(year, m)), child: Text(_months[m - 1].substring(0, 3)))
+                      : OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            disabledForegroundColor: Colors.white30,
+                            side: BorderSide(color: AppTheme.tealMint.withValues(alpha: .55)),
+                          ),
+                          onPressed: (year > now.year || (year == now.year && m > now.month)) ? null : () => Navigator.pop(ctx, DateTime(year, m)),
+                          child: Text(_months[m - 1].substring(0, 3)),
+                        ),
+                ),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel'))],
+        ),
+      ),
+    );
+    if (picked != null) widget.onChanged(picked, null);
+  }
+
   Future<void> _pick() async {
+    if (!widget.showDays) return _pickMonth();
     final now = DateUtils.dateOnly(DateTime.now());
     final initial = DateTime(widget.month.year, widget.month.month, widget.day ?? 1);
     final picked = await showCompactDatePicker(
@@ -179,7 +224,7 @@ class _DateMonthSliderState extends State<DateMonthSlider> {
                     ),
                   ]),
                   const SizedBox(height: 3),
-                  Text('Tap to choose a date', style: GoogleFonts.dmSans(color: const Color(0xBFD0E8E5), fontSize: 10)),
+                  Text(widget.showDays ? 'Tap to choose a date' : 'Tap to choose a month', style: GoogleFonts.dmSans(color: const Color(0xBFD0E8E5), fontSize: 10)),
                 ]),
               ),
             ),
@@ -192,6 +237,7 @@ class _DateMonthSliderState extends State<DateMonthSlider> {
             disabledColor: Colors.white24,
           ),
         ]),
+        if (widget.showDays) ...[
         const SizedBox(height: 6),
         SizedBox(
           height: 62,
@@ -218,6 +264,7 @@ class _DateMonthSliderState extends State<DateMonthSlider> {
             ],
           ),
         ),
+        ],
       ]),
     );
   }

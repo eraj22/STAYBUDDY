@@ -58,7 +58,7 @@ function registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isV
       const result = await pool.query("INSERT INTO student_transport_assignments (service_id,student_user_id,pickup_stop_id,dropoff_stop_id,assigned_by_user_id) VALUES ($1,$2,$3,$4,$5) RETURNING *", [serviceId, studentId, pickup, dropoff, req.user.id]);
       res.status(201).json({ assignment: result.rows[0] });
     } catch (error) {
-      if (error.code === "23505") return res.status(409).json({ error: "Student is already assigned to this service" });
+      if (error.code === "23505") return res.status(409).json({ error: "Resident is already assigned to this service" });
       throw error;
     }
   });
@@ -101,14 +101,14 @@ function registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isV
   app.get("/api/student/transport", requireAuth, requireRole("student"), async (req, res) => res.json({ assignments: (await transportForStudent(req.user.id)).rows }));
   app.get("/api/parent/children/:studentId/transport", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !await linkedParent(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !await linkedParent(req.user.id, studentId)) return res.status(404).json({ error: "Linked resident not found" });
     res.json({ assignments: (await transportForStudent(studentId)).rows });
   });
 
   app.post("/api/parent/children/:studentId/meeting-requests", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId), hostelId = Number(req.body.hostel_id), staffId = req.body.requested_staff_user_id == null ? null : Number(req.body.requested_staff_user_id);
     const scheduledFor = req.body.scheduled_for, duration = Number(req.body.duration_minutes), mode = String(req.body.mode || ""), topic = String(req.body.topic || "").trim(), details = String(req.body.details || "").trim();
-    if (!isValidInt(studentId) || !await linkedParent(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !await linkedParent(req.user.id, studentId)) return res.status(404).json({ error: "Linked resident not found" });
     if (!isValidInt(hostelId) || !await activeResident(studentId, hostelId)) return res.status(404).json({ error: "Active hostel stay not found" });
     if (!scheduledFor || Number.isNaN(Date.parse(scheduledFor)) || Date.parse(scheduledFor) <= Date.now() || !Number.isInteger(duration) || duration < 15 || duration > 120 || !["in_person", "voice"].includes(mode) || !topic || topic.length > 240 || details.length > 4000) return res.status(400).json({ error: "Future schedule, 15-120 minute duration, mode, and topic are required" });
     if (staffId != null) {
@@ -127,8 +127,8 @@ function registerParentServicesRoutes({ app, pool, requireAuth, requireRole, isV
       const names = await client.query("SELECT (SELECT name FROM users WHERE id=$1) AS parent_name,(SELECT name FROM users WHERE id=$2) AS student_name", [req.user.id, studentId]);
       const when = new Date(scheduledFor).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
       for (const r of recipients) {
-        await createNotification(client, r.user_id, "meeting_request", "New parent meeting request",
-          `${names.rows[0].parent_name || "A parent"} (parent of ${names.rows[0].student_name || "a resident"}) asked for a ${mode === "voice" ? "voice call" : "meeting"} on ${when}: ${topic}`,
+        await createNotification(client, r.user_id, "meeting_request", "New guardian meeting request",
+          `${names.rows[0].parent_name || "A parent"} (guardian of ${names.rows[0].student_name || "a resident"}) asked for a ${mode === "voice" ? "voice call" : "meeting"} on ${when}: ${topic}`,
           { meeting_id: result.rows[0].id, student_id: studentId, hostel_id: hostelId }, "communication_updates");
       }
       await client.query("COMMIT");

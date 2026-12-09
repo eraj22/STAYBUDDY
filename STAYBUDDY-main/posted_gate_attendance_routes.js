@@ -124,7 +124,7 @@ function disciplineForStreak(consecutive, settings) {
 async function applyAttendanceConsequences(client, event, settings, createNotification) {
   const { hostel_id: hostelId, student_user_id: studentId, direction } = event;
   const student = await client.query("SELECT name FROM users WHERE id=$1", [studentId]);
-  const studentName = student.rows[0]?.name || "Your linked student";
+  const studentName = student.rows[0]?.name || "Your linked resident";
   const occurredAt = new Date(event.occurred_at);
   const occurredLabel = new Intl.DateTimeFormat("en-PK", {
     timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short",
@@ -148,7 +148,7 @@ async function applyAttendanceConsequences(client, event, settings, createNotifi
       WHERE student_user_id=$2 AND hostel_id=$3 AND active=true RETURNING parent_user_id`, [event.id, studentId, hostelId]);
     const allowed = new Set(await permittedParents(client, studentId, "return_watch"));
     for (const watch of watches.rows) if (allowed.has(watch.parent_user_id))
-      await createNotification(client, watch.parent_user_id, "attendance_return", "Student returned safely",
+      await createNotification(client, watch.parent_user_id, "attendance_return", "Resident returned safely",
         `A return was recorded at ${event.entry_point}.`, data, "attendance_updates");
   }
   const movements = await client.query(`SELECT COUNT(*)::int AS count FROM attendance_events
@@ -416,7 +416,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
         LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true
         WHERE e.student_user_id=$1 AND e.hostel_id=$2 AND COALESCE(c.corrected_occurred_at,e.occurred_at)>=$3
         ORDER BY COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC LIMIT 1`, [req.user.id, hostelId, stay.rows[0].assigned_at]);
-      if (latest.rowCount && latest.rows[0].direction === direction) { await client.query("ROLLBACK"); return res.status(409).json({ error: `Student is already recorded ${direction}` }); }
+      if (latest.rowCount && latest.rows[0].direction === direction) { await client.query("ROLLBACK"); return res.status(409).json({ error: `Resident is already recorded ${direction}` }); }
       const scanId = crypto.randomUUID();
       const saved = await client.query(`INSERT INTO attendance_gate_requests
         (id,gate_code_id,hostel_id,student_user_id,direction,idempotency_key,expires_at,latitude,longitude,accuracy_m,status)
@@ -473,9 +473,9 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
   });
   app.get("/api/parent/children/:studentId/attendance/discipline", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId)) return res.status(404).json({ error: "Linked resident not found" });
     const linked = await pool.query("SELECT 1 FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active'", [req.user.id, studentId]);
-    if (!linked.rowCount) return res.status(404).json({ error: "Linked student not found" });
+    if (!linked.rowCount) return res.status(404).json({ error: "Linked resident not found" });
     const result = await pool.query("SELECT * FROM attendance_disciplinary_actions WHERE student_user_id=$1 ORDER BY issued_at DESC", [studentId]);
     res.json({ actions: result.rows });
   });
@@ -523,7 +523,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
       await client.query("INSERT INTO attendance_audit_events(hostel_id,student_user_id,event_type,actor_user_id,details) VALUES($1,$2,'discipline_appeal_requested',$3,$4::jsonb)",
         [action.rows[0].hostel_id, req.user.id, req.user.id, JSON.stringify({ appeal_id: appeal.rows[0].id, action_id: id })]);
       await notifyWardens(client, createNotification, action.rows[0].hostel_id, "attendance_discipline",
-        "Attendance action appeal", `A student requested review of an attendance ${action.rows[0].action_type}.`,
+        "Attendance action appeal", `A resident requested review of an attendance ${action.rows[0].action_type}.`,
         { appeal_id: appeal.rows[0].id, action_id: id });
       await client.query("COMMIT");
       res.status(201).json({ appeal: appeal.rows[0] });
@@ -559,7 +559,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
       }
       if (decision === "approve") await client.query(`UPDATE attendance_disciplinary_actions
         SET status='waived',changed_by_user_id=$2,changed_at=NOW(),change_reason=$3 WHERE id=$1`,
-      [action.rows[0].id, req.user.id, `Student appeal approved: ${reason}`]);
+      [action.rows[0].id, req.user.id, `Resident appeal approved: ${reason}`]);
       const updated = await client.query(`UPDATE attendance_discipline_appeals
         SET status=$2,reviewed_by_user_id=$3,reviewed_at=NOW(),review_reason=$4 WHERE id=$1 RETURNING *`,
       [id, decision === "approve" ? "approved" : "rejected", req.user.id, reason]);
@@ -583,7 +583,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
     const id = Number(req.params.id), status = String(req.body?.status || ""), reason = String(req.body?.reason || "").trim();
     const reference = String(req.body?.payment_reference || "").trim();
     if (!isValidInt(id) || status !== "paid" || !reason || reason.length > 1000 || !reference || reference.length > 180)
-      return res.status(400).json({ error: "Valid paid status, reason, and payment reference are required; removal uses a student appeal" });
+      return res.status(400).json({ error: "Valid paid status, reason, and payment reference are required; removal uses a resident appeal" });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -593,7 +593,7 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
       }
       if (action.rows[0].status !== "issued") { await client.query("ROLLBACK"); return res.status(409).json({ error: "Fine has already been resolved" }); }
       const pendingAppeal = await client.query("SELECT id FROM attendance_discipline_appeals WHERE action_id=$1 AND status='pending'", [id]);
-      if (pendingAppeal.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Review the student's appeal before marking this fine paid" }); }
+      if (pendingAppeal.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Review the resident's appeal before marking this fine paid" }); }
       const updated = await client.query(`UPDATE attendance_disciplinary_actions SET status=$2,changed_by_user_id=$3,
         changed_at=NOW(),change_reason=$4,payment_reference=$5 WHERE id=$1 RETURNING *`,
       [id, status, req.user.id, reason, status === "paid" ? reference : null]);

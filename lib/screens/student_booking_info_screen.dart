@@ -606,7 +606,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           Expanded(
             child: _tabBtn(
               0,
-              'Student Info',
+              'Resident Info',
               Icons.school_rounded,
               AppTheme.teal,
             ),
@@ -615,7 +615,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           Expanded(
             child: _tabBtn(
               1,
-              'Parent Info',
+              'Guardian Info',
               Icons.family_restroom_rounded,
               AppTheme.teal,
             ),
@@ -1052,7 +1052,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
             Row(
               children: [
                 _sectionHeader(
-                  "Second Guardian / Parent",
+                  "Second Guardian",
                   Icons.people_alt_rounded,
                   AppTheme.teal,
                 ),
@@ -1187,7 +1187,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          "Add Another Guardian / Parent",
+                          "Add Another Guardian",
                           maxLines: 1,
                           style: GoogleFonts.dmSans(
                             fontSize: 14,
@@ -1204,7 +1204,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
           const SizedBox(height: 14),
 
           _infoBox(
-            'Parent information is kept confidential and used only for '
+            'Guardian information is kept confidential and used only for '
             'emergency contact and hostel communication.',
             AppTheme.teal,
           ),
@@ -1356,7 +1356,7 @@ class _StudentBookingInfoScreenState extends State<StudentBookingInfoScreen>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      _tab == 0 ? 'Next: Parent Info' : 'Proceed to Booking',
+                      _tab == 0 ? 'Next: Guardian Info' : 'Proceed to Booking',
                       style: GoogleFonts.dmSans(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,

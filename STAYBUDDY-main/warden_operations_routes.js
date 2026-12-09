@@ -179,11 +179,11 @@ function registerWardenOperationsRoutes({ app, pool, requireAuth, requireRole, i
         !Number.isNaN(parsedDate.getTime()) &&
         parsedDate.toISOString().slice(0, 10) === penaltyDate;
       const validReason = /^[A-Za-z][A-Za-z ,.'()&/-]{2,239}$/.test(reason);
-      if (!isValidInt(studentId) || !validReason || !Number.isFinite(amount) || amount <= 0 || amount > 1000000 || !validDate || penaltyDate > today) return res.status(400).json({ error: 'Select a registered student and provide a valid reason, amount, and date' });
+      if (!isValidInt(studentId) || !validReason || !Number.isFinite(amount) || amount <= 0 || amount > 1000000 || !validDate || penaltyDate > today) return res.status(400).json({ error: 'Select a registered resident and provide a valid reason, amount, and date' });
       const hostel = await hostelFor(req.user.id);
       if (!hostel.rowCount) return res.status(404).json({ error: 'Assigned hostel not found' });
       const resident = await pool.query("SELECT 1 FROM bookings WHERE hostel_id=$1 AND user_id=$2 AND status='confirmed'", [hostel.rows[0].hostel_id, studentId]);
-      if (!resident.rowCount) return res.status(409).json({ error: 'Student is not a confirmed resident' });
+      if (!resident.rowCount) return res.status(409).json({ error: 'Resident is not a confirmed resident' });
       const result = await pool.query('INSERT INTO warden_penalties(hostel_id,student_user_id,reason,amount,penalty_date,note,created_by_warden_id) VALUES($1,$2,$3,$4,$5::date,$6,$7) RETURNING *', [hostel.rows[0].hostel_id, studentId, reason, amount, penaltyDate, note, req.user.id]);
       const penalty = result.rows[0];
       const parents = await pool.query(
@@ -255,7 +255,7 @@ function registerWardenOperationsRoutes({ app, pool, requireAuth, requireRole, i
       if (!result.rowCount) { if (storageKey) await documentStorage.remove(storageKey); return res.status(409).json({ error: 'This penalty already has a payment awaiting review' }); }
       persisted = true;
       const wardens = await pool.query('SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$1', [row.hostel_id]);
-      for (const warden of wardens.rows) await createNotification(pool, warden.warden_user_id, 'penalty_payment_submitted', 'Penalty payment needs review', `A student submitted a ${method} payment for penalty #${id}.`, { penalty_id: id, student_id: req.user.id, payment_method: method }, 'fee_reminders');
+      for (const warden of wardens.rows) await createNotification(pool, warden.warden_user_id, 'penalty_payment_submitted', 'Penalty payment needs review', `A resident submitted a ${method} payment for penalty #${id}.`, { penalty_id: id, student_id: req.user.id, payment_method: method }, 'fee_reminders');
       res.status(201).json({ penalty: result.rows[0] });
     } catch (error) {
       if (key && !persisted) await documentStorage.remove(key).catch(() => {});

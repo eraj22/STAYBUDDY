@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/assistant_icon_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../theme.dart';
@@ -190,7 +191,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         'icon': Icons.sync_rounded,
         'color': AppTheme.tealMint,
         'title': 'Hostel overview refreshed',
-        'sub': '$students student${students == 1 ? '' : 's'} in your hostel',
+        'sub': '$students resident${students == 1 ? '' : 's'} in your hostel',
         'time': 'Now',
       },
       {
@@ -503,7 +504,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 _drawerItem(
                   icon: Icons.family_restroom_rounded,
                   title: 'Residents & Guardians',
-                  subtitle: 'Parents and guardians of residents',
+                  subtitle: 'Guardians of residents',
                   onTap: () {
                     Navigator.push(
                       context,
@@ -519,8 +520,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 ),
                 _drawerItem(
                   icon: Icons.groups_rounded,
-                  title: 'Students',
-                  subtitle: 'Student allocation and records',
+                  title: 'Residents',
+                  subtitle: 'Resident allocation and records',
                   onTap: _openStudents,
                 ),
                 _drawerItem(
@@ -532,7 +533,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 _drawerItem(
                   icon: Icons.report_problem_outlined,
                   title: 'Complaints',
-                  subtitle: 'Track student issues and resolutions',
+                  subtitle: 'Track resident issues and resolutions',
                   onTap: _openComplaints,
                 ),
                 _drawerItem(
@@ -758,10 +759,14 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(18, 24, 18, 10),
                   sliver: SliverToBoxAdapter(
-                    child: _sectionHeader(
-                      title: 'Hostel Overview',
-                      subtitle: 'Today at a glance',
-                    ),
+                    // Round 19: AI assistant shortcut, as on the parent dashboard.
+                    child: Row(children: [
+                      Expanded(child: _sectionHeader(
+                        title: 'Hostel Overview',
+                        subtitle: 'Today at a glance',
+                      )),
+                      const AssistantIconButton(tooltip: 'Ask about your hostels'),
+                    ]),
                   ),
                 ),
 
@@ -1260,7 +1265,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     final stats = [
       _DashboardStat(
         value: '${_stats['students']}',
-        label: 'Students',
+        label: 'Residents',
         icon: Icons.school_rounded,
         color: AppTheme.tealMint,
         background: const Color(0x332A9F8F),

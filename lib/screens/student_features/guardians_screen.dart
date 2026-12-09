@@ -29,8 +29,10 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
 
   Future<List<Map<String, dynamic>>> _load() async => _api.listOf(await _api.getJson(_base), 'guardians');
 
+  String _or(dynamic v) => (v ?? '').toString().trim().isEmpty ? 'Not provided' : v.toString();
+
   Future<void> _add() async {
-    final name = TextEditingController(), email = TextEditingController(), phone = TextEditingController(), cnic = TextEditingController();
+    final name = TextEditingController(), email = TextEditingController(), phone = TextEditingController(), cnic = TextEditingController(), city = TextEditingController();
     final otherRelation = TextEditingController();
     String relation = 'mother';
     final ok = await showDialog<bool>(
@@ -45,7 +47,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
             child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                'If this person already has a StayBuddy guardian account (for example for a brother or sister), use the same email and they will be linked to this student too.',
+                'If this person already has a StayBuddy guardian account (for example for a brother or sister), use the same email and they will be linked to this resident too.',
                 style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub),
               ),
               const SizedBox(height: 10),
@@ -64,7 +66,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                 TextField(
                   controller: otherRelation,
                   inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z ]')), LengthLimitingTextInputFormatter(40)],
-                  decoration: const InputDecoration(labelText: 'Relation with the student *', hintText: 'e.g. Cousin'),
+                  decoration: const InputDecoration(labelText: 'Relation with the resident *', hintText: 'e.g. Cousin'),
                 ),
               ],
               const SizedBox(height: 10),
@@ -75,6 +77,13 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
               TextField(controller: phone, keyboardType: TextInputType.phone, inputFormatters: Validators.phoneFormatters, decoration: const InputDecoration(labelText: 'Phone', hintText: '03XXXXXXXXX')),
               const SizedBox(height: 10),
               TextField(controller: cnic, keyboardType: TextInputType.number, inputFormatters: Validators.cnicFormatters, decoration: const InputDecoration(labelText: 'CNIC *', hintText: '13 digits')),
+              const SizedBox(height: 10),
+              // Round 19: the guardian's city is asked for too.
+              TextField(
+                controller: city,
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z .-]')), LengthLimitingTextInputFormatter(80)],
+                decoration: const InputDecoration(labelText: 'City *', hintText: 'e.g. Karachi'),
+              ),
             ]),
           ),
           ),
@@ -92,11 +101,15 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
     }
     final relationText = relation == 'other' ? otherRelation.text.trim().replaceAll(RegExp(r'\s+'), ' ') : relation;
     if (!RegExp(r'^[A-Za-z][A-Za-z ]{1,39}$').hasMatch(relationText) || relationText.toLowerCase() == 'other') {
-      showSnack(context, 'Enter the relation with the student in words (letters only).', error: true);
+      showSnack(context, 'Enter the relation with the resident in words (letters only).', error: true);
       return;
     }
     if (cnic.text.replaceAll(RegExp(r'\D'), '').length != 13) {
       showSnack(context, 'Guardian CNIC must be exactly 13 digits.', error: true);
+      return;
+    }
+    if (city.text.trim().length < 2) {
+      showSnack(context, "Enter the guardian's city.", error: true);
       return;
     }
     try {
@@ -105,6 +118,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
         'email': email.text.trim(),
         'phone': phone.text.trim(),
         'cnic': cnic.text.trim(),
+        'city': city.text.trim(),
         'relation': relationText.toLowerCase(),
       }));
       if (!mounted) return;
@@ -117,7 +131,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
           builder: (ctx) => AlertDialog(
             title: const Text('Guardian account created'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Share these sign-in details with the guardian. They can sign in from the Parent option.'),
+              const Text('Share these sign-in details with the guardian. They can sign in from the Guardian option.'),
               const SizedBox(height: 12),
               SelectableText('Login: $login\nTemporary password: $password', style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: Colors.white)),
             ]),
@@ -167,15 +181,15 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'A student can have several guardians — father, mother or anyone responsible for them. '
-                    'Each guardian gets their own login, and one guardian can follow several students, even in different hostels.',
+                    'A resident can have several guardians — father, mother or anyone responsible for them. '
+                    'Each guardian gets their own login, and one guardian can follow several residents, even in different hostels.',
                     style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub, height: 1.4),
                   ),
                 ),
               ]),
             ),
             SectionTitle('Guardians (${guardians.length})', trailing: FilledButton.icon(onPressed: _add, icon: const Icon(Icons.person_add_alt_1_rounded, size: 18), label: const Text('Add'))),
-            if (guardians.isEmpty) const EmptyState(icon: Icons.family_restroom_rounded, title: 'No guardians linked yet', message: 'Add a parent or guardian so they can follow attendance, rent and emergencies.'),
+            if (guardians.isEmpty) const EmptyState(icon: Icons.family_restroom_rounded, title: 'No guardians linked yet', message: 'Add a guardian so they can follow attendance, rent and emergencies.'),
             ...guardians.map((g) => FeatureCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
@@ -200,9 +214,13 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                     ]),
                     const SizedBox(height: 8),
                     KeyValueRow('Relation', titleCase(g['relation'] ?? 'guardian')),
-                    KeyValueRow('Phone', (g['phone'] ?? '').toString().isEmpty ? 'Not provided' : '${g['phone']}'),
+                    // Round 19: complete guardian details.
+                    KeyValueRow('Phone', _or(g['phone'])),
+                    KeyValueRow('Email', _or(g['personal_email'] ?? g['login_email'])),
+                    KeyValueRow('CNIC', _or(g['cnic'])),
+                    KeyValueRow('City', _or(g['city'])),
                     KeyValueRow('Login', '${g['login_email'] ?? '—'}'),
-                    if ((g['personal_email'] ?? '').toString().isNotEmpty && g['personal_email'] != g['login_email']) KeyValueRow('Email', '${g['personal_email']}'),
+                    KeyValueRow('Residents followed', '${asInt(g['linked_students']) ?? 1}'),
                     Wrap(spacing: 4, children: [
                       // Round 18: no Call button here.
                       if (!_staff && g['is_primary'] != true)
@@ -263,8 +281,8 @@ class _StaffGuardiansScreenState extends State<StaffGuardiansScreen> {
           ...options.map((o) => DropdownMenuItem<String?>(value: o, child: Text(o, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white)))),
         ],
         selectedItemBuilder: (_) => [
-          Align(alignment: Alignment.centerLeft, child: Text('All', style: GoogleFonts.dmSans(color: const Color(0xFF0B3B3A)))),
-          ...options.map((o) => Align(alignment: Alignment.centerLeft, child: Text(o, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: const Color(0xFF0B3B3A))))),
+          Align(alignment: Alignment.centerLeft, child: Text('All', style: GoogleFonts.dmSans(color: Colors.white))),
+          ...options.map((o) => Align(alignment: Alignment.centerLeft, child: Text(o, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white)))),
         ],
         onChanged: onChanged,
       );
@@ -291,7 +309,7 @@ class _StaffGuardiansScreenState extends State<StaffGuardiansScreen> {
               TextField(
                 controller: _search,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search by student name'),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search by resident name'),
               ),
               const SizedBox(height: 10),
               Row(children: [
@@ -300,7 +318,7 @@ class _StaffGuardiansScreenState extends State<StaffGuardiansScreen> {
                 Expanded(child: _dropdown('Room', rooms.contains(_room) ? _room : null, rooms, (v) => setState(() => _room = v))),
               ]),
               const SizedBox(height: 12),
-              if (shown.isEmpty) const EmptyState(icon: Icons.search_off_rounded, title: 'No students match', message: 'Change the search or the floor / room filter.'),
+              if (shown.isEmpty) const EmptyState(icon: Icons.search_off_rounded, title: 'No residents match', message: 'Change the search or the floor / room filter.'),
               ...shown.map((r) => FeatureCard(
                       onTap: () async {
                         await Navigator.push(context, MaterialPageRoute(builder: (_) => GuardiansScreen(studentId: asInt(r['id']), studentName: '${r['name']}')));

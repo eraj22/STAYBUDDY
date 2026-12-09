@@ -1828,7 +1828,7 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
           : OwnerSaveChangesBar(onSave: _saveChanges, saving: savingSection),
       step: 7,
       title: 'Safety &\nSecurity',
-      subtitle: 'Show residents and parents how your hostel stays secure.',
+      subtitle: 'Show residents and guardians how your hostel stays secure.',
       anim: _anim,
       fade: _fade,
       slide: _slide,
@@ -1838,7 +1838,7 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
         subtitle: 'Configure monitoring and access controls',
         children: [
           _infoBox(
-            'Parents pay close attention to safety. A complete security profile helps build trust.',
+            'Guardians pay close attention to safety. A complete security profile helps build trust.',
           ),
 
           const SizedBox(height: 15),
@@ -1853,7 +1853,7 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
             const Text(
               'Select all methods used at your hostel. Only QR-Based check-in is '
               'tracked inside StayBuddy (gate scans, curfew checks and alerts to '
-              'parents); the other methods are shown on your profile for information.',
+              'guardians); the other methods are shown on your profile for information.',
               style: TextStyle(color: Colors.white70, fontSize: 12),
             ),
             const SizedBox(height: 8),
@@ -1892,7 +1892,7 @@ class _OwnerStepSafetyState extends State<OwnerStepSafety>
                     Expanded(
                       child: Text(
                         'Without QR-Based (StayBuddy), StayBuddy cannot record gate '
-                        'check-ins, check curfew, or alert parents about late or '
+                        'check-ins, check curfew, or alert guardians about late or '
                         'missed returns.',
                         style: TextStyle(color: Colors.white, fontSize: 12),
                       ),
@@ -2536,7 +2536,7 @@ class _OwnerStepRulesState extends State<OwnerStepRules>
             });
           }),
 
-          _yesNo('Parent notified on absence?', _parentNotif, (value) {
+          _yesNo('Guardian notified on absence?', _parentNotif, (value) {
             setState(() {
               _parentNotif = value;
             });

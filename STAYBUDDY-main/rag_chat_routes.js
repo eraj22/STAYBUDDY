@@ -5,6 +5,8 @@ const { registerChatSupportRoutes } = require("./chat_support_routes");
 const roleAssistant = require("./role_assistant");
 const scope = require("./chat_scope");
 const agent = require("./assistant_agent");
+const routeCatalog = require("./route_catalog");
+const appGuide = require("./app_guide");
 
 function cleanText(value, maximum = 4000) {
   return String(value || "").trim().slice(0, maximum);
@@ -102,7 +104,7 @@ async function buildStudentContext(pool, userId, intent, message = "") {
   }
   if (intent === "fees") {
     const fees = await pool.query(
-      `SELECT i.id,i.amount,i.currency,i.due_date,i.status,COALESCE(p.paid_amount,0) AS paid_amount,(i.amount-COALESCE(p.paid_amount,0)) AS balance,h.name AS hostel_name
+      `SELECT i.id,i.amount,i.currency,to_char(i.due_date,'DD Mon YYYY') AS due_date,i.status,COALESCE(p.paid_amount,0) AS paid_amount,(i.amount-COALESCE(p.paid_amount,0)) AS balance,h.name AS hostel_name
        FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id
        JOIN hostel_fee_schedules s ON s.id=a.schedule_id JOIN hostels h ON h.id=s.hostel_id
        LEFT JOIN LATERAL (SELECT SUM(amount) AS paid_amount FROM fee_receipt_allocations WHERE invoice_id=i.id) p ON true
@@ -144,7 +146,7 @@ async function buildParentContext(pool, userId, intent) {
     context.push({ type: "child_bookings", records: bookings.rows });
   }
   if (intent === "fees") {
-    const fees = await pool.query(`SELECT a.student_user_id AS student_id,u.name AS student_name,i.id,i.amount,i.currency,i.due_date,i.status,COALESCE(p.paid_amount,0) AS paid_amount,(i.amount-COALESCE(p.paid_amount,0)) AS balance,h.name AS hostel_name FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id JOIN hostel_fee_schedules s ON s.id=a.schedule_id JOIN hostels h ON h.id=s.hostel_id JOIN users u ON u.id=a.student_user_id LEFT JOIN LATERAL (SELECT SUM(amount) AS paid_amount FROM fee_receipt_allocations WHERE invoice_id=i.id) p ON true WHERE a.student_user_id=ANY($1::int[]) ORDER BY i.due_date DESC LIMIT 20`, [childIds]);
+    const fees = await pool.query(`SELECT a.student_user_id AS student_id,u.name AS student_name,i.id,i.amount,i.currency,to_char(i.due_date,'DD Mon YYYY') AS due_date,i.status,COALESCE(p.paid_amount,0) AS paid_amount,(i.amount-COALESCE(p.paid_amount,0)) AS balance,h.name AS hostel_name FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id JOIN hostel_fee_schedules s ON s.id=a.schedule_id JOIN hostels h ON h.id=s.hostel_id JOIN users u ON u.id=a.student_user_id LEFT JOIN LATERAL (SELECT SUM(amount) AS paid_amount FROM fee_receipt_allocations WHERE invoice_id=i.id) p ON true WHERE a.student_user_id=ANY($1::int[]) ORDER BY i.due_date DESC LIMIT 20`, [childIds]);
     context.push({ type: "child_fees", records: fees.rows });
   }
   if (intent === "attendance") {
@@ -205,7 +207,7 @@ async function buildWardenContext(pool, userId, intent, message = "") {
   }
   if (intent === "fees") {
     const rows = await pool.query(`SELECT r.id,r.amount,r.status,r.created_at,u.name AS student_name,
-        i.due_date FROM fee_receipt_submissions r JOIN users u ON u.id=r.student_user_id
+        to_char(i.due_date,'DD Mon YYYY') AS due_date FROM fee_receipt_submissions r JOIN users u ON u.id=r.student_user_id
         JOIN fee_invoices i ON i.id=r.invoice_id WHERE r.hostel_id=$1
         ORDER BY r.created_at DESC LIMIT 10`, [hostelId]);
     context.push({ type: "warden_fee_receipts", records: rows.rows });
@@ -346,7 +348,7 @@ async function buildLiveContext(pool,user,plan,message="") {
   // Owners only ever get information about their own hostels: no public search.
   if(user?.role==="owner") {
     if(!context.some(c=>c.type==="owner_hostels")) context.push(...await buildOwnerContext(pool,user.id,plan.intent,message));
-    context.unshift({type:"owner_scope",records:[],note:"This owner may only get information about the hostels in owner_hostels. If they ask about any other hostel (by name, area or a search), say you can only share details about their own hostels and do not describe or compare other hostels. If they say \"my hostel\" without naming one and own several, briefly cover each of their hostels by name instead of asking which one; never ask for an ID."});
+    context.unshift({type:"owner_scope",records:[],note:"This owner may only get information about the hostels in my_dashboard.my_hostels (also listed in owner_hostels). If they ask about any other hostel (by name, area or a search), say you can only share details about their own hostels and do not describe or compare other hostels. If they say \"my hostel\" without naming one and own several, briefly cover each of their hostels by name instead of asking which one; never ask for an ID."});
   }
   else if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
   if(!user && plan.needs_personal_data) context.push({type:"access",records:[],note:"Guest: sign in for account information."});
@@ -395,7 +397,7 @@ function personalActionSuggestions(user, plan, message, liveContext) {
     if (plan.intent === "cancellation") for (const booking of bookings) if (["pending", "confirmed"].includes(booking.status)) {
       actions.push({ type: "api", id: actionId("cancel_booking", booking.id), target: "cancel_booking",
         label: `Cancel booking at ${booking.hostel_name}`, method: "POST", path: `/api/bookings/${booking.id}/cancel`,
-        body: { reason: "Student confirmed through the AI assistant" }, requires_confirmation: true });
+        body: { reason: "Resident confirmed through the AI assistant" }, requires_confirmation: true });
     }
   }
   if (user.role === "parent") {
@@ -464,13 +466,13 @@ function personalActionSuggestions(user, plan, message, liveContext) {
       actions.push({ type: "api", id: actionId("warden_complaint_reply", complaintId), target: "complaint_comment",
         label: `Reply to complaint #${complaintId}`, method: "POST", path: `/api/complaints/${complaintId}/comments`,
         body: { kind: "comment" }, required_fields: ["message"], requires_confirmation: true,
-        success_message: `Reply added to complaint #${complaintId}; the student is notified.` });
+        success_message: `Reply added to complaint #${complaintId}; the resident is notified.` });
     }
     if (complaint && complaint.status === "open" && /\b(start|begin|in progress|working on|take (?:it )?up|pick (?:it )?up)\b/i.test(message)) {
       actions.push({ type: "api", id: actionId("start_complaint", complaintId), target: "start_complaint",
         label: `Mark complaint #${complaintId} as in progress`, method: "PATCH", path: `/api/warden/complaints/${complaintId}`,
         body: { status: "in_progress" }, requires_confirmation: true,
-        success_message: `Complaint #${complaintId} is now in progress; the student is notified.` });
+        success_message: `Complaint #${complaintId} is now in progress; the resident is notified.` });
     }
     const nav = (target, label) => ({ type: "navigate", target, label, hostel_name: hostel?.name || "" });
     if (/\bleave\b/i.test(message)) actions.push(nav("warden_leave_requests", "Open leave requests"));
@@ -499,7 +501,7 @@ function personalActionSuggestions(user, plan, message, liveContext) {
 }
 
 function fallbackAnswer(chunks, liveContext, language) {
-  const facts = liveContext.filter((item) => item.type !== "assistant_buttons_shown_to_user" && item.type !== "my_dashboard").flatMap((item) => (item.records || []).slice(0, 5).map((record) => conciseRecord(record)));
+  const facts = liveContext.filter((item) => !["assistant_buttons_shown_to_user", "my_dashboard", "app_guide", "scope_check"].includes(item.type)).flatMap((item) => (item.records || []).slice(0, 5).map((record) => conciseRecord(record)));
   if (language === "ur") {
     if (facts.length) return `آپ کے موجودہ اکاؤنٹ سے یہ معلومات ملیں:\n${facts.slice(0, 6).map((fact) => `- ${fact}`).join("\n")}\n\nمزید رہنمائی کے لیے نیچے دیے گئے مستند حوالہ جات دیکھیں۔`;
     if (chunks.length) return `دستیاب مستند معلومات کے مطابق:\n${chunks.slice(0, 2).map((chunk) => `- ${chunk.content}`).join("\n")}`;
@@ -527,9 +529,9 @@ async function generateAnswer({ query, history, role, language, intent, chunks, 
     if(signal?.aborted) throw error;
     console.warn("Chat generation unavailable:",error.name,error.message);
     const hasReference = chunks.length>0 || liveContext.length>0;
-    return {reply:hasReference ? "The assistant is busy right now, so here is what your account shows. Please ask again in a minute for a full answer.\n\n"+fallbackAnswer(chunks,liveContext,language)
-      : "The assistant is busy right now. Please try again in a minute.",
-      provider:"node_rag_fallback",model:null,unavailable:true,confidence:null,escalation:hasReference,
+    // Round 19c: one short message when the AI service is busy or down (no data dump).
+    return {reply:/^ur/i.test(String(language||"")) ? "چیٹ بوٹ اس وقت مصروف ہے۔ براہ کرم دوبارہ کوشش کریں۔" : "The chatbot is busy at the moment. Please try again.",
+      provider:"node_rag_fallback",model:null,unavailable:true,confidence:null,escalation:false,
       grounded:chunks.length>0||liveContext.length>0,answer_kind:"fallback",uncertain:true,
       used:chunks.slice(0,2).map(c=>c.chunk_id),intent};
   }
@@ -540,7 +542,7 @@ function citation(chunk) {
     source_kind:chunk.source_kind,source_reference:chunk.source_reference,version:chunk.version,reviewed_at:chunk.reviewed_at};
 }
 
-async function replyFor(pool,user,message,history,previous,body,signal) {
+async function replyFor(pool,user,message,history,previous,body,signal,auth) {
   const started=Date.now(), appContext=reasoning.safeAppContext(body.app_context);
   const modelProvider=body.provider||'ollama';
   let plan=await reasoning.understand(message,history,previous,appContext,body.language,modelProvider,signal);
@@ -557,7 +559,10 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   // and the language model is not asked.
   // Signed-in users asking about their own hostel records are never off topic,
   // even when the planner mislabels the message (round 18).
-  const aboutOwnRecords=user && /(penalt|fine|rent|student|resident|complain|message|warden|child|son|daughter|room|bed|leave|announce|invoice|receipt|booking|hostel|attendance|location|where is|profile|phone|cnic|emergenc|meeting|guardian|parent|payment|dues|notification)/i.test(message);
+  const aboutOwnRecords=user && /(penalt|fine|rent|student|resident|complain|message|warden|child|son|daughter|room|bed|leave|announce|invoice|receipt|booking|hostel|attendance|location|where is|profile|phone|cnic|emergenc|meeting|guardian|parent|payment|dues|notification|floor|seater|password|login|sign ?up|sign ?in|account|credential|present|inside|fee|notice|email|stud(y|ying|ies)|semester|degree|program|university|department|call|ring|contact|number|my kid|my children|roommate|schedule|curfew)/i.test(message);
+  // Round 19c: "how do I / how to ..." questions from signed-in users are app how-to questions.
+  const howTo=user && /\b(how (?:do|can|should|would|to)|steps? (?:to|for)|where (?:do|can) i|what(?:'s| is) the (?:way|process))\b/i.test(message);
+  if(howTo && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'app_help'};
   if(aboutOwnRecords && plan.intent==='general_knowledge') plan={...plan,intent:'general_support',needs_personal_data:true};
   if(plan.intent==='general_knowledge' || scope.isClearlyOffTopic(message)) {
     const generated={reply:scope.outOfScopeReply(plan.language,user?.role||"guest"),provider:"scope_guard",model:null,
@@ -571,7 +576,16 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   let chunks=await retrieveKnowledge(pool,plan.query,user?.role||"all",4,plan.intent);
   if(plan.provider==='faq_router') chunks=chunks.filter(c=>(reasoning.CATEGORIES[plan.intent]||[]).includes(c.category));
   const liveContext=await buildLiveContext(pool,user,plan,message);
-  if(process.env.CHAT_DEBUG==='1') console.log('chat context:',plan.intent,plan.needs_personal_data,liveContext.map(c=>`${c.type}:${(c.records||[]).length}`).join(','));
+  // Round 19c: verified how-to steps for this role, right after the dashboard.
+  if(user && (howTo || appGuide.isHowTo(message))) liveContext.splice(liveContext[0]?.type==="my_dashboard"?1:0,0,appGuide.guideFor(user.role,message));
+  // Round 19f: anything else on the user's own portal screens that matches the
+  // question, read now with their own login (reads need no confirmation).
+  if(user && auth && !(howTo || appGuide.isHowTo(message))) {
+    const dash=liveContext.find(c=>c.type==="my_dashboard")?.records?.[0];
+    const extra=await routeCatalog.fetchExtra({role:user.role,message,dash,auth,port:process.env.PORT||5000,signal}).catch(()=>null);
+    if(extra) liveContext.splice(liveContext[0]?.type==="my_dashboard"?1:0,0,extra);
+  }
+  if(process.env.CHAT_DEBUG==='1') console.log('chat context:',plan.intent,plan.needs_personal_data,liveContext.map(c=>`${c.type}:${(c.records||[]).length}:${JSON.stringify(c).length}`).join(','));
   if(signal?.aborted) throw signal.reason;
   // Work out the confirm-first actions before answering, so the answer can
   // point to them instead of saying "I can't do that".
@@ -581,7 +595,15 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   const answerContext=offered.length||screens.length?[...liveContext,{type:"assistant_buttons_shown_to_user",
     records:[...offered.map(label=>({action_button:label})),...screens.map(label=>({open_screen_button:label}))],
     note:"The app shows these as buttons under your answer. Action buttons run only after the user taps them and confirms. Never say you cannot do these; briefly say the user can tap the button and will be asked to confirm. Do not list manual steps for them."}]:liveContext;
-  const generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext:answerContext,appContext,modelProvider,signal});
+  let generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext:answerContext,appContext,modelProvider,signal});
+  // Round 19c: the model sometimes calls an app question "out of scope". When the
+  // message is about the user's records or a how-to, ask once more with that made explicit.
+  if(generated.answer_kind==="out_of_scope" && !generated.unavailable && user && (aboutOwnRecords||howTo) && !scope.isClearlyOffTopic(message)) {
+    const retried=await generateAnswer({query:message,history,role:user.role,language:plan.language,intent:plan.intent,chunks,
+      liveContext:[{type:"scope_check",records:[],note:"This question IS about StayBuddy (the user's own records or how to use the app). Answer it from authorized_live_data and app_guide; do not mark it out of scope."},...answerContext],
+      appContext,modelProvider,signal});
+    if(!retried.unavailable) generated=retried;
+  }
   if(signal?.aborted) throw signal.reason;
   // The model decided the question is outside StayBuddy: same fixed reply, no buttons.
   if(generated.answer_kind==="out_of_scope" && !generated.unavailable) {
@@ -602,14 +624,26 @@ async function replyFor(pool,user,message,history,previous,body,signal) {
   const used=new Set(generated.used.map(String));
   // Actions the model proposed from the role's catalog, checked against the user's own records.
   const dashboardData=liveContext.find(c=>c.type==="my_dashboard")?.records?.[0];
-  const agentActions=agent.buildActions(user,generated.actions||[],dashboardData);
+  const proposals=[...(generated.actions||[])];
+  // Round 19f: "call my child / the warden" always gets call buttons (the named child, else each child).
+  if(user?.role==="parent" && dashboardData?.children?.length && /\b(call|phone|ring|dial|baat)\b/i.test(message)
+      && !proposals.some(p=>/^call_/.test(p?.name||""))) {
+    const lower=String(message).toLowerCase();
+    const named=dashboardData.children.filter(c=>lower.includes(String(c.name||"").toLowerCase().split(" ")[0]));
+    const kids=(named.length?named:dashboardData.children).slice(0,3);
+    const kind=/\bwarden\b/i.test(message)?"call_warden":"call_child";
+    for(const c of kids) proposals.push({name:kind,args_json:JSON.stringify({student_id:c.student_id})});
+  }
+  const agentActions=agent.buildActions(user,proposals,dashboardData);
   const actions=[...agentActions,...actionSuggestions(plan.intent,user?.role||"guest"),...personalActions].filter((a,i,all)=>a.type==="navigate"?all.findIndex(b=>b.type==="navigate"&&b.target===a.target)===i:(!a.id||all.findIndex(b=>b.id===a.id)===i));
   for(const h of hostels?.records||[]) actions.push({type:"navigate",target:"hostel_details",label:h.name,hostel_id:h.id});
   // Comment buttons only for the complaint the student names, or else their two latest open ones.
   const namedComplaint=(String(message).match(/complaint\s*#?\s*(\d+)/i)||[])[1];
   const commentable=(liveContext.find(s=>s.type==="complaints")?.records||[])
     .filter(c=>namedComplaint?String(c.id)===namedComplaint:!["resolved","closed"].includes(c.status)).slice(0,2);
-  if(user?.role==="student") for(const c of commentable) {
+  // Round 19f: comment buttons only when the student wants to comment on an existing complaint.
+  const wantsComment=/\b(comment|reply|update|follow[- ]?up|add to)\b/i.test(message)||Boolean(namedComplaint);
+  if(user?.role==="student" && wantsComment) for(const c of commentable) {
     actions.push({type:"api",id:actionId("complaint_comment",c.id),target:"complaint_comment",label:"Add a comment to complaint "+c.id,method:"POST",
       path:"/api/chat/complaints/"+c.id+"/comments",required_fields:["message"],requires_confirmation:true});
   }
@@ -750,7 +784,7 @@ function registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt
       const previous=history.filter(h=>h.role==="assistant").at(-1)?.metadata?.conversation_plan||{};
       const userMessage=original||(await client.query("INSERT INTO chat_messages(session_id,role,content,request_id) VALUES($1,'user',$2,$3) RETURNING *",[req.params.id,message,requestId])).rows[0];
       if (!original) createdUserMessageId=userMessage.id;
-      const {generated,metadata,plan,chunks}=await replyFor(client,req.user,message,history,previous,req.body,controller.signal);
+      const {generated,metadata,plan,chunks}=await replyFor(client,req.user,message,history,previous,req.body,controller.signal,req.headers.authorization);
       if (controller.signal.aborted) throw controller.signal.reason;
       metadata.conversation_plan=plan;
       await client.query("BEGIN");

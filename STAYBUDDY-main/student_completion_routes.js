@@ -370,18 +370,8 @@ function registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, 
     let guardians = [];
     try {
       const sid = incident.rows[0].student_user_id;
-      const [linked, forms] = await Promise.all([
-        pool.query("SELECT u.name, u.phone, 'Parent' AS relation FROM parent_student_links pl JOIN users u ON u.id=pl.parent_user_id WHERE pl.student_user_id=$1 AND pl.status='active'", [sid]),
-        pool.query(`SELECT a.parent_name,a.parent_phone,a.parent_relation,a.secondary_guardian_name,a.secondary_guardian_phone,a.secondary_guardian_relation,a.extra_guardians
-                      FROM booking_applications a JOIN bookings b ON b.id=a.booking_id WHERE b.user_id=$1 ORDER BY b.id DESC LIMIT 1`, [sid]).catch(() => ({ rows: [] })),
-      ]);
-      const list = linked.rows.map((g) => ({ name: g.name, phone: g.phone, relation: g.relation }));
-      const f = forms.rows[0];
-      if (f) {
-        list.push({ name: f.parent_name, phone: f.parent_phone, relation: f.parent_relation });
-        list.push({ name: f.secondary_guardian_name, phone: f.secondary_guardian_phone, relation: f.secondary_guardian_relation });
-        for (const g of Array.isArray(f.extra_guardians) ? f.extra_guardians : []) list.push({ name: g.name, phone: g.phone, relation: g.relation });
-      }
+      // Round 19: the real relation of each guardian (brother, father ...).
+      const list = app.locals.guardianDetails ? await app.locals.guardianDetails(sid) : [];
       const seen = new Set();
       guardians = list.filter((g) => {
         if (!g.name || !g.phone) return false;

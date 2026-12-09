@@ -862,7 +862,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
             const SizedBox(height: 12),
 
             Text(
-              'No students assigned',
+              'No residents assigned',
               style: GoogleFonts.dmSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -1302,7 +1302,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                 const SizedBox(height: 5),
 
                 Text(
-                  student?['name']?.toString() ?? 'Assigned student',
+                  student?['name']?.toString() ?? 'Assigned resident',
                   style: GoogleFonts.dmSans(
                     fontSize: 10,
                     color: Colors.white.withOpacity(0.48),
@@ -1313,7 +1313,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
 
                 _darkInfoRow(
                   icon: Icons.person_outline_rounded,
-                  label: 'Student',
+                  label: 'Resident',
                   value: student?['name']?.toString() ?? '-',
                 ),
 
@@ -1335,12 +1335,12 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                       Navigator.pop(sheetContext);
 
                       _showMessage(
-                        'Move student flow will be connected later.',
+                        'Move resident flow will be connected later.',
                       );
                     },
                     icon: const Icon(Icons.swap_horiz_rounded, size: 17),
                     label: Text(
-                      'Move Student',
+                      'Move Resident',
                       style: GoogleFonts.dmSans(fontWeight: FontWeight.w700),
                     ),
                     style: OutlinedButton.styleFrom(
@@ -1409,7 +1409,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                       const SizedBox(height: 5),
 
                       Text(
-                        'Select an unassigned student.',
+                        'Select an unassigned resident.',
                         style: GoogleFonts.dmSans(
                           fontSize: 10,
                           color: Colors.white.withOpacity(0.47),
@@ -1512,7 +1512,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
                             ),
                           ),
                           child: Text(
-                            'Assign Student',
+                            'Assign Resident',
                             style: GoogleFonts.dmSans(
                               fontWeight: FontWeight.w800,
                             ),
@@ -1557,7 +1557,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
               ),
             ),
             content: Text(
-              'New students should not be assigned to this room while maintenance is active.',
+              'New residents should not be assigned to this room while maintenance is active.',
               style: GoogleFonts.dmSans(
                 fontSize: 11,
                 height: 1.5,
@@ -1724,7 +1724,7 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen>
           ),
           content: Text(
             _occupiedBeds > 0
-                ? 'This room currently has assigned students. Move them before deleting the room.'
+                ? 'This room currently has assigned residents. Move them before deleting the room.'
                 : 'This room will be removed from the hostel.',
             style: GoogleFonts.dmSans(
               fontSize: 11,

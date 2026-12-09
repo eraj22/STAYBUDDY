@@ -467,7 +467,7 @@ class _StudentPenaltiesScreenState extends State<StudentPenaltiesScreen> {
           const SizedBox(height: 13),
           _detail('Penalty amount', _money(item['amount'])),
           _detail('Assigned date', _date(item['penalty_date'])),
-          _detail('Recorded date / time', _dateTime(item['created_at'])),
+          // Round 19c: only the assigned date is shown (one date is enough).
           if ((item['note']?.toString().trim().isNotEmpty ?? false))
             _detail('Details', item['note'].toString()),
           if ((item['assigned_by_name']?.toString().trim().isNotEmpty ?? false))

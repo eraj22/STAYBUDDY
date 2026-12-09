@@ -28,6 +28,9 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
   final MapController _mapController = MapController();
   List<Map<String, dynamic>> _children = [];
   Map<String, dynamic>? _location;
+  // Round 19: the path travelled while sharing is on (oldest point first).
+  List<LatLng> _route = const [];
+  DateTime? _routeStart;
   int? _studentId;
   bool _loading = true;
   String? _error;
@@ -71,7 +74,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
   Future<void> _loadLocation() async {
     final studentId = _studentId;
     if (studentId == null) {
-      if (mounted) setState(() { _loading = false; _error = 'No linked student found.'; });
+      if (mounted) setState(() { _loading = false; _error = 'No linked resident found.'; });
       return;
     }
     try {
@@ -80,6 +83,9 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
       setState(() {
         final row = data['location'];
         _location = row is Map ? Map<String, dynamic>.from(row) : null;
+        final points = data['route'] is List ? (data['route'] as List).whereType<Map>().toList() : const <Map>[];
+        _route = [for (final p in points) LatLng(_number(p['latitude']), _number(p['longitude']))];
+        _routeStart = points.isEmpty ? null : DateTime.tryParse('${points.first['reported_at']}')?.toLocal();
         _error = null;
         _loading = false;
       });
@@ -87,10 +93,26 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
       if (!mounted) return;
       setState(() {
         _location = null;
+        _route = const [];
         _error = error.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
+  }
+
+  bool get _hasRoute => _route.length >= 2;
+
+  String _routeLabel() {
+    if (!_hasRoute) return 'No movement recorded yet';
+    const distance = Distance();
+    var metres = 0.0;
+    for (var i = 1; i < _route.length; i++) {
+      metres += distance.as(LengthUnit.Meter, _route[i - 1], _route[i]);
+    }
+    final km = metres >= 1000 ? '${(metres / 1000).toStringAsFixed(1)} km' : '${metres.round()} m';
+    final start = _routeStart;
+    final since = start == null ? '' : ' since ${start.hour % 12 == 0 ? 12 : start.hour % 12}:${start.minute.toString().padLeft(2, '0')} ${start.hour >= 12 ? 'PM' : 'AM'}';
+    return '$km travelled$since (green dot = start)';
   }
 
   double _number(dynamic value) => double.tryParse('${value ?? 0}') ?? 0;
@@ -198,7 +220,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     child: DropdownButtonHideUnderline(child: DropdownButton<int>(
       isExpanded: true, value: _studentId, dropdownColor: _darkTeal, iconEnabledColor: _mint,
       style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
-      items: _children.map((child) => DropdownMenuItem(value: int.tryParse('${child['id']}'), child: Text(child['name']?.toString() ?? 'Student'))).toList(),
+      items: _children.map((child) => DropdownMenuItem(value: int.tryParse('${child['id']}'), child: Text(child['name']?.toString() ?? 'Resident'))).toList(),
       onChanged: (value) { if (value != null) { setState(() { _studentId = value; _loading = true; }); _loadLocation(); } },
     )),
   );
@@ -223,10 +245,28 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     child: Container(height: 305, decoration: BoxDecoration(border: Border.all(color: _mint.withOpacity(.24)), borderRadius: BorderRadius.circular(24)), child: Stack(children: [
       FlutterMap(
         mapController: _mapController,
-        options: MapOptions(initialCenter: LatLng(latitude, longitude), initialZoom: _mapZoom),
+        options: MapOptions(
+          initialCenter: LatLng(latitude, longitude),
+          initialZoom: _mapZoom,
+          // Show the whole route when there is one.
+          initialCameraFit: _hasRoute ? CameraFit.coordinates(coordinates: [..._route, LatLng(latitude, longitude)], padding: const EdgeInsets.all(48), maxZoom: 17) : null,
+        ),
         children: [
           TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'staybuddy_student'),
-          MarkerLayer(markers: [Marker(point: LatLng(latitude, longitude), width: 58, height: 58, child: const Icon(Icons.location_pin, color: Color(0xFFFF5D57), size: 52))]),
+          if (_hasRoute)
+            PolylineLayer(polylines: [
+              Polyline(points: [..._route, LatLng(latitude, longitude)], strokeWidth: 5, color: const Color(0xFF1E88E5), borderStrokeWidth: 2, borderColor: Colors.white),
+            ]),
+          MarkerLayer(markers: [
+            if (_hasRoute)
+              Marker(
+                point: _route.first,
+                width: 22,
+                height: 22,
+                child: Container(decoration: BoxDecoration(shape: BoxShape.circle, color: _green, border: Border.all(color: Colors.white, width: 3))),
+              ),
+            Marker(point: LatLng(latitude, longitude), width: 58, height: 58, child: const Icon(Icons.location_pin, color: Color(0xFFFF5D57), size: 52)),
+          ]),
         ],
       ),
       Positioned(right: 12, bottom: 12, child: Column(children: [
@@ -249,6 +289,8 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
       _detailRow(Icons.wifi_tethering_rounded, 'Sharing status', _location?['stale'] == true ? 'Last location is outdated — waiting for a new update' : 'Live sharing is active'),
       const SizedBox(height: 12),
       _detailRow(Icons.access_time_rounded, 'Last updated', _updatedAt()),
+      const SizedBox(height: 12),
+      _detailRow(Icons.route_rounded, 'Route', _routeLabel()),
     ]),
   );
 
@@ -279,7 +321,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     child: Column(children: [
       const Icon(Icons.location_off_outlined, color: _mint, size: 40), const SizedBox(height: 13),
       Text('No live location available', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)), const SizedBox(height: 6),
-      Text(_error ?? 'Ask your child to enable location sharing from the Student Portal.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 11, height: 1.45)),
+      Text(_error ?? 'Ask your child to enable location sharing from the Resident Portal.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 11, height: 1.45)),
     ]),
   );
 
@@ -288,7 +330,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     decoration: BoxDecoration(color: _teal.withOpacity(.18), borderRadius: BorderRadius.circular(18), border: Border.all(color: _mint.withOpacity(.17))),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Icon(Icons.privacy_tip_outlined, color: _mint, size: 20), const SizedBox(width: 10),
-      Expanded(child: Text('Your child controls location sharing and can stop it at any time. This screen refreshes every 30 seconds while open.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 11, height: 1.45))),
+      Expanded(child: Text('Your child controls location sharing and can stop it at any time. The blue line is the route travelled since sharing started. This screen refreshes every 30 seconds while open.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 11, height: 1.45))),
     ]),
   );
 

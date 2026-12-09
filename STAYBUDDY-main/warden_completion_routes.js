@@ -389,7 +389,7 @@ function registerWardenCompletionRoutes({ app, pool, requireAuth, requireRole, i
       res.json({ notified: recipients.rowCount });
     } catch (error) {
       await client.query("ROLLBACK");
-      res.status(500).json({ error: "Failed to notify students" });
+      res.status(500).json({ error: "Failed to notify residents" });
     } finally {
       client.release();
     }

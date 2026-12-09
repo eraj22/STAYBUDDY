@@ -45,7 +45,7 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
   const status = await pool.query(`SELECT h.id AS hostel_id,h.name AS hostel_name,h.publication_status
     FROM hostels h WHERE h.id=ANY($1::int[]) ORDER BY h.id`, [hostelIds]);
   context.push({ type: "owner_hostel_status", records: status.rows,
-    note: "A hostel is visible to students when its status is published (live). The owner can pause it (suspended) or make it live again from Hostel Profile." });
+    note: "A hostel is visible to residents when its status is published (live). The owner can pause it (suspended) or make it live again from Hostel Profile." });
 
   // Full profile of the owner's own hostels for "tell me about my hostel" questions.
   if (["hostel_search", "policies", "general_support", "app_help"].includes(intent)
@@ -68,7 +68,7 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
       FROM bookings b JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id
       WHERE b.hostel_id=ANY($1::int[]) AND b.status='pending' ORDER BY b.created_at DESC LIMIT 10`, [hostelIds]);
     context.push({ type: "owner_pending_bookings", records: pending.rows,
-      note: "Approving a pending booking means issuing hostel access: the student then picks a bed." });
+      note: "Approving a pending booking means issuing hostel access: the resident then picks a bed." });
   }
   if (t.rooms) {
     const rooms = await pool.query(`SELECT h.name AS hostel_name,COALESCE(r.room_type,'other') AS room_type,COUNT(r.id)::int AS rooms,
@@ -83,7 +83,7 @@ async function ownerExtraContext(pool, hostelIds, message, intent) {
       FROM bookings b JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id LEFT JOIN rooms r ON r.id=b.room_id
       WHERE b.hostel_id=ANY($1::int[]) AND b.status='confirmed' ORDER BY h.name,r.room_number NULLS LAST,u.name LIMIT 25`, [hostelIds]);
     const total = await pool.query("SELECT COUNT(*)::int AS confirmed_students FROM bookings WHERE hostel_id=ANY($1::int[]) AND status='confirmed'", [hostelIds]);
-    context.push({ type: "owner_students", records: residents.rows, note: `Confirmed students in total: ${total.rows[0].confirmed_students} (list shows up to 25).` });
+    context.push({ type: "owner_students", records: residents.rows, note: `Confirmed residents in total: ${total.rows[0].confirmed_students} (list shows up to 25).` });
   }
   if (t.wardens) {
     const wardens = await pool.query(`SELECT u.id AS warden_user_id,u.name AS warden_name,u.account_status,h.name AS hostel_name
@@ -160,7 +160,7 @@ function ownerActions(message, liveContext) {
     actions.push({ type: "api", id: `owner_complaint_reply:${complaintId}`, target: "complaint_comment",
       label: `Reply to complaint #${complaintId}`, method: "POST", path: `/api/complaints/${complaintId}/comments`,
       required_fields: ["message"], body: { kind: "comment" }, requires_confirmation: true,
-      success_message: `Your reply was added to complaint #${complaintId}; the student can see it.` });
+      success_message: `Your reply was added to complaint #${complaintId}; the resident can see it.` });
   }
 
   const unpaid = liveContext.find(c => c.type === "owner_unpaid_rent")?.records || [];
@@ -179,11 +179,11 @@ function ownerActions(message, liveContext) {
     if (wantsPause && h.publication_status === "published") actions.push({ type: "api", id: `pause_listing:${h.hostel_id}`, target: "pause_listing",
       label: `Pause the listing for ${h.hostel_name}`, method: "PATCH", path: `/api/owner/hostels/${h.hostel_id}`,
       body: { publication_status: "suspended" }, requires_confirmation: true,
-      success_message: `${h.hostel_name} is paused. Students can't find or book it until you publish it again.` });
+      success_message: `${h.hostel_name} is paused. Residents can't find or book it until you publish it again.` });
     if (wantsPublish && h.publication_status !== "published") actions.push({ type: "api", id: `publish_listing:${h.hostel_id}`, target: "publish_listing",
       label: `Publish ${h.hostel_name} (make it live)`, method: "PATCH", path: `/api/owner/hostels/${h.hostel_id}`,
       body: { publication_status: "published" }, requires_confirmation: true,
-      success_message: `${h.hostel_name} is live again. Students can find and book it.` });
+      success_message: `${h.hostel_name} is live again. Residents can find and book it.` });
   }
 
   // Disable or re-enable one of the owner's wardens.
@@ -211,7 +211,7 @@ function ownerActions(message, liveContext) {
   if (has(t, /\b(add|new|hire|create)\b.*\bwardens?\b|\bwardens?\b.*\b(add|new)\b/i)) actions.push(nav("owner_add_warden", "Add a warden"));
   else if (has(t, /\bwardens?\b/i)) actions.push(nav("owner_wardens", "Open wardens"));
   if (has(t, /\b(room|rooms|bed|beds|vacan\w*)\b/i)) actions.push(nav("owner_rooms", "Open rooms & beds"));
-  if (has(t, /\b(student|students|resident|residents)\b/i)) actions.push(nav("owner_students", "Open students"));
+  if (has(t, /\b(student|students|resident|residents)\b/i)) actions.push(nav("owner_students", "Open residents"));
   if (has(t, /\b(booking|bookings|request|requests|access|credential)\b/i)) actions.push(nav("owner_credentials", "Open booking requests"));
   if (has(t, /\b(rent|fee|fees|unpaid|invoice|payment)\b/i)) actions.push(nav("owner_fees", "Open rent & fees"));
   if (has(t, /\b(complaint|complaints)\b/i)) actions.push(nav("owner_complaints", "Open complaints"));

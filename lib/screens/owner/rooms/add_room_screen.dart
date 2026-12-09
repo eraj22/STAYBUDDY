@@ -482,8 +482,8 @@ class _AddRoomScreenState extends State<AddRoomScreen>
           onChanged: (value) => setState(() => _selectedFloor = value!),
         ),
         const SizedBox(height: 9),
-        SizedBox(
-          width: double.infinity,
+        Center(child: SizedBox(
+          width: 280,
           child: OutlinedButton.icon(
             onPressed: _addFloor,
             icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
@@ -497,7 +497,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
               ),
             ),
           ),
-        ),
+        )),
         const SizedBox(height: 4),
         _field(
           controller: _rentCtrl,
@@ -563,8 +563,8 @@ class _AddRoomScreenState extends State<AddRoomScreen>
         const SizedBox(height: 12),
         _buildAmenities(),
         const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
+        Center(child: SizedBox(
+          width: 280,
           child: OutlinedButton.icon(
             onPressed: _addCustomAmenity,
             icon: const Icon(Icons.add_rounded),
@@ -578,7 +578,7 @@ class _AddRoomScreenState extends State<AddRoomScreen>
               ),
             ),
           ),
-        ),
+        )),
         const SizedBox(height: 18),
         _multilineField(
           controller: _notesCtrl,
@@ -1801,6 +1801,8 @@ class _AddRoomScreenState extends State<AddRoomScreen>
         top: false,
         minimum: EdgeInsets.zero,
         child: Row(
+          // Round 19: a smaller, centred main button.
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (_currentStep > 0) ...[
               SizedBox(
@@ -1825,8 +1827,9 @@ class _AddRoomScreenState extends State<AddRoomScreen>
               const SizedBox(width: 8),
             ],
 
-            Expanded(
+            Flexible(
               child: SizedBox(
+                width: 260,
                 height: 48,
                 child: ElevatedButton(
                   onPressed: _saving ? null : _nextStep,

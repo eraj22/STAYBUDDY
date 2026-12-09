@@ -94,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen>
 
       if (role != 'student') {
         await Api().logout();
-        throw Exception('Please use a Student account on this login screen.');
+        throw Exception('Please use a Resident account on this login screen.');
       }
 
       // Owner-created credentials and owner-approved room assignments unlock
@@ -298,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen>
                                       ),
                                     ),
                                   Text(
-                                    'Student Login',
+                                    'Resident Login',
                                     style: GoogleFonts.playfairDisplay(
                                       fontSize: 28,
                                       fontWeight: FontWeight.w700,
@@ -474,7 +474,7 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Enter your student email and we will send a secure reset link.',
+                      'Enter your resident email and we will send a secure reset link.',
                       style: GoogleFonts.dmSans(
                         color: Colors.white70,
                         fontSize: 13,
@@ -487,7 +487,7 @@ class _LoginScreenState extends State<LoginScreen>
                       autofocus: true,
                       style: GoogleFonts.dmSans(color: AppTheme.textPrimary),
                       decoration: InputDecoration(
-                        hintText: 'Student email address',
+                        hintText: 'Resident email address',
                         prefixIcon: const Icon(
                           Icons.mail_outline_rounded,
                           color: AppTheme.teal,

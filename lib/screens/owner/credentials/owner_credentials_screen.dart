@@ -27,7 +27,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
   String _selectedType = 'All';
 
-  final List<String> _types = ['All', 'Students', 'Parents', 'Wardens'];
+  final List<String> _types = ['All', 'Residents', 'Guardians', 'Wardens'];
 
   final List<Map<String, dynamic>> _credentials = [];
   List<Map<String, dynamic>> _approvedStudents = [];
@@ -47,8 +47,28 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         Api().getOwnerParentCredentials(),
         Api().getOwnerWardens(),
       ]);
-      final students = results[0] as List<dynamic>;
-      final parents = results[1] as List<dynamic>;
+      // Round 19c: a resident has one login even with several booking
+      // records, so list each resident once (the active record wins).
+      final studentsById = <String, Map<String, dynamic>>{};
+      for (final raw in (results[0] as List<dynamic>).whereType<Map>()) {
+        final item = Map<String, dynamic>.from(raw);
+        final key = '${item['id'] ?? item['email']}';
+        final active = item['booking_status']?.toString() == 'confirmed' && item['room_number']?.toString().trim().isNotEmpty == true;
+        final current = studentsById[key];
+        final currentActive = current != null && current['booking_status']?.toString() == 'confirmed' && current['room_number']?.toString().trim().isNotEmpty == true;
+        if (current == null || (active && !currentActive)) studentsById[key] = item;
+      }
+      final students = studentsById.values.toList();
+      // One card per guardian, with every resident they are the guardian of.
+      final parentsById = <String, Map<String, dynamic>>{};
+      for (final raw in (results[1] as List<dynamic>).whereType<Map>()) {
+        final item = Map<String, dynamic>.from(raw);
+        final key = '${item['id']}';
+        final entry = parentsById.putIfAbsent(key, () => {...item, 'residents': <String>[]});
+        final resident = item['student_name']?.toString().trim() ?? '';
+        if (resident.isNotEmpty && !(entry['residents'] as List<String>).contains(resident)) (entry['residents'] as List<String>).add(resident);
+      }
+      final parents = parentsById.values.toList();
       final wardens = results[2] as List<dynamic>;
       if (!mounted) return;
       setState(() {
@@ -66,8 +86,8 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                   : 'Pending';
               return <String, dynamic>{
                 'id': item['id'],
-                'name': item['name'] ?? 'Student',
-                'role': 'Student',
+                'name': item['name'] ?? 'Resident',
+                'role': 'Resident',
                 'email': email,
                 'username': email.split('@').first,
                 'password': 'Hidden (shown once at generation)',
@@ -83,10 +103,11 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
               final email = item['email']?.toString() ?? '';
               return <String, dynamic>{
                 'id': item['id'],
-                'name': item['name'] ?? 'Parent',
-                'role': 'Parent',
+                'name': item['name'] ?? 'Guardian',
+                'role': 'Guardian',
                 'email': email,
                 'username': email.split('@').first,
+                'residents': (item['residents'] as List?)?.join(', ') ?? '',
                 'password': 'Hidden',
                 'status': 'Active',
                 'lastLogin': 'Not available',
@@ -158,8 +179,8 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
       final matchesType =
           _selectedType == 'All' ||
-          (_selectedType == 'Students' && role == 'Student') ||
-          (_selectedType == 'Parents' && role == 'Parent') ||
+          (_selectedType == 'Residents' && role == 'Resident') ||
+          (_selectedType == 'Guardians' && role == 'Guardian') ||
           (_selectedType == 'Wardens' && role == 'Warden');
 
       return matchesSearch && matchesType;
@@ -202,7 +223,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                 sliver: SliverToBoxAdapter(child: _buildTypeFilters()),
               ),
 
-              if (_selectedType == 'Parents')
+              if (_selectedType == 'Guardians')
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
                   sliver: SliverToBoxAdapter(child: _buildFab()),
@@ -634,6 +655,17 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         icon: Icons.person_outline_rounded,
                       ),
                     ),
+                    // Round 19c: whose guardian this account is.
+                    if (item['role'] == 'Guardian' && (item['residents']?.toString().isNotEmpty ?? false)) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _credentialMini(
+                          label: 'Guardian of',
+                          value: item['residents'].toString(),
+                          icon: Icons.family_restroom_rounded,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -679,9 +711,9 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
   Color _roleColor(String role) {
     switch (role) {
-      case 'Student':
+      case 'Resident':
         return const Color(0xFF7D55B4);
-      case 'Parent':
+      case 'Guardian':
         return const Color(0xFF3478B7);
       case 'Warden':
         return AppTheme.teal;
@@ -803,9 +835,9 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
           Text(
             _loadingCredentials
-                ? 'Fetching owner-created student accounts.'
-                : _selectedType == 'Parents'
-                ? 'Use Parent Login below to create access for a selected student\'s parent or guardian.'
+                ? 'Fetching owner-created resident accounts.'
+                : _selectedType == 'Guardians'
+                ? 'Use Guardian Login below to create access for a selected resident\'s parent or guardian.'
                 : _selectedType == 'Wardens'
                 ? 'Add a warden first, then their StayBuddy login will appear here.'
                 : 'No login accounts have been created yet.',
@@ -837,7 +869,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
         onPressed: _showGenerateCredentialSheet,
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: Text(
-          'Generate Parent Login',
+          'Generate Guardian Login',
           style: GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w700),
         ),
       ),
@@ -1151,7 +1183,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         const SizedBox(height: 20),
 
                         Text(
-                          'Generate Parent Credentials',
+                          'Generate Guardian Credentials',
                           style: GoogleFonts.dmSans(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
@@ -1162,7 +1194,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         const SizedBox(height: 5),
 
                         Text(
-                          'Select a student whose booking you have approved.',
+                          'Select a resident whose booking you have approved.',
                           style: GoogleFonts.dmSans(
                             fontSize: 11,
                             color: OwnerFeaturePalette.textMuted,
@@ -1172,7 +1204,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         const SizedBox(height: 22),
 
                         Text(
-                          'Approved student',
+                          'Approved resident',
                           style: GoogleFonts.dmSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -1193,8 +1225,8 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                             filled: true,
                             fillColor: Colors.white,
                             hintText: _approvedStudents.isEmpty
-                                ? 'No approved students available'
-                                : 'Select approved student',
+                                ? 'No approved residents available'
+                                : 'Select approved resident',
                             hintStyle: GoogleFonts.dmSans(
                               color: AppTheme.textMuted,
                             ),
@@ -1236,7 +1268,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                         if (selectedBookingId != null) ...[
                           const SizedBox(height: 14),
                           Text(
-                            'Guardian (a student can have several — create one login for each)',
+                            'Guardian (a resident can have several — create one login for each)',
                             style: GoogleFonts.dmSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -1299,7 +1331,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                             onPressed: () async {
                               if (selectedBookingId == null) {
                                 _showTemporary(
-                                  'Select a confirmed student first.',
+                                  'Select a confirmed resident first.',
                                 );
                                 return;
                               }
@@ -1339,8 +1371,8 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                 if (password == null || password.isEmpty) {
                                   _showTemporary(
                                     sent
-                                        ? 'This guardian already has an account. It is now linked to this student and they were told by email.'
-                                        : 'This guardian already has an account and is now linked to this student.',
+                                        ? 'This guardian already has an account. It is now linked to this resident and they were told by email.'
+                                        : 'This guardian already has an account and is now linked to this resident.',
                                   );
                                 } else {
                                   if (sent) {
@@ -1351,7 +1383,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                                     email: email,
                                     username: response['username']?.toString() ?? email.split('@').first,
                                     password: password,
-                                    role: 'Parent',
+                                    role: 'Guardian',
                                   );
                                 }
                               } catch (error) {
@@ -1373,7 +1405,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
                             ),
                             icon: const Icon(Icons.password_rounded, size: 18),
                             label: Text(
-                              'Generate Parent Credentials',
+                              'Generate Guardian Credentials',
                               style: GoogleFonts.dmSans(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -1705,8 +1737,8 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
     String? role,
   }) async {
     final normalizedRole = switch (role?.trim().toLowerCase()) {
-      'student' => 'Student',
-      'parent' => 'Parent',
+      'student' => 'Resident',
+      'parent' => 'Guardian',
       'warden' => 'Warden',
       _ => null,
     };
@@ -1748,7 +1780,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
   Future<void> _disableAccount(Map<String, dynamic> item) async {
     if (item['role'] != 'Warden') {
-      _showTemporary('Account access is managed from the student or parent workflow.');
+      _showTemporary('Account access is managed from the resident or guardian workflow.');
       return;
     }
     final wardenId = int.tryParse(item['id']?.toString() ?? '');
@@ -1765,7 +1797,7 @@ class _OwnerCredentialsScreenState extends State<OwnerCredentialsScreen> {
 
   Future<void> _enableAccount(Map<String, dynamic> item) async {
     if (item['role'] != 'Warden') {
-      _showTemporary('Account access is managed from the student or parent workflow.');
+      _showTemporary('Account access is managed from the resident or guardian workflow.');
       return;
     }
     final wardenId = int.tryParse(item['id']?.toString() ?? '');

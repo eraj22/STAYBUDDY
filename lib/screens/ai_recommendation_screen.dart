@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../api.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
 import '../utils/currency.dart';
@@ -53,6 +54,18 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         vsync: this, duration: const Duration(milliseconds: 600));
     _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOut);
     _anim.forward();
+    _loadSignupGender();
+  }
+
+  // Round 19c: gender is the one chosen at sign-up; shown here but not editable.
+  bool _genderLocked = false;
+  Future<void> _loadSignupGender() async {
+    try {
+      final profile = await Api().getStudentProfile();
+      final g = profile['gender']?.toString().toLowerCase() ?? '';
+      final value = g.startsWith('f') ? 'Female' : g.startsWith('m') ? 'Male' : null;
+      if (value != null && mounted) setState(() { _gender = value; _genderLocked = true; });
+    } catch (_) {/* not signed in as a student: keep the default */}
   }
 
   @override
@@ -92,7 +105,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
         _hasSearched = true;
         _loading = false;
         if (AiRecommendationService.lastGender != null) {
-          _gender = AiRecommendationService.lastGender!;
+          if (!_genderLocked) _gender = AiRecommendationService.lastGender!;
         }
         _studentType = recs.isNotEmpty ? recs.first.studentType : null;
         _alpha = recs.isNotEmpty ? recs.first.alphaUsed : null;
@@ -259,10 +272,10 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
           children: [
             Row(children: [
               Expanded(child: _labelDropdown(
-                label: 'Gender',
+                label: _genderLocked ? 'Gender (from sign-up)' : 'Gender',
                 value: _gender,
                 items: const ['Female', 'Male'],
-                onChanged: (v) => setState(() => _gender = v!),
+                onChanged: _genderLocked ? null : (v) => setState(() => _gender = v!),
               )),
               const SizedBox(width: 12),
               Expanded(child: _labelDropdown(
@@ -540,7 +553,7 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Student type: ${(_studentType ?? '').replaceAll('_', ' ').toUpperCase()}',
+              'Resident type: ${(_studentType ?? '').replaceAll('_', ' ').toUpperCase()}',
               style: GoogleFonts.dmSans(
                   fontSize: 12, fontWeight: FontWeight.w700, color: typeColor),
             ),
@@ -788,8 +801,28 @@ class _AiRecommendationScreenState extends State<AiRecommendationScreen>
     required String label,
     required String value,
     required List<String> items,
-    required ValueChanged<String?> onChanged,
+    required ValueChanged<String?>? onChanged,
   }) {
+    // Round 19c: a locked field (no onChanged) is shown as plain, readable text.
+    if (onChanged == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: GoogleFonts.dmSans(fontSize: 11, color: WebInk.muted(context), fontWeight: FontWeight.w500)),
+        const SizedBox(height: 4),
+        Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: WebInk.surface(context),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: WebInk.border(context), width: 0.5),
+          ),
+          child: Row(children: [
+            Expanded(child: Text(value, style: GoogleFonts.dmSans(fontSize: 13, color: WebInk.primary(context)))),
+            Icon(Icons.lock_outline_rounded, size: 15, color: WebInk.muted(context)),
+          ]),
+        ),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label,
           style: GoogleFonts.dmSans(

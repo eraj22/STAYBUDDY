@@ -216,7 +216,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
   Future<void> _sendReply({bool clarification = false}) async {
     final text = _reply.text.trim();
     if (text.isEmpty) {
-      showSnack(context, clarification ? 'Type your question for the student first.' : 'Type a reply first.');
+      showSnack(context, clarification ? 'Type your question for the resident first.' : 'Type a reply first.');
       return;
     }
     await _do(() => _api.addComplaintComment(_id, text, clarification: clarification), clarification ? 'Clarification requested' : 'Reply sent');
@@ -231,7 +231,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: summary, maxLines: 2, decoration: const InputDecoration(labelText: 'Resolution summary (shared with student)')),
+          TextField(controller: summary, maxLines: 2, decoration: const InputDecoration(labelText: 'Resolution summary (shared with resident)')),
           const SizedBox(height: 8),
           TextField(controller: actions, maxLines: 3, decoration: const InputDecoration(labelText: 'Actions taken')),
         ])),
@@ -248,7 +248,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
   Future<void> _resolve() async {
     final r = await _resolutionDialog('Resolve complaint');
     if (r == null) return;
-    await _do(() => _api.wardenSetComplaintStatus(_id, 'resolved', summary: r.$1, actions: r.$2), 'Complaint resolved — student asked to confirm');
+    await _do(() => _api.wardenSetComplaintStatus(_id, 'resolved', summary: r.$1, actions: r.$2), 'Complaint resolved — resident asked to confirm');
   }
 
   Future<void> _resolveGroup(int count) async {
@@ -272,7 +272,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
       if (duplicateOf == null) return;
     }
     if (!mounted) return;
-    final reason = await promptText(context, title: kind == 'duplicate' ? 'Why is it a duplicate?' : 'Why is it invalid?', hint: 'Shared with the student');
+    final reason = await promptText(context, title: kind == 'duplicate' ? 'Why is it a duplicate?' : 'Why is it invalid?', hint: 'Shared with the resident');
     if (reason == null) return;
     await _do(() => _api.wardenMarkInvalid(_id, kind: kind, reason: reason, duplicateOf: duplicateOf), kind == 'duplicate' ? 'Marked as duplicate' : 'Marked as invalid');
   }
@@ -373,7 +373,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
                       Wrap(spacing: 6, runSpacing: 6, children: [
                         StatusChip('${c['priority'] ?? c['severity'] ?? 'medium'} priority', color: statusColor((c['priority'] ?? c['severity'])?.toString())),
                         if (c['sla_due_at'] != null) StatusChip('SLA ${fmtDate(c['sla_due_at'], time: true)}', color: FX.sub),
-                        if ((asInt(c['reopen_count']) ?? 0) > 0) const StatusChip('Reopened by student', color: FX.orange),
+                        if ((asInt(c['reopen_count']) ?? 0) > 0) const StatusChip('Reopened by resident', color: FX.orange),
                         if (data['escalation'] != null) const StatusChip('Escalated to owner', color: FX.purple),
                       ]),
                       if (c['reopen_reason'] != null) ...[
@@ -436,7 +436,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    TextField(controller: _reply, minLines: 1, maxLines: 3, decoration: const InputDecoration(hintText: 'Reply to the student…')),
+                    TextField(controller: _reply, minLines: 1, maxLines: 3, decoration: const InputDecoration(hintText: 'Reply to the resident…')),
                     const SizedBox(height: 6),
                     Row(children: [
                       Expanded(child: OutlinedButton.icon(onPressed: () => _sendReply(clarification: true), icon: const Icon(Icons.help_outline_rounded, size: 18), label: const Text('Clarify'))),

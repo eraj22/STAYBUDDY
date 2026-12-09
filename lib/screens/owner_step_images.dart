@@ -635,7 +635,7 @@ class _OwnerStepImagesState extends State<OwnerStepImages>
           const SizedBox(height: 10),
 
           Text(
-            'Show students what they can expect from your hostel.',
+            'Show residents what they can expect from your hostel.',
             style: GoogleFonts.dmSans(
               color: Colors.white.withOpacity(0.70),
               fontSize: 13,
@@ -1349,7 +1349,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
         if (widget.attendanceType.trim().isNotEmpty)
           'Attendance Type: ${widget.attendanceType.trim()}',
         'Late Entry Allowed: ${widget.lateEntryAllowed ? "Yes" : "No"}',
-        'Parent Absence Notification: ${widget.parentAbsenceNotification ? "Yes" : "No"}',
+        'Guardian Absence Notification: ${widget.parentAbsenceNotification ? "Yes" : "No"}',
         if (widget.guestPolicy.trim().isNotEmpty)
           'Guest Policy: ${widget.guestPolicy.trim()}',
         if (widget.paymentMethods.isNotEmpty)
@@ -1685,7 +1685,7 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
 
             _field(
               controller: _summaryCtrl,
-              hint: 'Short description for students...',
+              hint: 'Short description for residents...',
               icon: Icons.notes_rounded,
               maxLines: 3,
             ),

@@ -759,7 +759,7 @@ class _HostelProfileEditorScreenState extends State<HostelProfileEditorScreen> {
             ('Warden Onsite', 'warden_onsite'),
             ('Hostel Curfew', 'has_curfew'),
             ('Late Entry Allowed', 'late_entry_allowed'),
-            ('Notify Parent on Absence', 'parent_absence_notification'),
+            ('Notify Guardian on Absence', 'parent_absence_notification'),
           ])
             _toggle(item.$1, item.$2),
           _field('cctv_areas', 'CCTV Areas', Icons.videocam_outlined),

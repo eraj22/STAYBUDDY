@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -481,7 +482,7 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
     return {
       ...raw,
       'is_anonymous': isAnonymous,
-      'student': isAnonymous ? 'Anonymous resident' : (raw['student_name'] ?? 'Student'),
+      'student': isAnonymous ? 'Anonymous resident' : (raw['student_name'] ?? 'Resident'),
       'room': isAnonymous ? null : (raw['room_number'] ?? raw['room'] ?? '-'),
       'floor': isAnonymous ? null : (raw['floor_label'] ?? raw['floor'] ?? raw['floor_number']),
       'bed': isAnonymous ? null : (raw['bed_number'] ?? raw['bed']),
@@ -782,7 +783,7 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
                       Text(
                         complaint['is_anonymous'] == true
                             ? 'Submitted anonymously · identity details withheld'
-                            : '${complaint['student'] ?? 'Student'} · ${_allocationDetail(floor: complaint['floor'], room: complaint['room'], bed: complaint['bed'])}',
+                            : '${complaint['student'] ?? 'Resident'} · ${_allocationDetail(floor: complaint['floor'], room: complaint['room'], bed: complaint['bed'])}',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.5),
                           fontSize: 9,
@@ -851,8 +852,9 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
               ),
             ] else if (status == 'In Progress') ...[
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
+              // Round 19: smaller, centred Resolve button.
+              Center(child: SizedBox(
+                width: 220,
                 child: ElevatedButton(
                   onPressed: () => _resolve(complaint),
                   style: ElevatedButton.styleFrom(
@@ -865,7 +867,7 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
                   ),
                   child: const Text('Resolve'),
                 ),
-              ),
+              )),
             ],
           ],
         ),
@@ -995,7 +997,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
     if (text.isEmpty || _selectedStudentId == null) {
       _mobileToast(
         context,
-        'Select a student and describe the complaint first.',
+        'Select a resident and describe the complaint first.',
         error: true,
       );
       return;
@@ -1055,7 +1057,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
     if (_selectedStudentId == null || complaintText.isEmpty) {
       _mobileToast(
         context,
-        'Select a student and enter a complaint first.',
+        'Select a resident and enter a complaint first.',
         error: true,
       );
       return;
@@ -1070,7 +1072,7 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
       final newComplaint = <String, dynamic>{
         'id': DateTime.now().millisecondsSinceEpoch,
         'student': _studentCtrl.text.trim().isEmpty
-            ? 'Student'
+            ? 'Resident'
             : _studentCtrl.text.trim(),
         'room': _roomCtrl.text.trim().isEmpty ? '-' : _roomCtrl.text.trim(),
         'title': complaintText,
@@ -1154,12 +1156,12 @@ class _WardenAiComplaintScreenState extends State<WardenAiComplaintScreen> {
               dropdownColor: const Color(0xFF07393C),
               style: GoogleFonts.dmSans(color: Colors.white),
               hint: Text(
-                'Select student',
+                'Select resident',
                 style: GoogleFonts.dmSans(color: Colors.white.withOpacity(0.8)),
               ),
               iconEnabledColor: Colors.white,
               decoration: _inputDecoration(
-                _loadingStudents ? 'Loading students...' : 'Select student',
+                _loadingStudents ? 'Loading residents...' : 'Select resident',
                 icon: Icons.person_outline_rounded,
               ),
               items: _students
@@ -1676,7 +1678,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
           final daily = dailyByStudent[item['student_id'].toString()];
           return {
             'id': item['student_id'],
-            'name': item['name'] ?? 'Student',
+            'name': item['name'] ?? 'Resident',
             'room': item['room_number'],
             'floor': item['floor_label'],
             'bed': item['bed_number'],
@@ -1822,7 +1824,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
           else
             pw.Table.fromTextArray(
               headers: const [
-                'Student',
+                'Resident',
                 'Floor',
                 'Room',
                 'Bed',
@@ -1832,7 +1834,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
               data: _events
                   .map(
                     (event) => [
-                      event['student_name']?.toString() ?? 'Student',
+                      event['student_name']?.toString() ?? 'Resident',
                       event['floor_label']?.toString() ?? '-',
                       event['room_number']?.toString() ?? '-',
                       event['bed_number']?.toString() ?? '-',
@@ -1912,7 +1914,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10),
             decoration:
                 _inputDecoration(
-                  'Search by student name',
+                  'Search by resident name',
                   icon: Icons.search_rounded,
                 ).copyWith(
                   suffixIcon: _studentSearchController.text.isEmpty
@@ -2034,7 +2036,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             _GlassCard(
               child: Row(
                 children: [
-                  _attendanceStat('${_students.length}', 'Students'),
+                  _attendanceStat('${_students.length}', 'Residents'),
                   _attendanceStat('$percentage%', 'Attendance'),
                 ],
               ),
@@ -2050,7 +2052,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'This is a read-only QR attendance register. Every scanned IN/OUT entry is saved with the student, date, time, floor, room and bed.',
+                      'This is a read-only QR attendance register. Every scanned IN/OUT entry is saved with the resident, date, time, floor, room and bed.',
                       style: GoogleFonts.dmSans(
                         color: Colors.white70,
                         fontSize: 10,
@@ -2118,7 +2120,7 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
 
   Widget _attendanceEventCard(Map<String, dynamic> event) {
     final isIn = event['direction']?.toString().toLowerCase() == 'in';
-    final name = event['student_name']?.toString() ?? 'Student';
+    final name = event['student_name']?.toString() ?? 'Resident';
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: _GlassCard(
@@ -2532,12 +2534,22 @@ class _WardenPenaltiesScreenState extends State<WardenPenaltiesScreen> {
     return _WardenPage(
       title: 'Penalties',
       hostelName: widget.hostelName,
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _teal,
-        foregroundColor: Colors.white,
-        onPressed: _openAddPenalty,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Penalty'),
+      // Round 19: the button sits at the bottom-right of the centred page
+      // column instead of the far edge of the window.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: SizedBox(
+        width: math.min(MediaQuery.sizeOf(context).width - 60, WebCentered.page - 24),
+        child: Align(
+          alignment: Alignment.centerRight,
+          heightFactor: 1,
+          child: FloatingActionButton.extended(
+            backgroundColor: _teal,
+            foregroundColor: Colors.white,
+            onPressed: _openAddPenalty,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add Penalty'),
+          ),
+        ),
       ),
       child: ListView.separated(
         physics: const BouncingScrollPhysics(),
@@ -2908,11 +2920,11 @@ class _AddPenaltyScreenState extends State<_AddPenaltyScreen> {
                   iconEnabledColor: _mint,
                   style: GoogleFonts.dmSans(color: Colors.white),
                   hint: Text(
-                    'Select registered student',
+                    'Select registered resident',
                     style: GoogleFonts.dmSans(color: Colors.white70),
                   ),
                   decoration: _inputDecoration(
-                    'Registered student',
+                    'Registered resident',
                     icon: Icons.person_outline,
                   ),
                   items: _students
@@ -3332,7 +3344,7 @@ class _WardenRoomAllocationScreenState
               child: OutlinedButton.icon(
                 onPressed: () => _applyRoomChange(deallocate: true),
                 icon: const Icon(Icons.person_remove_outlined),
-                label: const Text('Deallocate student'),
+                label: const Text('Deallocate resident'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _red,
                   side: const BorderSide(color: _red),
@@ -3406,7 +3418,7 @@ class _WardenRoomAllocationScreenState
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'Room changes are handled through student requests.',
+                        'Room changes are handled through resident requests.',
                         style: GoogleFonts.dmSans(
                           color: Colors.white.withOpacity(0.5),
                           fontSize: 9,
@@ -3456,7 +3468,7 @@ class _WardenRoomAllocationScreenState
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Room / bed change requests', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
                       const SizedBox(height: 2),
-                      Text("Review students' requests and move them to the bed they asked for", style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12.5)),
+                      Text("Review residents' requests and move them to the bed they asked for", style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12.5)),
                     ]),
                   ),
                   const Icon(Icons.chevron_right_rounded, color: Colors.white70),
@@ -3612,7 +3624,7 @@ class _WardenRoomAllocationScreenState
                                     Icons.person_add_alt_rounded,
                                     size: 17,
                                   ),
-                                  label: const Text('Allocate Student'),
+                                  label: const Text('Allocate Resident'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: _mint,
                                     side: BorderSide(
@@ -3769,7 +3781,7 @@ class _ChangeAllocationScreenState extends State<_ChangeAllocationScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => Navigator.pop(context, {'deallocated': true}),
                 icon: const Icon(Icons.person_remove_outlined),
-                label: const Text('Deallocate student'),
+                label: const Text('Deallocate resident'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _red,
                   side: const BorderSide(color: _red),
@@ -3860,7 +3872,7 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
     if (_selectedStudentId == null ||
         _selectedBookingId == null ||
         _studentCtrl.text.trim().isEmpty) {
-      _mobileToast(context, 'Select a student.', error: true);
+      _mobileToast(context, 'Select a resident.', error: true);
       return;
     }
     try {
@@ -3933,11 +3945,11 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
                   iconEnabledColor: _mint,
                   style: GoogleFonts.dmSans(color: Colors.white),
                   hint: Text(
-                    'Student name',
+                    'Resident name',
                     style: GoogleFonts.dmSans(color: Colors.white70),
                   ),
                   decoration: _inputDecoration(
-                    'Student name',
+                    'Resident name',
                     icon: Icons.person_outline,
                   ),
                   items: _students.map((student) {
@@ -4001,7 +4013,7 @@ class _AllocateStudentScreenState extends State<_AllocateStudentScreen> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Only confirmed students who do not yet have a room and bed are listed here.',
+                  'Only confirmed residents who do not yet have a room and bed are listed here.',
                   style: GoogleFonts.dmSans(
                     color: Colors.white.withOpacity(0.68),
                     fontSize: 9,
@@ -4147,7 +4159,7 @@ class _WardenStudentDetailsScreenState
   @override
   Widget build(BuildContext context) {
     return _WardenPage(
-      title: 'Students & Parents',
+      title: 'Residents & Guardians',
       hostelName: widget.hostelName,
       child: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -4163,7 +4175,7 @@ class _WardenStudentDetailsScreenState
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 440),
                       child: _PrimaryButton(
-                        text: 'Add New Student',
+                        text: 'Add New Resident',
                         icon: Icons.person_add_alt_1_rounded,
                         onPressed: _addStudent,
                       ),
@@ -4176,7 +4188,7 @@ class _WardenStudentDetailsScreenState
                       controller: _searchCtrl,
                       onChanged: (_) => setState(() {}),
                       style: const TextStyle(color: Colors.white),
-                      decoration: _inputDecoration('Search by student name', icon: Icons.search_rounded),
+                      decoration: _inputDecoration('Search by resident name', icon: Icons.search_rounded),
                     ),
                     const SizedBox(height: 8),
                     Row(children: [
@@ -4200,7 +4212,7 @@ class _WardenStudentDetailsScreenState
                     if (_shownStudents.isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 18),
-                        child: Text('No students match the search or filters.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)),
+                        child: Text('No residents match the search or filters.', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 12)),
                       ),
                   ]);
                 }
@@ -4428,7 +4440,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
         !datesOk(_admissionDateCtrl.text.trim()) || !datesOk(_joiningDateCtrl.text.trim())) {
       _mobileToast(
         context,
-        'Enter the required names, phone numbers and student CNIC. Optional emails must be valid; dates use YYYY-MM-DD.',
+        'Enter the required names, phone numbers and resident CNIC. Optional emails must be valid; dates use YYYY-MM-DD.',
         error: true,
       );
       return;
@@ -4461,12 +4473,12 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
         _mobileToast(
           context,
           temp.isEmpty
-              ? 'Student record created.'
-              : 'Student created. Temporary password: $temp',
+              ? 'Resident record created.'
+              : 'Resident created. Temporary password: $temp',
         );
       } else {
         final id = int.tryParse(widget.student['id'].toString());
-        if (id == null) throw Exception('Student ID is missing');
+        if (id == null) throw Exception('Resident ID is missing');
         await Api().updateWardenStudent(id, payload);
       }
       if (mounted) Navigator.pop(context, true);
@@ -4486,8 +4498,8 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
   Widget build(BuildContext context) {
     return _WardenPage(
       title: widget.isNew
-          ? 'Add Student & Guardian'
-          : 'Student & Guardian Details',
+          ? 'Add Resident & Guardian'
+          : 'Resident & Guardian Details',
       hostelName: widget.hostelName,
       child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
@@ -4508,7 +4520,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
               ],
               _editField(
                 controller: _nameCtrl,
-                label: 'Student full name',
+                label: 'Resident full name',
                 icon: Icons.person_outline,
                 validator: _nameValidator,
                 inputFormatters: _nameFormatters,
@@ -4518,9 +4530,8 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _emailCtrl,
-                label: 'Student personal email (optional)',
+                label: 'Resident personal email',
                 icon: Icons.email_outlined,
-                required: false,
                 validator: _emailValidator,
                 keyboardType: TextInputType.emailAddress,
                 inputFormatters: [LengthLimitingTextInputFormatter(180)],
@@ -4530,7 +4541,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _phoneCtrl,
-                label: 'Student Phone',
+                label: 'Resident Phone',
                 icon: Icons.phone_outlined,
                 validator: _phoneValidator,
                 keyboardType: TextInputType.phone,
@@ -4541,7 +4552,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _cnicCtrl,
-                label: 'Student CNIC',
+                label: 'Resident CNIC',
                 icon: Icons.badge_outlined,
                 validator: _cnicValidator,
                 keyboardType: TextInputType.number,
@@ -4552,7 +4563,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _addressCtrl,
-                label: 'Student address (optional)',
+                label: 'Resident address (optional)',
                 icon: Icons.home_outlined,
                 maxLines: 2,
                 required: false,
@@ -4561,22 +4572,19 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
               ),
 
               const SizedBox(height: 10),
-              _editField(controller: _cityCtrl, label: 'Student city (optional)', icon: Icons.location_city_outlined, required: false, validator: _shortTextValidator, inputFormatters: _nameFormatters),
+              _editField(controller: _cityCtrl, label: 'Resident city (optional)', icon: Icons.location_city_outlined, required: false, validator: _shortTextValidator, inputFormatters: _nameFormatters),
               const SizedBox(height: 10),
               _editField(controller: _instituteCtrl, label: 'Institute / university (optional)', icon: Icons.school_outlined, required: false, validator: _shortTextValidator, inputFormatters: [LengthLimitingTextInputFormatter(180)]),
               const SizedBox(height: 10),
               _editField(controller: _departmentCtrl, label: 'Department / program (optional)', icon: Icons.menu_book_outlined, required: false, validator: _shortTextValidator, inputFormatters: [LengthLimitingTextInputFormatter(180)]),
-              const SizedBox(height: 10),
-              _editField(controller: _admissionDateCtrl, label: 'Admission date (optional, YYYY-MM-DD)', icon: Icons.event_outlined, required: false, validator: _dateValidator, keyboardType: TextInputType.datetime, inputFormatters: _dateFormatters),
-              const SizedBox(height: 10),
-              _editField(controller: _joiningDateCtrl, label: 'Planned joining date (optional, YYYY-MM-DD)', icon: Icons.calendar_month_outlined, required: false, validator: _dateValidator, keyboardType: TextInputType.datetime, inputFormatters: _dateFormatters),
+              // Round 19: admission and planned joining dates removed from this form.
 
               const SizedBox(height: 16),
 
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Parent / Guardian Information',
+                  'Guardian Information',
                   style: GoogleFonts.dmSans(
                     color: _mint,
                     fontWeight: FontWeight.w700,
@@ -4589,7 +4597,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _parentCtrl,
-                label: 'Parent Name',
+                label: 'Guardian Name',
                 icon: Icons.family_restroom_rounded,
                 validator: _nameValidator,
                 inputFormatters: _nameFormatters,
@@ -4609,7 +4617,7 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _parentPhoneCtrl,
-                label: 'Parent Phone',
+                label: 'Guardian Phone',
                 icon: Icons.phone_outlined,
                 validator: _phoneValidator,
                 keyboardType: TextInputType.phone,
@@ -4620,9 +4628,8 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               _editField(
                 controller: _parentEmailCtrl,
-                label: 'Guardian personal email (optional)',
+                label: 'Guardian personal email',
                 icon: Icons.email_outlined,
-                required: false,
                 validator: _emailValidator,
                 keyboardType: TextInputType.emailAddress,
                 inputFormatters: [LengthLimitingTextInputFormatter(180)],
@@ -4674,13 +4681,14 @@ class _WardenStudentEditScreenState extends State<WardenStudentEditScreen> {
 
               const SizedBox(height: 16),
 
-              _PrimaryButton(
+              // Round 19: smaller, centred save button.
+              Center(child: SizedBox(width: 280, child: _PrimaryButton(
                 text: _saving
                     ? 'Saving...'
-                    : (widget.isNew ? 'Create Student Record' : 'Save Changes'),
+                    : (widget.isNew ? 'Create Resident Record' : 'Save Changes'),
                 icon: Icons.save_rounded,
                 onPressed: _saving ? null : _save,
-              ),
+              ))),
             ],
             ),
           ),
@@ -5159,7 +5167,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
   Future<void> _setupRentRecord(Map<String, dynamic> record) async {
     final bookingId = int.tryParse('${record['booking_id']}');
     if (bookingId == null) {
-      _mobileToast(context, 'Student allocation was not found.', error: true);
+      _mobileToast(context, 'Resident allocation was not found.', error: true);
       return;
     }
     try {
@@ -5240,7 +5248,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${_billingMonthLabel(record['billing_month'])} · ${_money(record['receipt_amount'])}', style: GoogleFonts.dmSans(color: Colors.white70)),
             const SizedBox(height: 12),
-            const Text('Review the uploaded evidence. Record the payment method and the date the student actually paid.', style: TextStyle(color: Colors.white70)),
+            const Text('Review the uploaded evidence. Record the payment method and the date the resident actually paid.', style: TextStyle(color: Colors.white70)),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(value: paymentMethod, decoration: _inputDecoration('Payment method', icon: Icons.payments_outlined), items: const [DropdownMenuItem(value: 'Online', child: Text('Online transfer')), DropdownMenuItem(value: 'Cash', child: Text('Cash'))], onChanged: (value) { if (value != null) setLocal(() => paymentMethod = value); }),
             const SizedBox(height: 10),
@@ -5365,7 +5373,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      _metric('${_records.length}', 'Students'),
+                      _metric('${_records.length}', 'Residents'),
                       _metric('$paid', 'Paid'),
                       _metric(_money(outstanding), 'Outstanding'),
                     ],
@@ -5379,7 +5387,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
               onChanged: (_) => setState(() {}),
               style: const TextStyle(color: Colors.white),
               decoration: _inputDecoration(
-                'Search registered student',
+                'Search registered resident',
                 icon: Icons.search_rounded,
               ),
             ),
@@ -5508,7 +5516,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                 padding: const EdgeInsets.all(28),
                 child: Center(
                   child: Text(
-                    'No registered student rent records found.',
+                    'No registered resident rent records found.',
                     style: GoogleFonts.dmSans(color: Colors.white70),
                   ),
                 ),
@@ -5594,7 +5602,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
               builder: (_) => WardenStudentRentDetailScreen(
                 hostelName: widget.hostelName,
                 studentId: studentId,
-                studentName: record['student_name']?.toString() ?? 'Student',
+                studentName: record['student_name']?.toString() ?? 'Resident',
                 bookingId: int.tryParse('${record['booking_id']}'),
                 floor: record['floor_label'],
                 room: record['room_number'],
@@ -5631,7 +5639,7 @@ class _WardenFeesScreenState extends State<WardenFeesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          record['student_name']?.toString() ?? 'Student',
+                          record['student_name']?.toString() ?? 'Resident',
                           style: GoogleFonts.dmSans(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
@@ -6070,7 +6078,7 @@ class _WardenStudentRentDetailScreenState
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${_monthLabel(record['billing_month'])} · ${_money(record['receipt_amount'])}', style: GoogleFonts.dmSans(color: Colors.white70)),
             const SizedBox(height: 12),
-            const Text('Record the payment method and the date the student actually paid.', style: TextStyle(color: Colors.white70)),
+            const Text('Record the payment method and the date the resident actually paid.', style: TextStyle(color: Colors.white70)),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(value: paymentMethod, decoration: _inputDecoration('Payment method', icon: Icons.payments_outlined), items: const [DropdownMenuItem(value: 'Online', child: Text('Online transfer')), DropdownMenuItem(value: 'Cash', child: Text('Cash'))], onChanged: (value) { if (value != null) setLocal(() => paymentMethod = value); }),
             const SizedBox(height: 10),
@@ -6106,7 +6114,7 @@ class _WardenStudentRentDetailScreenState
           record['billing_month']?.toString().split('T').first == _currentMonth,
     );
     return _WardenPage(
-      title: 'Student Rent Details',
+      title: 'Resident Rent Details',
       hostelName: widget.hostelName,
       child: RefreshIndicator(
         onRefresh: _load,
@@ -6268,7 +6276,7 @@ class _WardenStudentRentDetailScreenState
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Student receipt · ${record['receipt_status']}',
+                      'Resident receipt · ${record['receipt_status']}',
                       style: GoogleFonts.dmSans(
                         color: Colors.white70,
                         fontSize: 9,
@@ -6432,8 +6440,8 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
     return _chats.where((chat) {
       final type = '${chat['recipient_type'] ?? 'student'}';
       final matchesType = _recipientFilter == 'All' ||
-          (_recipientFilter == 'Students' && type == 'student') ||
-          (_recipientFilter == 'Parents' && type == 'parent');
+          (_recipientFilter == 'Residents' && type == 'student') ||
+          (_recipientFilter == 'Guardians' && type == 'parent');
       final matchesFloor = _floorFilter == null ||
           '${chat['floor_label'] ?? ''}' == _floorFilter;
       final matchesRoom = _roomFilter == null ||
@@ -6478,7 +6486,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
           builder: (_) => _ChatDetailScreen(
             hostelName: widget.hostelName,
             name: chat['name'].toString(),
-            type: isParent ? 'Parent' : 'Student',
+            type: isParent ? 'Guardian' : 'Resident',
             conversationId: conversationId,
             contacts: _visibleChats,
           ),
@@ -6541,7 +6549,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(children: ['All','Students','Parents'].map((filter) => Expanded(child: Padding(padding: EdgeInsets.only(right: filter == 'Parents' ? 0 : 7), child: _filterButton(filter)))).toList()),
+              child: Row(children: ['All','Residents','Guardians'].map((filter) => Expanded(child: Padding(padding: EdgeInsets.only(right: filter == 'Guardians' ? 0 : 7), child: _filterButton(filter)))).toList()),
             ),
             Expanded(child: ListView.separated(
               physics: const BouncingScrollPhysics(),
@@ -6574,7 +6582,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                                   borderRadius: BorderRadius.circular(13),
                                 ),
                                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  FittedBox(fit: BoxFit.scaleDown, child: Text('STUDENT', maxLines: 1, style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 8, fontWeight: FontWeight.w800))),
+                                  FittedBox(fit: BoxFit.scaleDown, child: Text('RESIDENT', maxLines: 1, style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 8, fontWeight: FontWeight.w800))),
                                   const SizedBox(height: 2),
                                   FittedBox(fit: BoxFit.scaleDown, child: Text(childName.isEmpty ? 'Unknown' : childName.split(' ').first, maxLines: 1, style: GoogleFonts.dmSans(color: _mint, fontSize: 11, fontWeight: FontWeight.w800))),
                                 ]),
@@ -6602,7 +6610,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                               const SizedBox(height: 3),
 
                               Text(
-                                '${chat['recipient_type'] == 'parent' ? 'Parent of student · ' : 'Student · '}${_allocationDetail(floor: chat['floor_label'], room: chat['room_number'], bed: chat['bed_number'])}',
+                                '${chat['recipient_type'] == 'parent' ? 'Guardian of resident · ' : 'Resident · '}${_allocationDetail(floor: chat['floor_label'], room: chat['room_number'], bed: chat['bed_number'])}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
@@ -6860,7 +6868,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
       setState(() {
         _conversationId = id;
         _activeName = '${chat['name'] ?? 'Contact'}';
-        _activeType = parent ? 'Parent' : 'Student';
+        _activeType = parent ? 'Guardian' : 'Resident';
         _loading = true;
       });
       await _loadMessages();
@@ -6888,7 +6896,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
               return ListTile(
                 leading: CircleAvatar(backgroundColor: _teal.withOpacity(.2), child: Icon(parent ? Icons.family_restroom_rounded : Icons.person_rounded, color: _mint)),
                 title: Text(name, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w700)),
-                subtitle: Text(parent ? 'Parent · ${contact['student_name'] ?? 'Student'}' : 'Student · ${_allocationDetail(floor: contact['floor_label'], room: contact['room_number'], bed: contact['bed_number'])}', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 10)),
+                subtitle: Text(parent ? 'Guardian · ${contact['student_name'] ?? 'Resident'}' : 'Student · ${_allocationDetail(floor: contact['floor_label'], room: contact['room_number'], bed: contact['bed_number'])}', style: GoogleFonts.dmSans(color: Colors.white60, fontSize: 10)),
                 onTap: () { Navigator.pop(sheetContext); _selectContact(contact); },
               );
             },
@@ -6995,7 +7003,7 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
           color: Colors.black.withOpacity(.18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 3), child: Text('Messages', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800))),
-            Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 16), child: Text('Students and their families', style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 10))),
+            Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 16), child: Text('Residents and their families', style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 10))),
             Expanded(child: ListView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               itemCount: widget.contacts.length,
@@ -7003,9 +7011,9 @@ class _ChatDetailScreenState extends State<_ChatDetailScreen> {
                 final contact = widget.contacts[index];
                 final isParent = contact['recipient_type'] == 'parent';
                 final name = '${contact['name'] ?? 'Contact'}';
-                final selected = name == _activeName && (isParent ? 'Parent' : 'Student') == _activeType;
+                final selected = name == _activeName && (isParent ? 'Guardian' : 'Resident') == _activeType;
                 final studentName = '${contact['student_name'] ?? ''}'.trim();
-                final subtitle = isParent ? 'Parent of ${studentName.isEmpty ? 'student' : studentName}' : _allocationDetail(floor: contact['floor_label'], room: contact['room_number'], bed: contact['bed_number']);
+                final subtitle = isParent ? 'Guardian of ${studentName.isEmpty ? 'student' : studentName}' : _allocationDetail(floor: contact['floor_label'], room: contact['room_number'], bed: contact['bed_number']);
                 return Padding(padding: const EdgeInsets.only(bottom: 5), child: Material(
                   color: selected ? _teal.withOpacity(.34) : Colors.white.withOpacity(.035),
                   borderRadius: BorderRadius.circular(15),
@@ -7674,7 +7682,7 @@ class _WardenRoomChangeRequestsScreenState
       _mobileToast(
         context,
         decision == 'approved'
-            ? 'Approved. The student allocation has been updated.'
+            ? 'Approved. The resident allocation has been updated.'
             : 'Request rejected.',
       );
       await _load();
@@ -7730,7 +7738,7 @@ class _WardenRoomChangeRequestsScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      request['student_name']?.toString() ?? 'Student',
+                      request['student_name']?.toString() ?? 'Resident',
                       style: GoogleFonts.dmSans(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
@@ -7904,7 +7912,7 @@ class _WardenMealTimetableScreenState extends State<WardenMealTimetableScreen> {
         final text = _controllers['$_day:${meal['key']}']!.text.trim();
         await Api().saveWardenMealMenu(dayOfWeek: _day, mealKey: meal['key'].toString(), menuText: text);
       }
-      if (mounted) { _mobileToast(context, '${_days[_day - 1]} menu saved for students.'); setState(() => _editing = false); }
+      if (mounted) { _mobileToast(context, '${_days[_day - 1]} menu saved for residents.'); setState(() => _editing = false); }
     } catch (error) { if (mounted) _mobileToast(context, error.toString().replaceFirst('Exception: ', ''), error: true); }
     finally { if (mounted) setState(() => _saving = false); }
   }

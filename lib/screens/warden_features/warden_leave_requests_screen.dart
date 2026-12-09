@@ -63,7 +63,7 @@ class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
         loader: _load,
         builder: (context, rows, reload) {
           if (rows.isEmpty) {
-            return const EmptyState(icon: Icons.logout_rounded, title: 'No leave requests', message: 'Requests from students who want to leave the hostel appear here.');
+            return const EmptyState(icon: Icons.logout_rounded, title: 'No leave requests', message: 'Requests from residents who want to leave the hostel appear here.');
           }
           // 10.37: waiting requests first, then the reviewed history.
           final pending = rows.where((r) => r['status'] == 'pending').toList();
@@ -161,7 +161,7 @@ class _WardenLeaveRequestsScreenState extends State<WardenLeaveRequestsScreen> {
                       _duesRow('Rent', '${dues['unpaid_rent_count']} unpaid', formatPkr(dues['unpaid_rent_amount'])),
                       _duesRow('Penalties', '${dues['unpaid_penalty_count']} unpaid', formatPkr(dues['unpaid_penalty_amount'])),
                       const SizedBox(height: 4),
-                      Text('The student must pay these before you can approve.', style: GoogleFonts.dmSans(color: FX.sub, fontSize: 12.5)),
+                      Text('The resident must pay these before you can approve.', style: GoogleFonts.dmSans(color: FX.sub, fontSize: 12.5)),
                     ]),
             ),
           ],

@@ -284,7 +284,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
       pdf.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4.landscape, build: (_) => [
         pw.Text('StayBuddy - Hostel Rent History', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
-        pw.Text('${widget.hostelName}  |  Student: ${student?['name'] ?? 'Student'}'),
+        pw.Text('${widget.hostelName}  |  Resident: ${student?['name'] ?? 'Resident'}'),
         pw.Text('Generated: ${_fullDateTime(DateTime.now().toIso8601String())}'),
         pw.SizedBox(height: 18),
         pw.Text('Summary', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
@@ -340,7 +340,7 @@ class _StudentHostelRentScreenState extends State<StudentHostelRentScreen> {
       pdf.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4.landscape, build: (_) => [
         pw.Text('StayBuddy - Hostel Rent Payment Receipt', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
-        pw.Text('${widget.hostelName}  |  Student: ${student?['name'] ?? 'Student'}'),
+        pw.Text('${widget.hostelName}  |  Resident: ${student?['name'] ?? 'Resident'}'),
         pw.SizedBox(height: 14),
         pw.Table.fromTextArray(headers: const ['Rent month', 'Due date', 'Total rent', 'Amount paid', 'Balance', 'Status'], data: [[
           _monthName(invoice['billing_month']) ?? 'Rent invoice',

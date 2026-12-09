@@ -255,7 +255,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
     decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(22)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: const EdgeInsets.fromLTRB(18, 18, 18, 4), child: Text('Your contacts', style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 18))),
-      Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 13), child: Text('Parents, hostel staff and roommates', style: GoogleFonts.dmSans(color: _muted, fontSize: 11))),
+      Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 13), child: Text('Guardians, hostel staff and roommates', style: GoogleFonts.dmSans(color: _muted, fontSize: 11))),
       if (_loadingContacts) const Expanded(child: Center(child: CircularProgressIndicator(color: AppTheme.tealMint)))
       else if (_error != null && _contacts.isEmpty) Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(18), child: Text(_error!, textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: _muted)))))
       else Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(9, 0, 9, 10), children: [
@@ -274,7 +274,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
     final selected = identical(contact, _active);
     final type = '${contact['type']}';
     final icon = type == 'roommates' ? Icons.groups_rounded : type == 'warden' ? Icons.support_agent_rounded : Icons.family_restroom_rounded;
-    final subtitle = type == 'roommates' ? 'Shared hostel chat' : type == 'parent' ? (contact['relationship']?.toString() ?? 'Parent / guardian') : 'Hostel warden';
+    final subtitle = type == 'roommates' ? 'Shared hostel chat' : type == 'parent' ? (contact['relationship']?.toString() ?? 'Guardian') : 'Hostel warden';
     return Padding(padding: const EdgeInsets.only(bottom: 4), child: Material(
       color: selected ? const Color(0x332DBE9A) : Colors.transparent,
       borderRadius: BorderRadius.circular(15),
@@ -309,7 +309,7 @@ class _StudentChatsScreenState extends State<StudentChatsScreen> {
           if (showBack) IconButton(onPressed: () => setState(() => _mobileConversation = false), icon: const Icon(Icons.arrow_back_rounded, color: _ink)),
           CircleAvatar(backgroundColor: const Color(0x332DBE9A), child: Icon(icon, color: const Color(0xFF5DCAA5), size: 20)),
           const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${active['name'] ?? 'Roommates'}', style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 13)), Text(type == 'roommates' ? 'Messages shared with hostel residents' : type == 'warden' ? 'Private chat · Hostel warden' : 'Private chat · ${active['relationship'] ?? 'Parent / guardian'}', style: GoogleFonts.dmSans(color: _muted, fontSize: 10))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${active['name'] ?? 'Roommates'}', style: GoogleFonts.dmSans(color: _ink, fontWeight: FontWeight.w800, fontSize: 13)), Text(type == 'roommates' ? 'Messages shared with hostel residents' : type == 'warden' ? 'Private chat · Hostel warden' : 'Private chat · ${active['relationship'] ?? 'Guardian'}', style: GoogleFonts.dmSans(color: _muted, fontSize: 10))])),
           IconButton(onPressed: _loadingMessages ? null : () => _loadMessages(), tooltip: 'Refresh messages', icon: const Icon(Icons.refresh_rounded, color: Color(0xFF5DCAA5))),
         ])),
         Divider(height: 1, color: _ink.withOpacity(.08)),

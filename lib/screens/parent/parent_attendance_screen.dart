@@ -63,7 +63,7 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   List<Map<String, dynamic>> get _todayEvents => _events.where((e) { final t = _eventTime(e); return t != null && DateUtils.isSameDay(t, _selectedDate); }).toList();
   bool get _selectedIsToday => DateUtils.isSameDay(_selectedDate, DateTime.now());
   Map<String, dynamic>? get _latestEvent => _events.isEmpty ? null : _events.first;
-  String get _childName => _child['name']?.toString() ?? 'Linked student';
+  String get _childName => _child['name']?.toString() ?? 'Linked resident';
   String get _university => _child['university']?.toString().trim().isNotEmpty == true ? _child['university'].toString() : 'University not provided';
 
   @override

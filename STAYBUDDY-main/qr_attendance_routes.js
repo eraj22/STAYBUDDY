@@ -78,7 +78,7 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
     try {
       await client.query("BEGIN");
       const link = await client.query("SELECT id FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active' FOR UPDATE", [parentId, req.user.id]);
-      if (!link.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Active parent link not found" }); }
+      if (!link.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Active guardian link not found" }); }
       const permission = await client.query(`INSERT INTO student_attendance_notification_permissions(parent_student_link_id,allowed)
         VALUES($1,$2) ON CONFLICT(parent_student_link_id) DO UPDATE SET allowed=EXCLUDED.allowed,updated_at=NOW() RETURNING *`,
       [link.rows[0].id, req.body.allowed]);
@@ -175,10 +175,10 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
       const activeStay = await client.query(`SELECT MAX(COALESCE(b.check_in,b.updated_at,b.created_at)) AS assigned_at FROM bookings b
         WHERE b.user_id=$1 AND b.hostel_id=$2 AND b.status='confirmed'
           AND b.room_id IS NOT NULL AND NULLIF(TRIM(COALESCE(b.bed_number,'')),'') IS NOT NULL`, [row.student_user_id, credentialHostelId]);
-      if (!activeStay.rows[0].assigned_at) return reject("inactive_assignment", 409, "Student no longer has a confirmed room and bed assignment");
+      if (!activeStay.rows[0].assigned_at) return reject("inactive_assignment", 409, "Resident no longer has a confirmed room and bed assignment");
       const latest = await client.query(`SELECT COALESCE(c.corrected_direction,e.direction) AS direction,COALESCE(c.corrected_occurred_at,e.occurred_at) AS occurred_at FROM attendance_events e LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.hostel_id=$1 AND e.student_user_id=$2 AND COALESCE(c.corrected_occurred_at,e.occurred_at)>=$3 ORDER BY occurred_at DESC,e.id DESC LIMIT 1`, [credentialHostelId, row.student_user_id, activeStay.rows[0].assigned_at]);
-      if (latest.rowCount && occurredAt < new Date(latest.rows[0].occurred_at)) return reject("out_of_order", 409, "QR scan occurred before the student's latest attendance event");
-      if (latest.rowCount && latest.rows[0].direction === direction) return reject("duplicate_direction", 409, `Student is already recorded ${direction}`);
+      if (latest.rowCount && occurredAt < new Date(latest.rows[0].occurred_at)) return reject("out_of_order", 409, "QR scan occurred before the resident's latest attendance event");
+      if (latest.rowCount && latest.rows[0].direction === direction) return reject("duplicate_direction", 409, `Resident is already recorded ${direction}`);
       const inserted = await client.query(`INSERT INTO attendance_events (hostel_id,student_user_id,direction,occurred_at,source,entry_point,external_event_id,idempotency_key,metadata) VALUES ($1,$2,$3,$4,'qr',$5,$6,$7,$8::jsonb) RETURNING *`, [credentialHostelId, row.student_user_id, direction, occurredAt, entryPoint, row.id, idempotencyKey, JSON.stringify({ qr_token_id: row.id, integration_credential_id: credentialId, scanner_reported_at: scannerTime || null })]);
       const event = inserted.rows[0];
       await client.query("UPDATE attendance_qr_tokens SET used_at=NOW() WHERE id=$1", [row.id]);
@@ -198,14 +198,14 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
 
   app.get("/api/parent/children/:studentId/attendance-preferences", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !await activeLinkedChild(pool, req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !await activeLinkedChild(pool, req.user.id, studentId)) return res.status(404).json({ error: "Linked resident not found" });
     const result = await pool.query(`INSERT INTO parent_attendance_preferences (parent_user_id,student_user_id) VALUES ($1,$2) ON CONFLICT (parent_user_id,student_user_id) DO UPDATE SET parent_user_id=EXCLUDED.parent_user_id RETURNING *`, [req.user.id, studentId]);
     res.json({ preferences: result.rows[0] });
   });
 
   app.put("/api/parent/children/:studentId/attendance-preferences", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId), fields = ["notify_entry", "notify_exit", "notify_late", "notify_curfew", "notify_unusual", "daily_summary"];
-    if (!isValidInt(studentId) || !await activeLinkedChild(pool, req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !await activeLinkedChild(pool, req.user.id, studentId)) return res.status(404).json({ error: "Linked resident not found" });
     if (fields.some((field) => req.body[field] != null && typeof req.body[field] !== "boolean")) return res.status(400).json({ error: "Attendance preference values must be boolean" });
     const values = fields.map((field) => req.body[field] ?? null);
     const result = await pool.query(`INSERT INTO parent_attendance_preferences (parent_user_id,student_user_id,notify_entry,notify_exit,notify_late,notify_curfew,notify_unusual,daily_summary) VALUES ($1,$2,COALESCE($3,true),COALESCE($4,true),COALESCE($5,true),COALESCE($6,true),COALESCE($7,true),COALESCE($8,false)) ON CONFLICT (parent_user_id,student_user_id) DO UPDATE SET notify_entry=COALESCE($3,parent_attendance_preferences.notify_entry),notify_exit=COALESCE($4,parent_attendance_preferences.notify_exit),notify_late=COALESCE($5,parent_attendance_preferences.notify_late),notify_curfew=COALESCE($6,parent_attendance_preferences.notify_curfew),notify_unusual=COALESCE($7,parent_attendance_preferences.notify_unusual),daily_summary=COALESCE($8,parent_attendance_preferences.daily_summary),updated_at=NOW() RETURNING *`, [req.user.id, studentId, ...values]);
@@ -214,20 +214,20 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
 
   app.post("/api/parent/children/:studentId/attendance/notify-when-returned", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId)) return res.status(404).json({ error: "Linked resident not found" });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       // The student revocation endpoint locks this same link before cancelling
       // watches, preventing a new watch from appearing after consent is revoked.
       const link = await client.query("SELECT id FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active' FOR UPDATE", [req.user.id, studentId]);
-      if (!link.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Linked student not found" }); }
+      if (!link.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Linked resident not found" }); }
       const consent = await client.query("SELECT 1 FROM student_attendance_notification_permissions WHERE parent_student_link_id=$1 AND allowed=true", [link.rows[0].id]);
-      if (!consent.rowCount) { await client.query("ROLLBACK"); return res.status(403).json({ error: "Student has not allowed attendance notifications for this parent" }); }
+      if (!consent.rowCount) { await client.query("ROLLBACK"); return res.status(403).json({ error: "Resident has not allowed attendance notifications for this guardian" }); }
       const hostel = await client.query(`SELECT b.hostel_id,s.checked_in_at FROM bookings b JOIN booking_stays s ON s.booking_id=b.id WHERE b.user_id=$1 AND b.status='confirmed' AND s.checked_in_at IS NOT NULL AND s.checked_out_at IS NULL ORDER BY s.checked_in_at DESC LIMIT 1`, [studentId]);
-      if (!hostel.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Student has no active checked-in stay" }); }
+      if (!hostel.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Resident has no active checked-in stay" }); }
       const latest = await client.query(`SELECT COALESCE(c.corrected_direction,e.direction) AS direction FROM attendance_events e LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.student_user_id=$1 AND e.hostel_id=$2 AND COALESCE(c.corrected_occurred_at,e.occurred_at)>=$3 ORDER BY COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC LIMIT 1`, [studentId, hostel.rows[0].hostel_id, hostel.rows[0].checked_in_at]);
-      if (!latest.rowCount || latest.rows[0].direction !== "out") { await client.query("ROLLBACK"); return res.status(409).json({ error: "A return alert can be created only while the student is recorded outside" }); }
+      if (!latest.rowCount || latest.rows[0].direction !== "out") { await client.query("ROLLBACK"); return res.status(409).json({ error: "A return alert can be created only while the resident is recorded outside" }); }
       const result = await client.query(`INSERT INTO attendance_return_watches (parent_user_id,student_user_id,hostel_id) VALUES ($1,$2,$3) ON CONFLICT (parent_user_id,student_user_id,hostel_id) WHERE active DO UPDATE SET created_at=NOW() RETURNING *`, [req.user.id, studentId, hostel.rows[0].hostel_id]);
       await client.query("COMMIT");
       res.status(201).json({ watch: result.rows[0] });
@@ -342,7 +342,7 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
 
   app.get("/api/parent/children/:studentId/attendance/analytics", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId), to = req.query.to ? new Date(req.query.to) : new Date(), from = req.query.from ? new Date(req.query.from) : new Date(to.getTime() - 30 * 86400000);
-    if (!isValidInt(studentId) || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to || !await activeLinkedChild(pool, req.user.id, studentId)) return res.status(404).json({ error: "Linked student or date range not found" });
+    if (!isValidInt(studentId) || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to || !await activeLinkedChild(pool, req.user.id, studentId)) return res.status(404).json({ error: "Linked resident or date range not found" });
     const latest = await pool.query(`SELECT COALESCE(c.corrected_direction,e.direction) AS direction,COALESCE(c.corrected_occurred_at,e.occurred_at) AS occurred_at,e.source,e.entry_point,h.name AS hostel_name FROM attendance_events e JOIN hostels h ON h.id=e.hostel_id LEFT JOIN LATERAL(SELECT * FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1)c ON true WHERE e.student_user_id=$1 ORDER BY occurred_at DESC,e.id DESC LIMIT 1`, [studentId]);
     res.json({ student_id: studentId, from, to, current_status: latest.rows[0] || null, ...(await attendanceAnalytics(pool, { studentId, from, to })) });
   });

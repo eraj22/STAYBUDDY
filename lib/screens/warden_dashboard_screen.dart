@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/assistant_icon_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
@@ -613,7 +614,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
                     child: _statCard(
                       icon: Icons.groups_rounded,
                       value: '${_stats['students']}',
-                      label: 'Students',
+                      label: 'Residents',
                     ),
                   ),
                   SizedBox(
@@ -651,7 +652,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
               child: _statCard(
                 icon: Icons.groups_rounded,
                 value: '${_stats['students']}',
-                label: 'Students',
+                label: 'Residents',
               ),
             ),
 
@@ -796,11 +797,15 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader(
-          title: 'Quick actions',
-          subtitle: 'Shortcuts to common tasks',
-          light: true,
-        ),
+        // Round 19: AI assistant shortcut, as on the parent dashboard.
+        Row(children: [
+          Expanded(child: _sectionHeader(
+            title: 'Quick actions',
+            subtitle: 'Shortcuts to common tasks',
+            light: true,
+          )),
+          const AssistantIconButton(tooltip: 'Ask about your hostel'),
+        ]),
 
         const SizedBox(height: 14),
 
@@ -889,7 +894,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
             Expanded(
               child: _quickAction(
                 icon: Icons.people_alt_outlined,
-                title: 'Students',
+                title: 'Residents',
                 onTap: () => _pushScreen(WardenStudentDetailsScreen(hostelName: widget.hostelName)),
               ),
             ),
@@ -1506,7 +1511,7 @@ class _WardenDashboardScreenState extends State<WardenDashboardScreen>
 
                       _drawerItem(
                         icon: Icons.people_alt_outlined,
-                        title: 'Students & Parents',
+                        title: 'Residents & Guardians',
                         onTap: () {
                           _openDrawerScreen(
                             WardenStudentDetailsScreen(

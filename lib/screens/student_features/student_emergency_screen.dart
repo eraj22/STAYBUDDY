@@ -135,7 +135,7 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
   Future<void> _falseAlarm() async {
     final reason = await promptText(context, title: 'Cancel emergency?', hint: 'e.g. False alarm, pressed by mistake', initial: 'False alarm', confirm: 'Cancel alert');
     if (reason == null || _incidentId == null || !mounted) return;
-    final ok = await runAction(context, () => _api.cancelEmergency(_incidentId!, reason), success: 'Emergency cancelled. Warden and parents were updated.');
+    final ok = await runAction(context, () => _api.cancelEmergency(_incidentId!, reason), success: 'Emergency cancelled. Warden and guardians were updated.');
     if (ok) _refresh();
   }
 
@@ -160,7 +160,7 @@ class _StudentEmergencyScreenState extends State<StudentEmergencyScreen> {
       children: [
         Text('Need help right now?', textAlign: TextAlign.center, style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text('Press SOS. Your hostel warden and linked parents are alerted with your location.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: FX.sub)),
+        Text('Press SOS. Your hostel warden and linked guardians are alerted with your location.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: FX.sub)),
         const SizedBox(height: 24),
         Center(
           child: Material(

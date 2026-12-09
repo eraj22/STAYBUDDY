@@ -53,7 +53,7 @@ class _ParentChildDetailsScreenState
     } catch (_) {}
   }
 
-  String get _name => _student['name']?.toString() ?? 'No linked student';
+  String get _name => _student['name']?.toString() ?? 'No linked resident';
   String get _university => _student['university']?.toString().trim().isNotEmpty == true ? _student['university'].toString() : 'Not provided';
   String get _department => _student['department']?.toString().trim().isNotEmpty == true ? _student['department'].toString() : 'Not provided';
   String get _semester => _booking['student_semester']?.toString().trim().isNotEmpty == true ? _booking['student_semester'].toString() : 'Not provided';

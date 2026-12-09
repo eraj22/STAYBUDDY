@@ -75,7 +75,14 @@ class _ParentEmergencyScreenState
         return;
       }
       final rows = await Api().getParentChildEmergencies(studentId);
-      final matching = rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+      // Round 19: once an emergency is resolved (or cancelled) it is no longer
+      // shown to the guardian; only open alerts appear here.
+      const openStatuses = {'active', 'acknowledged', 'escalated'};
+      final matching = rows
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .where((row) => openStatuses.contains((row['status'] ?? 'active').toString().toLowerCase()))
+          .toList();
       matching.sort((a, b) => DateTime.tryParse(b['created_at']?.toString() ?? '')?.compareTo(DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime(1970)) ?? -1);
       final latest = matching.isEmpty ? null : matching.first;
       if (mounted) setState(() {
@@ -419,7 +426,7 @@ class _ParentEmergencyScreenState
     if (alert == null) {
       return _incidentMessageCard(
         icon: Icons.verified_user_outlined,
-        message: 'There are no emergency alerts recorded for your child.',
+        message: 'No active emergency. Alerts disappear from here once they are resolved.',
       );
     }
 
@@ -481,7 +488,7 @@ class _ParentEmergencyScreenState
           ],
           if ((alert['description']?.toString().trim().isNotEmpty ?? false)) ...[
             const SizedBox(height: 8),
-            Text('Message from student', style: GoogleFonts.dmSans(color: mint, fontSize: 11, fontWeight: FontWeight.w700)),
+            Text('Message from resident', style: GoogleFonts.dmSans(color: mint, fontSize: 11, fontWeight: FontWeight.w700)),
             const SizedBox(height: 5),
             Text(alert['description'].toString(), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 12, height: 1.45)),
           ],
@@ -489,7 +496,7 @@ class _ParentEmergencyScreenState
           Divider(color: Colors.white.withOpacity(.09), height: 1),
           _alertDetailRow(
             icon: Icons.badge_outlined,
-            label: 'Student',
+            label: 'Resident',
             value: alert['student_name']?.toString() ?? 'Linked child',
             color: mint,
           ),
@@ -498,7 +505,7 @@ class _ParentEmergencyScreenState
           Text('Location at alert time', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(
-            'A one-time location captured when the student sent this alert. This is separate from live location sharing.',
+            'A one-time location captured when the resident sent this alert. This is separate from live location sharing.',
             style: GoogleFonts.dmSans(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
           const SizedBox(height: 10),

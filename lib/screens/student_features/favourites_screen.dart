@@ -200,7 +200,7 @@ class _FavouritesScreenState extends State<FavouritesScreen> {
                   child: TextButton.icon(
                     onPressed: () => _share(lists.firstWhere((l) => asInt(l['id']) == _listFilter)),
                     icon: const Icon(Icons.share_rounded, size: 18),
-                    label: const Text('Share this list with parents'),
+                    label: const Text('Share this list with guardians'),
                   ),
                 ),
               if (visible.isEmpty)

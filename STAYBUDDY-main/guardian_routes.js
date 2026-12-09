@@ -11,6 +11,7 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
   const ready = (async () => {
     await pool.query("ALTER TABLE parent_student_links ADD COLUMN IF NOT EXISTS relation VARCHAR(40)");
     await pool.query("ALTER TABLE parent_student_links ADD COLUMN IF NOT EXISTS is_primary BOOLEAN NOT NULL DEFAULT false");
+    await pool.query("ALTER TABLE parent_profiles ADD COLUMN IF NOT EXISTS city VARCHAR(80)");
   })().catch((error) => console.error("guardian columns setup failed:", error.message));
 
   const cleanEmail = (v) => String(v || "").trim().toLowerCase();
@@ -27,6 +28,73 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
     return r.rowCount > 0;
   }
 
+
+  // Round 19: every guardian of a student with their full details. Linked
+  // guardian logins come first; details missing on the account (CNIC, city,
+  // relation, phone) are filled from the booking form, the warden's record or
+  // the owner's add-student form when the name, email or phone match.
+  const digits = (v) => String(v || "").replace(/\D/g, "");
+  const blankLocal = (v) => (v && !/@staybuddy\.local$/i.test(String(v)) ? v : null);
+  async function guardianDetails(studentId) {
+    await ready;
+    const safe = (q, params) => pool.query(q, params).catch(() => ({ rows: [] }));
+    const [linked, forms, warden, owner] = await Promise.all([
+      safe(`SELECT l.parent_user_id, l.is_primary, u.name, u.email AS login_email,
+                   NULLIF(CASE WHEN LOWER(l.relation)='guardian' THEN NULL ELSE l.relation END,'') AS relation,
+                   COALESCE(NULLIF(pp.phone,''),NULLIF(u.phone,'')) AS phone, pp.personal_email, pp.cnic, pp.city
+              FROM parent_student_links l JOIN users u ON u.id=l.parent_user_id LEFT JOIN parent_profiles pp ON pp.parent_user_id=u.id
+             WHERE l.student_user_id=$1 AND l.status='active' ORDER BY l.accepted_at NULLS LAST, l.id`, [studentId]),
+      safe(`SELECT a.* FROM bookings b JOIN booking_applications a ON a.booking_id=b.id
+             WHERE b.user_id=$1 ORDER BY b.updated_at DESC NULLS LAST, b.id DESC LIMIT 1`, [studentId]),
+      safe(`SELECT guardian_name, guardian_relationship, guardian_phone, guardian_email, guardian_cnic, guardian_city
+              FROM warden_student_records WHERE student_user_id=$1 ORDER BY updated_at DESC NULLS LAST LIMIT 1`, [studentId]),
+      safe(`SELECT name, relation, phone, email, cnic, city FROM student_guardians WHERE student_user_id=$1 ORDER BY is_primary DESC, id`, [studentId]),
+    ]);
+    const known = [];
+    const f = forms.rows[0];
+    if (f) {
+      known.push({ name: f.parent_name, relation: f.parent_relation, phone: f.parent_phone, email: f.parent_email, cnic: f.parent_cnic, city: f.parent_city });
+      known.push({ name: f.secondary_guardian_name, relation: f.secondary_guardian_relation, phone: f.secondary_guardian_phone, email: f.secondary_guardian_email, cnic: f.secondary_guardian_cnic, city: f.secondary_guardian_city });
+      for (const g of Array.isArray(f.extra_guardians) ? f.extra_guardians : []) known.push(g || {});
+    }
+    const w = warden.rows[0];
+    if (w) known.push({ name: w.guardian_name, relation: w.guardian_relationship, phone: w.guardian_phone, email: w.guardian_email, cnic: w.guardian_cnic, city: w.guardian_city });
+    known.push(...owner.rows);
+    const same = (a, b) => {
+      const an = String(a.name || "").trim().toLowerCase(), bn = String(b.name || "").trim().toLowerCase();
+      if (an && an === bn) return true;
+      const ae = String(a.email || "").trim().toLowerCase(), be = String(b.email || "").trim().toLowerCase();
+      if (ae && ae === be) return true;
+      return digits(a.phone).length >= 7 && digits(a.phone) === digits(b.phone);
+    };
+    const pick = (...values) => values.find((v) => v != null && String(v).trim() !== "") ?? null;
+    const out = linked.rows.map((g) => {
+      const base = { name: g.name, email: blankLocal(g.personal_email) || blankLocal(g.login_email), phone: g.phone };
+      const extra = known.filter((k) => same(base, k));
+      return {
+        parent_user_id: g.parent_user_id, is_primary: g.is_primary, has_login: true, login_email: g.login_email,
+        name: g.name,
+        relation: pick(g.relation, ...extra.map((k) => k.relation)) || "guardian",
+        phone: pick(g.phone, ...extra.map((k) => k.phone)),
+        email: pick(base.email, ...extra.map((k) => k.email)),
+        cnic: pick(g.cnic, ...extra.map((k) => digits(k.cnic) || null)),
+        city: pick(g.city, ...extra.map((k) => k.city)),
+      };
+    });
+    for (const k of known) {
+      if (!String(k.name || "").trim()) continue;
+      const match = out.find((g) => same(g, k));
+      if (match) {
+        match.relation = match.relation === "guardian" && k.relation ? k.relation : match.relation;
+        for (const field of ["phone", "email", "cnic", "city"]) if (!match[field] && k[field]) match[field] = field === "cnic" ? digits(k[field]) : k[field];
+        continue;
+      }
+      out.push({ has_login: false, name: k.name, relation: k.relation || "guardian", phone: k.phone || null, email: k.email || null, cnic: digits(k.cnic) || null, city: k.city || null });
+    }
+    return out;
+  }
+  app.locals.guardianDetails = guardianDetails;
+
   async function guardiansOf(studentId) {
     const r = await pool.query(
       `SELECT l.id AS link_id, l.parent_user_id, l.status,
@@ -39,18 +107,23 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
                    WHERE b.user_id=l.student_user_id AND LOWER(ba.parent_name)=LOWER(u.name) ORDER BY b.id DESC LIMIT 1),
                 l.relation) AS relation,
               l.is_primary, l.accepted_at, l.created_at,
-              u.name, u.email AS login_email, COALESCE(pp.phone, u.phone) AS phone, pp.personal_email, pp.cnic,
+              u.name, u.email AS login_email, COALESCE(pp.phone, u.phone) AS phone, pp.personal_email, pp.cnic, pp.city,
               (SELECT COUNT(*)::int FROM parent_student_links o WHERE o.parent_user_id=l.parent_user_id AND o.status='active') AS linked_students
          FROM parent_student_links l JOIN users u ON u.id=l.parent_user_id LEFT JOIN parent_profiles pp ON pp.parent_user_id=u.id
         WHERE l.student_user_id=$1 AND l.status IN ('pending','active')
         ORDER BY l.is_primary DESC, l.created_at`,
       [studentId],
     );
-    return r.rows;
+    const details = await guardianDetails(studentId).catch(() => []);
+    return r.rows.map((g) => {
+      const d = details.find((x) => x.parent_user_id === g.parent_user_id) || {};
+      return { ...g, cnic: g.cnic || d.cnic || null, city: g.city || d.city || null, phone: g.phone || d.phone || null,
+        personal_email: g.personal_email || d.email || null };
+    });
   }
 
   // Find a guardian account by personal email (or login email), or create one.
-  async function findOrCreateGuardian(client, { name, email, phone, cnic, relation }) {
+  async function findOrCreateGuardian(client, { name, email, phone, cnic, city, relation }) {
     const existing = await client.query(
       `SELECT u.id, u.role FROM users u LEFT JOIN parent_profiles pp ON pp.parent_user_id=u.id
         WHERE LOWER(u.email)=$1 OR LOWER(pp.personal_email)=$1 ORDER BY (u.role='parent') DESC LIMIT 1`,
@@ -58,6 +131,12 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
     );
     if (existing.rowCount) {
       if (existing.rows[0].role !== "parent") throw Object.assign(new Error("That email belongs to a non-guardian account"), { status: 409 });
+      await client.query(
+        `INSERT INTO parent_profiles (parent_user_id,personal_email,phone,relation,cnic,city,updated_at) VALUES ($1,$2,$3,$4,$5,$6,NOW())
+         ON CONFLICT (parent_user_id) DO UPDATE SET cnic=COALESCE(parent_profiles.cnic,EXCLUDED.cnic), city=COALESCE(parent_profiles.city,EXCLUDED.city),
+           phone=COALESCE(parent_profiles.phone,EXCLUDED.phone), updated_at=NOW()`,
+        [existing.rows[0].id, email, phone || null, relation, cnic || null, city || null],
+      );
       return { id: existing.rows[0].id, login: null, password: null, created: false };
     }
     const password = `SBP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
@@ -66,9 +145,9 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
       [name, email, await hashPassword(password), phone || null],
     );
     await client.query(
-      `INSERT INTO parent_profiles (parent_user_id,personal_email,phone,relation,cnic,updated_at) VALUES ($1,$2,$3,$4,$5,NOW())
+      `INSERT INTO parent_profiles (parent_user_id,personal_email,phone,relation,cnic,city,updated_at) VALUES ($1,$2,$3,$4,$5,$6,NOW())
        ON CONFLICT (parent_user_id) DO UPDATE SET personal_email=EXCLUDED.personal_email, phone=COALESCE(EXCLUDED.phone,parent_profiles.phone)`,
-      [user.rows[0].id, email, phone || null, relation, cnic || null],
+      [user.rows[0].id, email, phone || null, relation, cnic || null, city || null],
     );
     await client.query("INSERT INTO notification_preferences (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [user.rows[0].id]);
     return { id: user.rows[0].id, login: user.rows[0].email, password, created: true };
@@ -92,21 +171,23 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
     const email = cleanEmail(req.body?.email);
     const phone = String(req.body?.phone || "").trim() || null;
     const cnic = String(req.body?.cnic || "").replace(/\D/g, "") || null;
+    const city = String(req.body?.city || "").trim().replace(/\s+/g, " ");
     // Round 18: "Other" relations are typed in; letters and spaces only.
     const typed = String(req.body?.relation || "").trim().toLowerCase().replace(/\s+/g, " ");
     const relation = RELATIONS.includes(typed) && typed !== "other" ? typed : /^[a-z][a-z ]{1,39}$/.test(typed) && typed !== "other" ? typed : null;
     if (!name || name.length > 120 || !validEmail(email)) return res.status(400).json({ error: "Guardian name and a valid email are required" });
-    if (!relation) return res.status(400).json({ error: "Enter the relation with the student using letters only" });
+    if (!relation) return res.status(400).json({ error: "Enter the relation with the resident using letters only" });
     if (!cnic || !/^\d{13}$/.test(cnic)) return res.status(400).json({ error: "Guardian CNIC must be exactly 13 digits" });
+    if (!/^[A-Za-z][A-Za-z .-]{1,79}$/.test(city)) return res.status(400).json({ error: "Enter the guardian's city (letters only)" });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const guardian = await findOrCreateGuardian(client, { name, email, phone, cnic, relation });
+      const guardian = await findOrCreateGuardian(client, { name, email, phone, cnic, city, relation });
       const hasPrimary = await client.query("SELECT 1 FROM parent_student_links WHERE student_user_id=$1 AND status='active' AND is_primary", [studentId]);
       await linkGuardian(client, guardian.id, studentId, relation, !hasPrimary.rowCount);
       const student = await client.query("SELECT name FROM users WHERE id=$1", [studentId]);
       if (createNotification) {
-        await createNotification(client, guardian.id, "guardian_linked", "Linked to a student", `You are now a ${relation} guardian of ${student.rows[0]?.name || "a student"} on StayBuddy.`, { student_id: studentId }, "communication_updates");
+        await createNotification(client, guardian.id, "guardian_linked", "Linked to a resident", `You are now a ${relation} guardian of ${student.rows[0]?.name || "a student"} on StayBuddy.`, { student_id: studentId }, "communication_updates");
       }
       await client.query("COMMIT");
       res.status(201).json({
@@ -167,17 +248,17 @@ function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidIn
   app.get("/api/staff/students/:studentId/guardians", ...staff, async (req, res) => {
     await ready;
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !(await staffCanManageStudent(req.user, studentId))) return res.status(404).json({ error: "Student not found" });
+    if (!isValidInt(studentId) || !(await staffCanManageStudent(req.user, studentId))) return res.status(404).json({ error: "Resident not found" });
     res.json({ guardians: await guardiansOf(studentId), relations: RELATIONS });
   });
   app.post("/api/staff/students/:studentId/guardians", ...staff, async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !(await staffCanManageStudent(req.user, studentId))) return res.status(404).json({ error: "Student not found" });
+    if (!isValidInt(studentId) || !(await staffCanManageStudent(req.user, studentId))) return res.status(404).json({ error: "Resident not found" });
     return addGuardian(req, res, studentId);
   });
   app.delete("/api/staff/students/:studentId/guardians/:parentId", ...staff, async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !(await staffCanManageStudent(req.user, studentId))) return res.status(404).json({ error: "Student not found" });
+    if (!isValidInt(studentId) || !(await staffCanManageStudent(req.user, studentId))) return res.status(404).json({ error: "Resident not found" });
     return removeGuardian(req, res, studentId);
   });
 

@@ -14,7 +14,7 @@ function registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, i
   // P-1 / P-4: hostel, room, amenities and who to call.
   app.get("/api/parent/children/:studentId/hostel", ...parent, async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!(await linked(req.user.id, studentId))) return res.status(404).json({ error: "Linked student not found" });
+    if (!(await linked(req.user.id, studentId))) return res.status(404).json({ error: "Linked resident not found" });
     try {
       const booking = await pool.query(
         `SELECT b.id, b.status, b.check_in, b.check_out, b.bed_number, b.hostel_id, rm.room_number, rm.room_type, rm.monthly_rent, rm.amenities AS room_amenities
@@ -45,7 +45,7 @@ function registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, i
         owners: owners.rows,
       });
     } catch (error) {
-      console.error("PARENT CHILD HOSTEL FAILED:", error.message);
+      console.error("GUARDIAN CHILD HOSTEL FAILED:", error.message);
       res.status(500).json({ error: "Failed to load hostel details" });
     }
   });
@@ -53,7 +53,7 @@ function registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, i
   // P-2: weekly/monthly attendance pattern + missed-curfew alerts.
   app.get("/api/parent/children/:studentId/attendance-pattern", ...parent, async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!(await linked(req.user.id, studentId))) return res.status(404).json({ error: "Linked student not found" });
+    if (!(await linked(req.user.id, studentId))) return res.status(404).json({ error: "Linked resident not found" });
     const period = req.query.period === "month" ? "month" : "week";
     const days = period === "month" ? 30 : 7;
     try {

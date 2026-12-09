@@ -101,7 +101,7 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
     const language = String(req.body?.language || '').toLowerCase() === 'ur' ? 'ur' : 'en';
     if (!transcript || transcript.length > 1000) return res.status(400).json({ error: "A transcript of up to 1000 characters is required" });
     const child = await resolveChild(req.user.id, req.body.student_id);
-    if (!child) return res.status(404).json({ error: "Linked student not found" });
+    if (!child) return res.status(404).json({ error: "Linked resident not found" });
     if (child.needs_selection) {
       return res.json({
         intent: "select_child",
@@ -109,7 +109,7 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
         speech_recognition_performed: false,
         clarification_questions: child.children.length
           ? [language === 'ur' ? 'آپ کس بچے کے بارے میں پوچھ رہی ہیں؟' : 'Which linked child do you mean?']
-          : [language === 'ur' ? 'وائس سوالات کے لیے پہلے ایک طالب علم کا لنک ہونا ضروری ہے۔' : 'Link a student before using parent voice actions.'],
+          : [language === 'ur' ? 'وائس سوالات کے لیے پہلے ایک طالب علم کا لنک ہونا ضروری ہے۔' : 'Link a resident before using guardian voice actions.'],
         children: child.children,
       });
     }
@@ -193,7 +193,7 @@ function registerParentPhase3Routes({ app, pool, requireAuth, requireRole, isVal
 
   app.get("/api/parent/children/:studentId/announcements", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !await linkedStudent(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !await linkedStudent(req.user.id, studentId)) return res.status(404).json({ error: "Linked resident not found" });
     const result = await announcementsForChild(req.user.id, studentId);
     res.json({ announcements: result.rows });
   });

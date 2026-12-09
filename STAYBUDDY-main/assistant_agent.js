@@ -35,6 +35,106 @@ function focusList(rows, message, brief, limit = 30) {
   return [...focus, ...others];
 }
 
+// Round 19c: today's date in Pakistan, so "yesterday", "this month" and
+// "next due" are answered against the real calendar.
+function today() {
+  const now = new Date();
+  const fmt = (o) => now.toLocaleString("en-GB", { timeZone: "Asia/Karachi", ...o });
+  return { today_pakistan: fmt({ weekday: "short", day: "2-digit", month: "short", year: "numeric" }),
+    time_pakistan: fmt({ hour: "2-digit", minute: "2-digit", hour12: true }),
+    current_month: fmt({ month: "short", year: "numeric" }) };
+}
+
+// Per-resident rent overview: this month's bill, overdue bills and the next
+// upcoming due date, worked out in SQL against today's date in Pakistan.
+function rentSummary(pool, studentIds) {
+  return rowsOf(pool, `WITH inv AS (
+      SELECT a.student_user_id AS student_id,i.billing_month,i.due_date,i.amount,i.status,
+        GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0) AS balance
+      FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id
+      WHERE a.student_user_id=ANY($1::int[]) AND i.status NOT IN ('cancelled','void')),
+    d AS (SELECT (NOW() AT TIME ZONE 'Asia/Karachi')::date AS today)
+    SELECT s.student_id,
+      (SELECT jsonb_build_object('month',to_char(billing_month,'Mon YYYY'),'due',to_char(due_date,'DD Mon YYYY'),'amount_pkr',amount,'balance_pkr',balance,
+          'paid',balance<=0,'status',CASE WHEN balance<=0 THEN 'paid' WHEN due_date<d.today THEN 'unpaid (overdue)' ELSE 'unpaid (not due yet)' END)
+        FROM inv, d WHERE inv.student_id=s.student_id AND date_trunc('month',billing_month)=date_trunc('month',d.today) LIMIT 1) AS this_month_rent,
+      (SELECT jsonb_build_object('month',to_char(billing_month,'Mon YYYY'),'due',to_char(due_date,'DD Mon YYYY'),'balance_pkr',balance)
+        FROM inv, d WHERE inv.student_id=s.student_id AND balance>0 AND due_date>=d.today ORDER BY due_date LIMIT 1) AS next_upcoming_due,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('month',to_char(billing_month,'Mon YYYY'),'was_due',to_char(due_date,'DD Mon YYYY'),'balance_pkr',balance) ORDER BY due_date)
+        FROM inv, d WHERE inv.student_id=s.student_id AND balance>0 AND due_date<d.today),'[]'::jsonb) AS overdue_bills,
+      (SELECT COALESCE(SUM(balance),0) FROM inv WHERE inv.student_id=s.student_id) AS total_outstanding_pkr
+    FROM unnest($1::int[]) AS s(student_id)`, [studentIds]);
+}
+
+// Who is inside the hostel right now: the latest gate scan of each current resident.
+function presence(pool, hostelIds) {
+  return rowsOf(pool, `WITH res AS (
+      SELECT b.hostel_id,b.user_id,u.name FROM bookings b JOIN users u ON u.id=b.user_id
+      WHERE b.hostel_id=ANY($1::int[]) AND b.status='confirmed'),
+    last AS (
+      SELECT res.*,(SELECT COALESCE(c.corrected_direction,e.direction) FROM attendance_events e
+          LEFT JOIN LATERAL (SELECT corrected_direction FROM attendance_corrections ac WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1) c ON true
+          WHERE e.hostel_id=res.hostel_id AND e.student_user_id=res.user_id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1) AS direction,
+        (SELECT ${PK_TIME("e.occurred_at")} FROM attendance_events e WHERE e.hostel_id=res.hostel_id AND e.student_user_id=res.user_id ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1) AS last_scan
+      FROM res)
+    SELECT h.name AS hostel,
+      -- Round 19f: the plain answer to "how many are present/inside now".
+      COUNT(*) FILTER (WHERE direction='in')||' of '||COUNT(last.user_id)||' residents are inside the hostel now ('||
+        COUNT(*) FILTER (WHERE direction='out')||' outside, '||COUNT(*) FILTER (WHERE last.user_id IS NOT NULL AND direction IS NULL)||' with no gate scan yet)' AS present_now_answer,
+      COUNT(last.user_id)::int AS residents_total,
+      COUNT(*) FILTER (WHERE direction='in')::int AS inside_now,
+      COUNT(*) FILTER (WHERE direction='out')::int AS outside_now,
+      COUNT(*) FILTER (WHERE last.user_id IS NOT NULL AND direction IS NULL)::int AS no_gate_scan_yet,
+      COALESCE(jsonb_agg(jsonb_build_object('name',last.name,'status',CASE direction WHEN 'in' THEN 'inside' WHEN 'out' THEN 'outside' ELSE 'no gate scan yet' END,'last_scan',last.last_scan)
+        ORDER BY last.name) FILTER (WHERE last.user_id IS NOT NULL),'[]'::jsonb) AS residents_list
+    FROM hostels h LEFT JOIN last ON last.hostel_id=h.id WHERE h.id=ANY($1::int[]) GROUP BY h.id,h.name ORDER BY h.id`, [hostelIds]);
+}
+
+// Rooms by type (seater), floors, and the rooms that still have a free bed.
+async function roomOverview(pool, hostelIds, message = "") {
+  // One compact line per hostel: rooms by seater with free beds and rent, plus floors.
+  const wantFree = /\b(assign|move|shift|allot\w*|free|vacan\w*|empty|available|put|place|give)\b/i.test(String(message || ""));
+  const [types, free] = await Promise.all([
+    rowsOf(pool, `SELECT h.name AS hostel,
+        string_agg(t.line, '; ' ORDER BY t.capacity) AS rooms_by_seater,
+        (SELECT string_agg(DISTINCT floor_label, ', ') FROM rooms WHERE hostel_id=h.id) AS floors_with_rooms
+      FROM hostels h JOIN (
+        SELECT hostel_id,capacity,capacity||'-seater: '||COUNT(*)||' room(s), '||SUM(GREATEST(available_capacity,0))||' free bed(s), rent PKR '||
+          COALESCE(MIN(monthly_rent)::text,'?')||CASE WHEN MAX(monthly_rent)<>MIN(monthly_rent) THEN '-'||MAX(monthly_rent) ELSE '' END AS line
+        FROM rooms WHERE hostel_id=ANY($1::int[]) GROUP BY hostel_id,capacity) t ON t.hostel_id=h.id
+      GROUP BY h.id,h.name ORDER BY h.name`, [hostelIds]),
+    wantFree ? rowsOf(pool, `SELECT r.id AS room_id,h.name AS hostel,r.room_number AS room,r.floor_label AS floor,r.capacity AS seater,
+        GREATEST(0,r.capacity-(SELECT COUNT(DISTINCT b.bed_number)::int FROM bookings b WHERE b.room_id=r.id AND b.status='confirmed' AND b.bed_number IS NOT NULL)) AS free_beds,r.monthly_rent AS rent_pkr
+      FROM rooms r JOIN hostels h ON h.id=r.hostel_id WHERE r.hostel_id=ANY($1::int[]) AND r.available_capacity>0
+      ORDER BY h.name,r.capacity,r.floor_label,r.room_number LIMIT 20`, [hostelIds]) : [],
+  ]);
+  return { room_types: types, ...(wantFree ? { rooms_with_free_beds: free } : {}) };
+}
+
+// Bigger sections are only read when the question is about them, so the
+// request stays within the language model's size limit.
+const TOPICS = {
+  presence: /\b(present|inside|in the hostel|outside|out of the hostel|who is (?:in|out)|gate|attendance|scan\w*|checked? (?:in|out)|here now|at the moment|right now)\b/i,
+  rooms: /\b(rooms?|beds?|seater|sharing|floors?|vacan\w*|free|empty|available|capacity|occupan\w*|assign|move|shift|allot\w*|rent of|price|single|double|triple)\b/i,
+  announcements: /\b(announc\w*|notices?|notice board|posted)\b/i,
+};
+const about = (message, topic) => TOPICS[topic].test(String(message || ""));
+
+let guardianDetailsFn = null;
+/** index.js passes guardian_routes' guardianDetails() so staff see every guardian. */
+function setGuardianDetails(fn) { guardianDetailsFn = typeof fn === "function" ? fn : null; }
+async function withGuardians(rows, message) {
+  if (!guardianDetailsFn) return rows;
+  // Full guardian details for residents the user names; a short list for a few others.
+  return Promise.all(rows.map(async (row, index) => {
+    if (row.student_id == null || !mentioned(message, row.name)) return row;
+    const list = await guardianDetailsFn(row.student_id).catch(() => []);
+    const guardians = (list || []).map((g) => ({ name: g.name, relation: g.relation, phone: g.phone, email: g.email, cnic: g.cnic, city: g.city,
+      has_login: g.has_login, login_email: g.login_email, primary: g.is_primary }));
+    return { ...row, guardians };
+  }));
+}
+
 async function studentSnapshot(pool, userId) {
   const [me] = await rowsOf(pool, `SELECT u.name,u.phone,u.email AS login_email,p.gender,p.university,p.department
     FROM users u LEFT JOIN student_profiles p ON p.user_id=u.id WHERE u.id=$1`, [userId]);
@@ -58,20 +158,21 @@ async function studentSnapshot(pool, userId) {
       FROM student_room_change_requests WHERE student_user_id=$1 ORDER BY created_at DESC LIMIT 3`, [userId]),
     rowsOf(pool, `SELECT CASE e.direction WHEN 'in' THEN 'entered the hostel' ELSE 'left the hostel' END AS event,${PK_TIME("e.occurred_at")} AS time
       FROM attendance_events e WHERE e.student_user_id=$1 ORDER BY e.occurred_at DESC LIMIT 5`, [userId]),
-    rowsOf(pool, `SELECT title,left(body,160) AS body,${PK_TIME("created_at")} AS posted FROM announcements WHERE hostel_id=$1 ORDER BY created_at DESC LIMIT 3`, [hostelId]),
+    rowsOf(pool, `SELECT title,left(body,200) AS body,${PK_TIME("created_at")} AS posted FROM announcements WHERE hostel_id=$1 ORDER BY created_at DESC LIMIT 10`, [hostelId]),
     rowsOf(pool, `SELECT title,left(body,140) AS body,read_at IS NOT NULL AS read,${PK_TIME("created_at")} AS time FROM notifications
       WHERE user_id=$1 ORDER BY created_at DESC LIMIT 6`, [userId]),
     rowsOf(pool, `SELECT u.id AS parent_user_id,u.name,COALESCE(l.relation,'guardian') AS relation,COALESCE(pp.phone,u.phone) AS phone
       FROM parent_student_links l JOIN users u ON u.id=l.parent_user_id LEFT JOIN parent_profiles pp ON pp.parent_user_id=u.id
       WHERE l.student_user_id=$1 AND l.status='active' ORDER BY l.is_primary DESC NULLS LAST,u.name`, [userId]),
     rowsOf(pool, `SELECT ${PK_TIME("expires_at")} AS sharing_until FROM location_sharing_sessions
-      WHERE student_user_id=$1 AND revoked_at IS NULL AND expires_at>NOW() ORDER BY started_at DESC LIMIT 1`, [userId]),
+      WHERE student_user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY started_at DESC LIMIT 1`, [userId]),
     rowsOf(pool, `SELECT id AS emergency_id,alert_type,status,${PK_TIME("created_at")} AS sent FROM emergency_incidents
       WHERE student_user_id=$1 ORDER BY created_at DESC LIMIT 3`, [userId]),
     rowsOf(pool, `SELECT u.id AS warden_user_id,u.name,u.phone FROM warden_assignments wa JOIN users u ON u.id=wa.warden_user_id
       WHERE wa.hostel_id=$1 ORDER BY u.name LIMIT 3`, [hostelId]),
   ]);
-  return { me: me || {}, my_stay: stays, my_wardens: wardens, rent_invoices: rent, penalties, complaints, leave_requests: leave,
+  const [rentOverview] = await rentSummary(pool, [userId]);
+  return { ...today(), me: me || {}, my_stay: stays, rent_overview: rentOverview || {}, my_wardens: wardens, rent_invoices: rent, penalties, complaints, leave_requests: leave,
     room_change_requests: roomChange, latest_attendance: attendance, hostel_announcements: announcements, notifications,
     my_guardians: guardians, location_sharing: sharing.length ? sharing[0] : { sharing: false }, my_emergency_alerts: emergencies };
 }
@@ -79,21 +180,31 @@ async function studentSnapshot(pool, userId) {
 async function parentSnapshot(pool, userId) {
   const [profile] = await rowsOf(pool, `SELECT u.name,COALESCE(NULLIF(p.phone,''),u.phone) AS phone,p.relation,p.cnic,p.personal_email
     FROM users u LEFT JOIN parent_profiles p ON p.parent_user_id=u.id WHERE u.id=$1`, [userId]);
-  const children = await rowsOf(pool, `SELECT u.id AS student_id,u.name,u.phone,h.id AS hostel_id,h.name AS hostel,r.floor_label AS floor,
-      r.room_number AS room,b.bed_number AS bed
+  // Round 19c: study details (the same ones the parent's child-details screen shows).
+  const children = await rowsOf(pool, `SELECT u.id AS student_id,u.name,u.phone,u.email,h.id AS hostel_id,h.name AS hostel,r.floor_label AS floor,
+      r.room_number AS room,b.bed_number AS bed,
+      COALESCE(NULLIF(d.institute,''),NULLIF(sp.university,''),NULLIF(ba.university,'')) AS university,
+      COALESCE(NULLIF(d.department,''),NULLIF(sp.department,''),NULLIF(ba.department,'')) AS department,
+      COALESCE(NULLIF(pref.degree_program,''),NULLIF(ba.degree,'')) AS degree_program,
+      COALESCE(NULLIF(pref.semester::text,''),NULLIF(ba.semester,'')) AS semester
     FROM parent_student_links l JOIN users u ON u.id=l.student_user_id
     LEFT JOIN LATERAL (SELECT * FROM bookings b WHERE b.user_id=u.id AND b.status IN ('confirmed','pending')
       ORDER BY (b.status='confirmed') DESC,b.created_at DESC LIMIT 1) b ON true
     LEFT JOIN hostels h ON h.id=b.hostel_id LEFT JOIN rooms r ON r.id=b.room_id
+    LEFT JOIN student_profiles sp ON sp.user_id=u.id
+    LEFT JOIN warden_student_records d ON d.student_user_id=u.id
+    LEFT JOIN booking_applications ba ON ba.booking_id=b.id
+    LEFT JOIN LATERAL (SELECT degree_program,semester FROM student_room_preferences p WHERE p.student_user_id=u.id
+      ORDER BY p.updated_at DESC NULLS LAST LIMIT 1) pref ON true
     WHERE l.parent_user_id=$1 AND l.status='active' ORDER BY u.name`, [userId]);
   const ids = children.map((c) => c.student_id);
   const hostelIds = children.map((c) => c.hostel_id).filter(Boolean);
-  if (!ids.length) return { my_profile: profile || {}, children: [] };
+  if (!ids.length) return { ...today(), my_profile: profile || {}, children: [] };
   const [locations, attendance, rent, penalties, complaints, emergencies, announcements, meetings, notifications, wardens] = await Promise.all([
     rowsOf(pool, `SELECT s.student_user_id AS student_id,${PK_TIME("u.reported_at")} AS last_reported,u.latitude,u.longitude,
-        'https://www.google.com/maps?q='||u.latitude||','||u.longitude AS map_link,${PK_TIME("s.expires_at")} AS sharing_until
+        'https://www.google.com/maps?q='||u.latitude||','||u.longitude AS map_link,COALESCE(${PK_TIME("s.expires_at")},'until your child stops sharing') AS sharing_until
       FROM location_sharing_sessions s JOIN LATERAL (SELECT * FROM location_sharing_updates x WHERE x.session_id=s.id ORDER BY x.reported_at DESC LIMIT 1) u ON true
-      WHERE s.student_user_id=ANY($1::int[]) AND s.revoked_at IS NULL AND s.expires_at>NOW()`, [ids]),
+      WHERE s.student_user_id=ANY($1::int[]) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>NOW())`, [ids]),
     rowsOf(pool, `SELECT * FROM (SELECT e.student_user_id AS student_id,CASE e.direction WHEN 'in' THEN 'entered the hostel' ELSE 'left the hostel' END AS event,
         ${PK_TIME("e.occurred_at")} AS time,ROW_NUMBER() OVER (PARTITION BY e.student_user_id ORDER BY e.occurred_at DESC) AS n
       FROM attendance_events e WHERE e.student_user_id=ANY($1::int[])) x WHERE n<=3`, [ids]),
@@ -109,19 +220,22 @@ async function parentSnapshot(pool, userId) {
         CASE WHEN latitude IS NOT NULL THEN 'https://www.google.com/maps?q='||latitude||','||longitude END AS map_link
       FROM emergency_incidents WHERE student_user_id=ANY($1::int[]) ORDER BY created_at DESC LIMIT 3`, [ids]),
     rowsOf(pool, `SELECT a.id AS announcement_id,h.name AS hostel,a.title,left(a.body,160) AS body,${PK_TIME("a.created_at")} AS posted
-      FROM announcements a JOIN hostels h ON h.id=a.hostel_id WHERE a.hostel_id=ANY($1::int[]) ORDER BY a.created_at DESC LIMIT 3`, [hostelIds]),
+      FROM announcements a JOIN hostels h ON h.id=a.hostel_id WHERE a.hostel_id=ANY($1::int[]) ORDER BY a.created_at DESC LIMIT 10`, [hostelIds]),
     rowsOf(pool, `SELECT id AS meeting_id,student_user_id AS student_id,topic,status,mode,${PK_TIME("scheduled_for")} AS scheduled_for
       FROM parent_staff_meeting_requests WHERE parent_user_id=$1 ORDER BY created_at DESC LIMIT 3`, [userId]),
     rowsOf(pool, `SELECT title,left(body,140) AS body,read_at IS NOT NULL AS read,${PK_TIME("created_at")} AS time FROM notifications
       WHERE user_id=$1 ORDER BY created_at DESC LIMIT 6`, [userId]),
-    rowsOf(pool, `SELECT wa.hostel_id,u.name,u.phone FROM warden_assignments wa JOIN users u ON u.id=wa.warden_user_id
+    rowsOf(pool, `SELECT wa.hostel_id,u.name,u.phone,u.email FROM warden_assignments wa JOIN users u ON u.id=wa.warden_user_id
       WHERE wa.hostel_id=ANY($1::int[]) ORDER BY u.name`, [hostelIds]),
   ]);
+  const rentOverview = await rentSummary(pool, ids);
   const byChild = (list) => (id) => list.filter((row) => row.student_id === id).map(({ student_id, n, ...rest }) => rest);
   return {
+    ...today(),
     my_profile: profile || {},
     children: children.map((child) => ({
       ...child,
+      rent_overview: (({ student_id, ...rest }) => rest)(rentOverview.find((r) => r.student_id === child.student_id) || {}),
       wardens: wardens.filter((w) => w.hostel_id === child.hostel_id).map(({ hostel_id, ...w }) => w),
       live_location: locations.find((l) => l.student_id === child.student_id)
         ? (({ student_id, ...rest }) => rest)(locations.find((l) => l.student_id === child.student_id))
@@ -137,11 +251,15 @@ async function parentSnapshot(pool, userId) {
 }
 
 async function wardenSnapshot(pool, userId, message) {
-  const hostels = await rowsOf(pool, `SELECT h.id AS hostel_id,h.name AS hostel FROM warden_assignments wa JOIN hostels h ON h.id=wa.hostel_id
+  const hostels = await rowsOf(pool, `SELECT h.id AS hostel_id,h.name AS hostel,h.city,h.address,h.hostel_type,h.floors,h.contact_phone,
+      (SELECT COUNT(*)::int FROM rooms WHERE hostel_id=h.id) AS rooms,
+      (SELECT COALESCE(SUM(capacity),0)::int FROM rooms WHERE hostel_id=h.id) AS total_beds,
+      GREATEST(0,(SELECT COALESCE(SUM(capacity),0)::int FROM rooms WHERE hostel_id=h.id)-(SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL)) AS free_beds
+    FROM warden_assignments wa JOIN hostels h ON h.id=wa.hostel_id
     WHERE wa.warden_user_id=$1 ORDER BY h.id`, [userId]);
   const ids = hostels.map((h) => h.hostel_id);
   if (!ids.length) return { my_hostels: [] };
-  const [students, pending, complaints, leave, roomChange, receipts, unpaid, emergencies, penalties, announcements] = await Promise.all([
+  const [students, pending, complaints, leave, roomChange, receipts, unpaid, emergencies, penalties, announcements, present, rooms] = await Promise.all([
     staffStudents(pool, ids),
     rowsOf(pool, `SELECT b.id AS booking_id,u.name AS student,${PK_TIME("b.created_at")} AS requested FROM bookings b JOIN users u ON u.id=b.user_id
       WHERE b.hostel_id=ANY($1::int[]) AND b.status='pending' ORDER BY b.created_at DESC LIMIT 8`, [ids]),
@@ -162,32 +280,39 @@ async function wardenSnapshot(pool, userId, message) {
       ORDER BY e.created_at DESC LIMIT 5`, [ids]),
     rowsOf(pool, `SELECT p.id AS penalty_id,u.name AS student,p.reason,p.amount AS amount_pkr,p.status,${PK_DATE("p.penalty_date")} AS date
       FROM warden_penalties p JOIN users u ON u.id=p.student_user_id WHERE p.hostel_id=ANY($1::int[]) ORDER BY p.penalty_date DESC,p.id DESC LIMIT 8`, [ids]),
-    rowsOf(pool, `SELECT title,left(body,120) AS body,${PK_TIME("created_at")} AS posted FROM announcements WHERE hostel_id=ANY($1::int[]) ORDER BY created_at DESC LIMIT 3`, [ids]),
+    rowsOf(pool, `SELECT title,left(body,160) AS body,${PK_TIME("created_at")} AS posted FROM announcements WHERE hostel_id=ANY($1::int[]) ORDER BY created_at DESC LIMIT ${about(message, "announcements") ? 10 : 3}`, [ids]),
+    about(message, "presence") ? presence(pool, ids) : null,
+    about(message, "rooms") && !/\b(how (?:do|can|to)|steps?)\b/i.test(message) ? roomOverview(pool, ids, message) : {},
   ]);
-  return { my_hostels: hostels, residents: focusList(students, message, briefStudent), pending_bookings: pending, open_complaints: complaints,
+  return { ...today(), my_hostels: hostels, ...(present ? { residents_present_now: present } : {}), ...rooms, residents: await withGuardians(focusList(students, message, briefStudent), message), pending_bookings: pending, open_complaints: complaints,
     pending_leave_requests: leave, pending_room_change_requests: roomChange, receipts_waiting_review: receipts, unpaid_rent: unpaid,
     open_emergencies: emergencies, penalties, latest_announcements: announcements };
 }
 
 async function ownerSnapshot(pool, userId, message) {
-  const hostels = await rowsOf(pool, `SELECT h.id AS hostel_id,h.name AS hostel,h.publication_status AS listing_status,
+  const hostels = await rowsOf(pool, `SELECT h.id AS hostel_id,h.name AS hostel,h.publication_status AS listing_status,h.city,h.address,h.hostel_type,
+      h.floors,h.contact_phone,(SELECT COUNT(*)::int FROM rooms WHERE hostel_id=h.id) AS rooms,
       (SELECT COALESCE(SUM(capacity),0)::int FROM rooms WHERE hostel_id=h.id) AS total_beds,
-      (SELECT COALESCE(SUM(GREATEST(available_capacity,0)),0)::int FROM rooms WHERE hostel_id=h.id) AS free_beds,
+      GREATEST(0,(SELECT COALESCE(SUM(capacity),0)::int FROM rooms WHERE hostel_id=h.id)-(SELECT COUNT(DISTINCT (b.room_id,b.bed_number))::int FROM bookings b JOIN rooms rm ON rm.id=b.room_id AND rm.hostel_id=h.id WHERE b.hostel_id=h.id AND b.status='confirmed' AND b.bed_number IS NOT NULL)) AS free_beds,
       (SELECT COUNT(*)::int FROM bookings WHERE hostel_id=h.id AND status='confirmed') AS residents
     FROM hostel_owners ho JOIN hostels h ON h.id=ho.hostel_id WHERE ho.owner_user_id=$1 ORDER BY h.id`, [userId]);
   const ids = hostels.map((h) => h.hostel_id);
   if (!ids.length) return { my_hostels: [] };
-  const [students, wardens, pending, unpaid, complaints, emergencies, revenue] = await Promise.all([
+  // Contact and address details only when asked, so many hostels stay compact.
+  if (!/\b(address|contact|phone|city|located|location|where|type|boys|girls)\b/i.test(String(message || "")))
+    for (const h of hostels) for (const k of ["address", "contact_phone", "city", "hostel_type"]) delete h[k];
+  const askedComplaints = /\b(complain\w*|issues?|problems?)\b/i.test(String(message || ""));
+  const [students, wardens, pending, unpaid, complaints, emergencies, revenue, present, rooms, announcements] = await Promise.all([
     staffStudents(pool, ids),
-    rowsOf(pool, `SELECT u.id AS warden_user_id,u.name,u.phone,u.account_status,h.name AS hostel FROM warden_assignments wa
+    rowsOf(pool, `SELECT u.id AS warden_user_id,u.name,u.phone,u.email AS login_email,u.account_status,h.name AS hostel FROM warden_assignments wa
       JOIN users u ON u.id=wa.warden_user_id JOIN hostels h ON h.id=wa.hostel_id WHERE wa.hostel_id=ANY($1::int[]) ORDER BY h.name,u.name`, [ids]),
     rowsOf(pool, `SELECT b.id AS booking_id,u.name AS student,h.name AS hostel,${PK_TIME("b.created_at")} AS requested FROM bookings b
       JOIN users u ON u.id=b.user_id JOIN hostels h ON h.id=b.hostel_id WHERE b.hostel_id=ANY($1::int[]) AND b.status='pending' ORDER BY b.created_at DESC LIMIT 8`, [ids]),
     unpaidInvoices(pool, ids),
     rowsOf(pool, `SELECT c.id AS complaint_id,CASE WHEN c.is_anonymous THEN 'Anonymous' ELSE u.name END AS student,c.category,c.status,
-        left(c.description,100) AS description,${PK_TIME("c.created_at")} AS submitted
+        left(c.description,${askedComplaints ? 100 : 40}) AS description,${PK_TIME("c.created_at")} AS submitted
       FROM complaints c JOIN users u ON u.id=c.user_id WHERE c.hostel_id=ANY($1::int[]) AND c.status NOT IN ('resolved','closed')
-      ORDER BY c.created_at DESC LIMIT 8`, [ids]),
+      ORDER BY c.created_at DESC LIMIT ${askedComplaints ? 8 : 3}`, [ids]),
     rowsOf(pool, `SELECT e.id AS emergency_id,u.name AS student,e.alert_type,e.status,${PK_TIME("e.created_at")} AS sent FROM emergency_incidents e
       JOIN users u ON u.id=e.student_user_id WHERE e.hostel_id=ANY($1::int[]) AND e.status IN ('active','acknowledged','escalated') ORDER BY e.created_at DESC LIMIT 5`, [ids]),
     rowsOf(pool, `SELECT COALESCE(SUM(x.amount),0) AS collected_this_month_pkr FROM (
@@ -195,14 +320,21 @@ async function ownerSnapshot(pool, userId, message) {
           JOIN hostel_fee_schedules s ON s.id=fa.schedule_id WHERE s.hostel_id=ANY($1::int[]) AND date_trunc('month',a.allocated_at)=date_trunc('month',NOW())
         UNION ALL SELECT amount FROM warden_cash_fee_payments WHERE hostel_id=ANY($1::int[]) AND voided_at IS NULL AND date_trunc('month',received_on)=date_trunc('month',NOW())
       ) x`, [ids]),
+    about(message, "presence") ? presence(pool, ids) : null,
+    about(message, "rooms") && !/\b(how (?:do|can|to)|steps?)\b/i.test(message) ? roomOverview(pool, ids, message) : {},
+    about(message, "announcements") ? rowsOf(pool, `SELECT h.name AS hostel,a.title,left(a.body,160) AS body,${PK_TIME("a.created_at")} AS posted FROM announcements a JOIN hostels h ON h.id=a.hostel_id
+      WHERE a.hostel_id=ANY($1::int[]) ORDER BY a.created_at DESC LIMIT 8`, [ids]) : null,
   ]);
-  return { my_hostels: hostels, students: focusList(students, message, briefStudent), wardens, pending_bookings: pending,
+  return { ...today(), my_hostels: hostels, ...(present ? { residents_present_now: present } : {}), ...rooms,
+    ...(announcements ? { latest_announcements: announcements } : {}),
+    students: await withGuardians(focusList(students, message, briefStudent), message), wardens, pending_bookings: pending,
     unpaid_rent: unpaid, open_complaints: complaints, open_emergencies: emergencies, rent_collected_this_month: revenue[0] || {} };
 }
 
-const briefStudent = ({ student_id, name, hostel, floor, room, bed }) => ({ student_id, name, hostel, floor, room, bed });
+const briefStudent = ({ student_id, booking_id, name, phone, hostel, floor, room, room_seater, bed, guardian_name, guardian_phone }) =>
+  ({ student_id, booking_id, name, phone, hostel, floor, room, room_seater, bed, guardian_name, guardian_phone });
 function staffStudents(pool, hostelIds) {
-  return rowsOf(pool, `SELECT u.id AS student_id,u.name,u.phone,h.name AS hostel,r.floor_label AS floor,r.room_number AS room,b.bed_number AS bed,
+  return rowsOf(pool, `SELECT u.id AS student_id,b.id AS booking_id,u.name,u.phone,h.name AS hostel,r.floor_label AS floor,r.room_number AS room,r.capacity AS room_seater,b.bed_number AS bed,
       NULLIF(CASE WHEN ba.student_email ILIKE '%@staybuddy.local' THEN NULL ELSE ba.student_email END,'') AS personal_email,u.email AS login_email,
       ba.student_cnic AS cnic,ba.student_city AS city,ba.university,ba.department,ba.semester,
       ba.parent_name AS guardian_name,ba.parent_relation AS guardian_relation,ba.parent_phone AS guardian_phone
@@ -239,6 +371,8 @@ const CATALOG = {
     disable_warden: "warden_user_id", enable_warden: "warden_user_id", reset_warden_password: "warden_user_id",
     post_announcement: "hostel_id, title, body", reply_to_complaint: "complaint_id, message",
     update_emergency: "emergency_id, status (acknowledged|resolved), note?",
+    assign_room: "student_id, room_id? (from rooms_with_free_beds), seater? (beds per room, e.g. 2 for a 2-seater; used when no room_id is given)",
+    create_room: "hostel_id, room_number, floor (e.g. Ground Floor, 1st Floor), beds (1-12), monthly_rent (PKR)",
   },
   warden: {
     edit_student: "student_id, name?, phone?, personal_email?, cnic?, city?, university?, department?, guardian_name?, guardian_phone?, guardian_relation?",
@@ -258,8 +392,11 @@ const CATALOG = {
   },
   parent: {
     message_child: "student_id, message", message_warden: "student_id, message",
+    call_child: "student_id (use when the parent wants to call/phone/ring their child; the button opens the phone dialer)",
+    call_warden: "student_id (use when the parent wants to call the child's warden)",
     request_meeting: "student_id, date_time (YYYY-MM-DD HH:MM, future), mode (in_person|voice), topic",
     notify_when_child_returns: "student_id",
+    acknowledge_announcement: "announcement_id, student_id", cancel_meeting: "meeting_id (from meeting_requests)",
     update_my_profile: "name?, phone?, personal_email?, relation? (father|mother|sibling|guardian), cnic?",
   },
 };
@@ -290,6 +427,14 @@ function buildActions(user, proposals, data) {
   const find = (list, key, id) => (Array.isArray(list) ? list : []).find((row) => Number(row[key]) === Number(id));
   for (const proposal of proposals.slice(0, 4)) {
     const name = str(proposal?.name, 60);
+    // Round 19f: any change endpoint this role may call (checked against the route list).
+    if (name === "api_call") {
+      let a = {};
+      try { a = typeof proposal.args_json === "string" ? JSON.parse(proposal.args_json || "{}") : (proposal.args || {}); } catch (_) { continue; }
+      const action = require("./route_catalog").buildApiCall(user.role, a);
+      if (action) out.push(action);
+      continue;
+    }
     if (!allowed[name]) continue;
     let args = {};
     try { args = typeof proposal.args_json === "string" ? JSON.parse(proposal.args_json || "{}") : (proposal.args || {}); } catch (_) { continue; }
@@ -318,6 +463,27 @@ function build(role, name, args, d, find) {
     case "owner:reject_booking": { const b = find(d.pending_bookings, "booking_id", args.booking_id); if (!b) return null;
       return api({ id: `reject_booking:${b.booking_id}`, target: "reject_booking", label: `Reject booking #${b.booking_id} (${b.student})`,
         method: "PATCH", path: `/api/owner/bookings/${b.booking_id}`, body: { status: "rejected" }, success_message: `Booking #${b.booking_id} rejected.` }); }
+    case "owner:assign_room": {
+      if (!student || !student.booking_id) return null;
+      const free = (d.rooms_with_free_beds || []).filter((r) => Number(r.free_beds) > 0 && r.hostel === student.hostel);
+      const seater = Number(args.seater);
+      const room = args.room_id != null ? free.find((r) => Number(r.room_id) === Number(args.room_id))
+        : free.find((r) => Number(r.seater) === seater && String(r.room) !== String(student.room));
+      if (!room) return null;
+      return api({ id: `assign_room:${student.booking_id}:${room.room_id}`, target: "assign_room",
+        label: `Move ${student.name} to room ${room.room} (${room.seater}-seater, ${room.floor}${room.rent_pkr != null ? `, PKR ${Math.round(Number(room.rent_pkr))}/month` : ""})`,
+        method: "POST", path: `/api/bookings/${student.booking_id}/assign-room`, body: { room_id: room.room_id },
+        success_message: `${student.name} now has a bed in room ${room.room}.` }); }
+    case "owner:create_room": {
+      const h = find(d.my_hostels, "hostel_id", args.hostel_id) || (d.my_hostels?.length === 1 ? d.my_hostels[0] : null);
+      const number = str(args.room_number, 20), floor = str(args.floor, 80) || "Ground Floor";
+      const beds = Number(args.beds), rent = Number(args.monthly_rent);
+      if (!h || !number || !Number.isInteger(beds) || beds < 1 || beds > 12 || !Number.isInteger(rent) || rent < 0) return null;
+      return api({ id: `create_room:${h.hostel_id}:${number}`, target: "create_room",
+        label: `Create room ${number} in ${h.hostel}: ${beds}-seater on ${floor}, PKR ${rent}/month`,
+        method: "POST", path: "/api/rooms", body: { hostel_id: h.hostel_id, room_number: number, floor_label: floor, capacity: beds,
+          room_type: `${beds} Seater`, monthly_rent: rent, amenities: [] },
+        success_message: `Room ${number} was created with ${beds} bed${beds === 1 ? "" : "s"}.` }); }
     case "owner:send_rent_reminder": { const i = find(d.unpaid_rent, "invoice_id", args.invoice_id); if (!i) return null;
       return api({ id: `rent_reminder:${i.invoice_id}`, target: "rent_reminder", label: `Send a rent reminder to ${i.student} (${i.month}, PKR ${Math.round(Number(i.balance_pkr))})`,
         method: "POST", path: `/api/owner/fee-invoices/${i.invoice_id}/reminders`, body: {}, success_message: `Reminder sent to ${i.student}.` }); }
@@ -418,6 +584,22 @@ function build(role, name, args, d, find) {
       const message = str(args.message, 2000); if (!child || !message) return null;
       return execute(name, { student_id: child.student_id, to: name === "message_child" ? "child" : "warden", message },
         `Send ${name === "message_child" ? child.name : `${child.name}'s warden`}: "${message.slice(0, 70)}"`, "Message sent."); }
+    // Round 19c: a call button opens the phone's dialer with the number (nothing is sent).
+    case "parent:call_child": case "parent:call_warden": { const child = find(d.children, "student_id", args.student_id) || (d.children?.length === 1 ? d.children[0] : null);
+      if (!child) return null;
+      const who = name === "call_child" ? { name: child.name, phone: child.phone } : (child.wardens || []).find((w) => w.phone) || null;
+      const phone = String(who?.phone || "").replace(/[^\d+]/g, "");
+      if (!who || phone.length < 7) return null;
+      return { type: "call", id: `call:${name}:${child.student_id}`, label: `Call ${who.name} (${who.phone})`, phone }; }
+    case "parent:acknowledge_announcement": { const note = find(d.hostel_announcements, "announcement_id", args.announcement_id);
+      const child = find(d.children, "student_id", args.student_id) || (d.children?.length === 1 ? d.children[0] : null);
+      if (!note || !child) return null;
+      return api({ id: `ack:${note.announcement_id}:${child.student_id}`, target: "acknowledge_announcement", label: `Mark "${String(note.title).slice(0, 50)}" as read`,
+        method: "POST", path: `/api/parent/announcements/${note.announcement_id}/acknowledge`, body: { student_id: child.student_id }, success_message: "Announcement acknowledged." }); }
+    case "parent:cancel_meeting": { const meeting = find(d.meeting_requests, "meeting_id", args.meeting_id);
+      if (!meeting || !["pending", "accepted", "rescheduled"].includes(String(meeting.status))) return null;
+      return api({ id: `cancel_meeting:${meeting.meeting_id}`, target: "cancel_meeting", label: `Cancel the meeting request "${String(meeting.topic).slice(0, 50)}"`,
+        method: "POST", path: `/api/parent/meeting-requests/${meeting.meeting_id}/cancel`, body: {}, success_message: "Meeting request cancelled." }); }
     case "parent:request_meeting": { const child = find(d.children, "student_id", args.student_id) || (d.children?.length === 1 ? d.children[0] : null);
       const when = new Date(String(args.date_time || "").replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(args.date_time || "")) ? "" : "+05:00"));
       const topic = str(args.topic, 200); const mode = args.mode === "voice" ? "voice" : "in_person";
@@ -461,7 +643,7 @@ function registerAssistantRoutes({ app, pool, requireAuth }) {
         const s = (await pool.query(`SELECT u.name,u.phone,ba.* FROM bookings b JOIN hostel_owners ho ON ho.hostel_id=b.hostel_id
             JOIN users u ON u.id=b.user_id LEFT JOIN booking_applications ba ON ba.booking_id=b.id
           WHERE b.user_id=$1 AND ho.owner_user_id=$2 ORDER BY (b.status='confirmed') DESC,b.id DESC LIMIT 1`, [id, req.user.id])).rows[0];
-        if (!s) return res.status(404).json({ error: "Student not found for your hostels" });
+        if (!s) return res.status(404).json({ error: "Resident not found for your hostels" });
         const email = keep(s.student_email).endsWith("@staybuddy.local") ? "" : keep(s.student_email);
         const day = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : keep(v).slice(0, 10));
         const merged = {
@@ -505,7 +687,7 @@ function registerAssistantRoutes({ app, pool, requireAuth }) {
         const body = { student_id: Number(args.student_id), recipient_type: name === "message_student" ? "student" : "parent" };
         if (name === "message_parent") {
           const parent = (await pool.query("SELECT parent_user_id FROM parent_student_links WHERE student_user_id=$1 AND status='active' ORDER BY is_primary DESC NULLS LAST,id LIMIT 1", [body.student_id])).rows[0];
-          if (!parent) return res.status(404).json({ error: "This student has no linked parent account" });
+          if (!parent) return res.status(404).json({ error: "This resident has no linked guardian account" });
           body.parent_user_id = parent.parent_user_id;
         }
         conversation = (await call(req, "POST", "/api/warden/conversations", body)).conversation;
@@ -520,4 +702,4 @@ function registerAssistantRoutes({ app, pool, requireAuth }) {
   });
 }
 
-module.exports = { snapshot, catalogPrompt, buildActions, registerAssistantRoutes, CATALOG };
+module.exports = { snapshot, catalogPrompt, buildActions, registerAssistantRoutes, CATALOG, setGuardianDetails };

@@ -176,7 +176,7 @@ class _StudentRoommatesChatScreenState
                                       const SizedBox(height: 12),
                                       Text('Start the roommate conversation', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
                                       const SizedBox(height: 6),
-                                      Text('Messages are shared with students in your hostel.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12)),
+                                      Text('Messages are shared with residents in your hostel.', textAlign: TextAlign.center, style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12)),
                                     ],
                                   ),
                                 ),

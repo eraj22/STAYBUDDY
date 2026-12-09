@@ -55,7 +55,7 @@ class WardenEmptyBedsView extends StatelessWidget {
                           }
                         },
                         icon: const Icon(Icons.campaign_outlined, size: 18),
-                        label: const Text('Notify interested students'),
+                        label: const Text('Notify interested residents'),
                       ),
                     ),
                   ]),

@@ -270,7 +270,7 @@ class _AiRoomSearchScreenState extends State<AiRoomSearchScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
-            child: Text(isPro ? 'Professional' : 'Student',
+            child: Text(isPro ? 'Professional' : 'Resident',
                 style: GoogleFonts.dmSans(fontSize: 10, fontWeight: FontWeight.w700, color: color))),
         ]),
         const SizedBox(height: 10),
@@ -534,7 +534,7 @@ class _AiRoomSearchScreenState extends State<AiRoomSearchScreen>
                   decoration: BoxDecoration(
                     color: isPro ? const Color(0xFF7B3FC4).withOpacity(0.1) : AppTheme.teal.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(6)),
-                  child: Text(isPro ? 'Pro' : 'Student',
+                  child: Text(isPro ? 'Pro' : 'Resident',
                       style: GoogleFonts.dmSans(fontSize: 9, fontWeight: FontWeight.w700,
                           color: isPro ? const Color(0xFF7B3FC4) : AppTheme.teal))),
               ]),

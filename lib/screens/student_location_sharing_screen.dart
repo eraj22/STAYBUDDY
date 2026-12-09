@@ -272,7 +272,7 @@ class _StudentLocationSharingScreenState
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text('You are in control', style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800)),
                                 const SizedBox(height: 6),
-                                Text('You can stop sharing at any time. Your parent only sees your location during this active session.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12, height: 1.45)),
+                                Text('You can stop sharing at any time. While sharing is on, your guardian sees your live location and the route you travel; when you stop, they no longer see either.', style: GoogleFonts.dmSans(color: const Color(0xFFB7D8D4), fontSize: 12, height: 1.45)),
                               ]),
                             ),
                           if (_message != null) ...[

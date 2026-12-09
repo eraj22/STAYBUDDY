@@ -26,15 +26,15 @@ function registerCnicDocumentRoutes({ app, pool, requireAuth, requireRole, isVal
 
   // The assistant's help text used to say a booking needs an uploaded,
   // accepted document. Keep it in step with how CNICs work now.
-  const CNIC_HELP = "A booking request does not ask for any document upload: the student only enters their CNIC / B-Form number. After joining a hostel, the student uploads a picture of their CNIC from Personal Records > Edit my student details > Upload Your CNIC, and each parent uploads theirs from the parent portal's Profile > Your CNIC. The hostel's owner and wardens can view both pictures.";
+  const CNIC_HELP = "A booking request does not ask for any document upload: the resident only enters their CNIC / B-Form number. After joining a hostel, the resident uploads a picture of their CNIC from Personal Records > Edit my resident details > Upload Your CNIC, and each guardian uploads theirs from the guardian portal's Profile > Your CNIC. The hostel's owner and wardens can view both pictures.";
   const knowledge = [
     ["booking-documents", 0, CNIC_HELP],
     ["booking-process", 0, "To book a hostel, search published hostels, review rooms and availability, and send the booking request with your details, including your CNIC / B-Form number (no document upload is needed). Then wait for the hostel owner to confirm it. A pending booking holds inventory for a limited time."],
     ["manual-kb010", 0, CNIC_HELP],
     ["manual-kb010", 1, "CNIC pictures must be JPG or PNG, up to 5 MB. Uploading a new picture replaces the old one. The owner does not need a CNIC picture to confirm a booking."],
-    ["manual-kb010", 2, "The assistant cannot see CNIC pictures. When asked, tell a student to use Personal Records > Edit my student details > Upload Your CNIC, and a parent to use Profile > Your CNIC."],
+    ["manual-kb010", 2, "The assistant cannot see CNIC pictures. When asked, tell a resident to use Personal Records > Edit my resident details > Upload Your CNIC, and a guardian to use Profile > Your CNIC."],
     ["manual-kb010", 3, "CNIC pictures are private: only the person who uploaded it and the hostel's owner and wardens can view it. They are never made public."],
-    ["manual-kb035", 5, "A booking request only needs the student's details, including the CNIC / B-Form number. No documents are uploaded when booking, so never tell a user to upload documents to book."],
+    ["manual-kb035", 5, "A booking request only needs the resident's details, including the CNIC / B-Form number. No documents are uploaded when booking, so never tell a user to upload documents to book."],
   ];
   ready.then(async () => {
     try {
@@ -122,7 +122,7 @@ function registerCnicDocumentRoutes({ app, pool, requireAuth, requireRole, isVal
 
   app.get("/api/staff/students/:studentId/cnic-documents", requireAuth, requireRole("owner", "warden"), async (req, res) => {
     const studentId = Number(req.params.studentId);
-    if (!isValidInt(studentId) || !await staffManagesStudent(req.user, studentId)) return res.status(404).json({ error: "Student not found" });
+    if (!isValidInt(studentId) || !await staffManagesStudent(req.user, studentId)) return res.status(404).json({ error: "Resident not found" });
     try {
       const student = await pool.query("SELECT id,name FROM users WHERE id=$1", [studentId]);
       const parents = await linkedParents(studentId);

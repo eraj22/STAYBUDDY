@@ -141,11 +141,11 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
   /// Opens the phone's SMS app with a short pre-written message.
   Future<void> _sms(Map<String, dynamic> e, List<Map<String, dynamic>> guardians) async {
     final recipients = <Map<String, String>>[
-      if ((e['student_phone'] ?? '').toString().trim().isNotEmpty) {'label': 'Student: ${e['student_name'] ?? ''}', 'phone': '${e['student_phone']}', 'who': 'student'},
-      ...guardians.map((g) => {'label': '${g['relation'] ?? 'Parent'}: ${g['name'] ?? ''}', 'phone': '${g['phone']}', 'who': 'parent'}),
+      if ((e['student_phone'] ?? '').toString().trim().isNotEmpty) {'label': 'Resident: ${e['student_name'] ?? ''}', 'phone': '${e['student_phone']}', 'who': 'student'},
+      ...guardians.map((g) => {'label': '${titleCase(g['relation'] ?? 'guardian')}: ${g['name'] ?? ''}', 'phone': '${g['phone']}', 'who': 'parent'}),
     ];
     if (recipients.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No phone number on file for this student or their parents.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No phone number on file for this resident or their guardians.')));
       return;
     }
     final type = titleCase(e['alert_type']).toLowerCase();
@@ -206,7 +206,6 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
         builder: (context, data, reload) {
           final api = Api();
           final e = api.mapOf(data['incident']);
-          final timeline = api.listOf(data['timeline']);
           final wardens = api.listOf(data['wardens']);
           final guardians = api.listOf(data['guardians']).where((g) => (g['phone'] ?? '').toString().trim().isNotEmpty).toList();
           final status = e['status']?.toString() ?? 'active';
@@ -263,41 +262,20 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
                 const SectionTitle('Respond'),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   if ((e['student_phone'] ?? '').toString().trim().isNotEmpty)
-                    FilledButton.icon(onPressed: () => _call(e['student_phone']), icon: const Icon(Icons.call_rounded), label: const Text('Call student')),
+                    FilledButton.icon(onPressed: () => _call(e['student_phone']), icon: const Icon(Icons.call_rounded), label: const Text('Call resident')),
                   ...guardians.map((g) => FilledButton.tonalIcon(
                         onPressed: () => _call(g['phone']),
                         icon: const Icon(Icons.family_restroom_rounded),
-                        label: Text('Call ${(g['relation'] ?? 'parent').toString().toLowerCase()} (${g['name']})'),
+                        label: Text('Call ${(g['relation'] ?? 'guardian').toString().toLowerCase()} (${g['name']})'),
                       )),
                   if (guardians.isEmpty)
-                    FilledButton.tonalIcon(onPressed: null, icon: const Icon(Icons.family_restroom_rounded), label: const Text('No parent phone on file')),
+                    FilledButton.tonalIcon(onPressed: null, icon: const Icon(Icons.family_restroom_rounded), label: const Text('No guardian phone on file')),
                   OutlinedButton.icon(onPressed: () => _sms(e, guardians), icon: const Icon(Icons.sms_rounded), label: const Text('SMS')),
                   if (open)
                     FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: FX.ok), onPressed: _resolve, icon: const Icon(Icons.check_circle_rounded), label: const Text('Resolve')),
                 ]),
               ],
-              const SectionTitle('Status timeline'),
-              ...timeline.map((t) {
-                final details = t['details'] is Map ? Map<String, dynamic>.from(t['details'] as Map) : const <String, dynamic>{};
-                final note = details['note'] ?? details['reason'];
-                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Column(children: [
-                    Icon(Icons.circle, size: 12, color: statusColor(t['event_type']?.toString())),
-                    Container(width: 2, height: 48, color: FX.border),
-                  ]),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(titleCase(t['event_type']), style: GoogleFonts.dmSans(fontWeight: FontWeight.w700)),
-                        if (note != null) Text('$note'),
-                        Text('${t['actor_name'] ?? 'System'} • ${fmtDate(t['created_at'], time: true)}', style: GoogleFonts.dmSans(fontSize: 12, color: FX.muted)),
-                      ]),
-                    ),
-                  ),
-                ]);
-              }),
+              // Round 19: status timeline removed from this screen.
             ],
           );
         },

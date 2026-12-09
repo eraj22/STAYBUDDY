@@ -146,7 +146,7 @@ class _LeaveHostelScreenState extends State<LeaveHostelScreen> {
           return ListView(padding: const EdgeInsets.all(18), children: [
             Text('Request to leave ${widget.hostelName}', style: _text(19, weight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('Your warden checks that your rent and penalties are paid. Once approved, your bed is freed, your student portal for this hostel closes and you can move into the next hostel you booked.',
+            Text('Your warden checks that your rent and penalties are paid. Once approved, your bed is freed, your resident portal for this hostel closes and you can move into the next hostel you booked.',
                 style: _text(14, color: const Color(0xFFD6ECE9))),
             const SizedBox(height: 16),
             if (dues != null) _dues(dues),

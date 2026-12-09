@@ -125,7 +125,7 @@ function registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt,
       const found = await client.query("SELECT b.*,h.name AS hostel_name FROM bookings b JOIN hostels h ON h.id=b.hostel_id WHERE b.id=$1 AND b.user_id=$2 FOR UPDATE OF b", [bookingId, req.user.id]);
       if (!found.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found" }); }
       const b = found.rows[0];
-      if (b.status === "confirmed" && b.room_id) { await client.query("ROLLBACK"); return res.status(409).json({ error: "You live in this hostel. Use 'Request to leave hostel' in your student portal instead." }); }
+      if (b.status === "confirmed" && b.room_id) { await client.query("ROLLBACK"); return res.status(409).json({ error: "You live in this hostel. Use 'Request to leave hostel' in your resident portal instead." }); }
       const wasOpen = ["pending", "confirmed"].includes(b.status);
       if (wasOpen) {
         if (b.status === "confirmed") await releaseHostelCapacity(client, b.hostel_id);
@@ -135,7 +135,7 @@ function registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt,
       }
       await client.query("UPDATE bookings SET student_hidden_at=NOW() WHERE id=$1", [bookingId]);
       await client.query("COMMIT");
-      if (wasOpen) await notifyHostelStaff(b.hostel_id, "booking_cancelled", "Student cancelled a booking",
+      if (wasOpen) await notifyHostelStaff(b.hostel_id, "booking_cancelled", "Resident cancelled a booking",
         `${req.user.name || "A student"} cancelled booking #${bookingId} at ${b.hostel_name}.`, { booking_id: bookingId, hostel_id: b.hostel_id });
       res.json({ success: true });
     } catch (error) { await client.query("ROLLBACK"); res.status(500).json({ error: "Failed to remove booking" }); }
@@ -180,7 +180,7 @@ function registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt,
         [`deleted-${req.user.id}-${Date.now()}@deleted.staybuddy.local`, scrambled, req.user.id]);
       await client.query("COMMIT");
       for (const b of open.rows) {
-        await notifyHostelStaff(b.hostel_id, "student_account_deleted", "A student deleted their account",
+        await notifyHostelStaff(b.hostel_id, "student_account_deleted", "A resident deleted their account",
           `${user.rows[0].name} deleted their StayBuddy account. Booking #${b.id} at ${b.hostel_name} was closed${b.room_id ? " and the bed is free again" : ""}.`, { booking_id: b.id, hostel_id: b.hostel_id }).catch(() => {});
         if (b.room_id && b.status === "confirmed") await notifyBedFree(b.hostel_id, b.room_id).catch(() => {});
       }
@@ -277,8 +277,8 @@ function registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt,
       await client.query("COMMIT");
       if (decision === "approved") {
         await notifyUserSafe(l.student_user_id, "leave_approved", `You have left ${l.hostel_name}`,
-          `Your request to leave ${l.hostel_name} was approved. Your dues are clear and your student portal for this hostel is closed. You can now book another hostel.`, { leave_request_id: id, hostel_id: l.hostel_id });
-        await notifyHostelStaff(l.hostel_id, "leave_approved", "Student left the hostel", `A leave request (#${id}) was approved and the bed is free again.`, { leave_request_id: id });
+          `Your request to leave ${l.hostel_name} was approved. Your dues are clear and your resident portal for this hostel is closed. You can now book another hostel.`, { leave_request_id: id, hostel_id: l.hostel_id });
+        await notifyHostelStaff(l.hostel_id, "leave_approved", "Resident left the hostel", `A leave request (#${id}) was approved and the bed is free again.`, { leave_request_id: id });
         await notifyBedFree(l.hostel_id, l.room_id);
       } else {
         await notifyUserSafe(l.student_user_id, "leave_rejected", "Leave request not approved",

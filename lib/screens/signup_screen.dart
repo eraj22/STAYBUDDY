@@ -100,7 +100,7 @@ class _SignupScreenState extends State<SignupScreen>
       if (!mounted) return;
       final user = data['user'];
       if (user is! Map || user['role']?.toString() != 'student') {
-        throw Exception('Student account was not returned by the server.');
+        throw Exception('Resident account was not returned by the server.');
       }
 
       Navigator.pushReplacement(

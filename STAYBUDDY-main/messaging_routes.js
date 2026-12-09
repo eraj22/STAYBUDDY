@@ -101,7 +101,7 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
         ORDER BY (b.status='confirmed') DESC, b.id DESC LIMIT 1`,
       [req.user.id, hostelId],
     );
-    if (!booking.rowCount) return res.status(404).json({ error: "Student hostel assignment not found" });
+    if (!booking.rowCount) return res.status(404).json({ error: "Resident hostel assignment not found" });
     const roomCapacity = booking.rows[0].capacity == null ? null : Number(booking.rows[0].capacity);
     const [parents, wardens] = await Promise.all([
       pool.query(
@@ -135,7 +135,7 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
       "SELECT 1 FROM bookings WHERE user_id=$1 AND hostel_id=$2 AND status IN ('pending','confirmed') LIMIT 1",
       [req.user.id, hostelId],
     );
-    if (!booking.rowCount) return res.status(404).json({ error: "Student hostel assignment not found" });
+    if (!booking.rowCount) return res.status(404).json({ error: "Resident hostel assignment not found" });
 
     let type = "parent_student";
     let parentId = recipientId;
@@ -146,7 +146,7 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
         "SELECT 1 FROM parent_student_links WHERE parent_user_id=$1 AND student_user_id=$2 AND status='active'",
         [recipientId, req.user.id],
       );
-      if (!linked.rowCount) return res.status(404).json({ error: "Registered parent not found" });
+      if (!linked.rowCount) return res.status(404).json({ error: "Registered guardian not found" });
     } else {
       const assigned = await pool.query(
         `SELECT 1 FROM warden_assignments wa
@@ -182,12 +182,12 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
   app.post("/api/parent/conversations", requireAuth, requireRole("parent"), async (req, res) => {
     const studentId = Number(req.body.student_id), type = String(req.body.type || "parent_student");
     let staffId = Number(req.body.staff_user_id);
-    if (!isValidInt(studentId) || !await activeLink(req.user.id, studentId)) return res.status(404).json({ error: "Linked student not found" });
+    if (!isValidInt(studentId) || !await activeLink(req.user.id, studentId)) return res.status(404).json({ error: "Linked resident not found" });
     if (!["parent_student", "parent_staff", "warden_parent"].includes(type)) return res.status(400).json({ error: "Invalid conversation type" });
     let hostelId = null;
     if (type === "parent_staff" || type === "warden_parent") {
       const b = await pool.query("SELECT hostel_id FROM bookings WHERE user_id=$1 AND status IN ('pending','confirmed') ORDER BY (status='confirmed') DESC, created_at DESC LIMIT 1", [studentId]);
-      if (!b.rowCount) return res.status(409).json({ error: "Student has no active hostel booking" });
+      if (!b.rowCount) return res.status(409).json({ error: "Resident has no active hostel booking" });
       hostelId = b.rows[0].hostel_id;
       if (!isValidInt(staffId)) {
         const assigned = await pool.query("SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$1 ORDER BY assigned_at ASC, warden_user_id ASC LIMIT 1", [hostelId]);
@@ -213,7 +213,7 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
     const recipientType = String(req.body.recipient_type || 'student');
     const parentId = Number(req.body.parent_user_id);
     if (!isValidInt(studentId)) return res.status(400).json({ error: "student_id is required" });
-    if (!['student', 'parent'].includes(recipientType)) return res.status(400).json({ error: 'recipient_type must be student or parent' });
+    if (!['student', 'parent'].includes(recipientType)) return res.status(400).json({ error: 'recipient_type must be resident or guardian' });
 
     const booking = await pool.query(
       `SELECT b.hostel_id
@@ -226,12 +226,12 @@ function registerMessagingRoutes({ app, pool, requireAuth, requireRole, isValidI
         LIMIT 1`,
       [studentId, req.user.id],
     );
-    if (!booking.rowCount) return res.status(404).json({ error: "Student is not in your assigned hostel" });
+    if (!booking.rowCount) return res.status(404).json({ error: "Resident is not in your assigned hostel" });
 
     const hostelId = booking.rows[0].hostel_id;
     let recipientId = studentId;
     if (recipientType === 'parent') {
-      if (!isValidInt(parentId) || !await activeLink(parentId, studentId)) return res.status(404).json({ error: 'Linked parent not found' });
+      if (!isValidInt(parentId) || !await activeLink(parentId, studentId)) return res.status(404).json({ error: 'Linked guardian not found' });
       recipientId = parentId;
     }
     const type = recipientType === 'parent' ? 'warden_parent' : 'warden_student';
