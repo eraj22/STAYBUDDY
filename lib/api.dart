@@ -1982,6 +1982,19 @@ class Api {
     );
   }
 
+  /// Round 21: refused gate scans for the warden's Suspicious scans list.
+  Future<List<dynamic>> getSuspiciousScans(int hostelId, {String? date}) async {
+    final uri = Uri.parse('$_base/api/warden/attendance/suspicious-scans').replace(
+      queryParameters: {
+        'hostel_id': '$hostelId',
+        if (date != null) 'date': date,
+      },
+    );
+    final r = await http.get(uri, headers: await _authHeaders());
+    final data = Map<String, dynamic>.from(_parse(r, 'GetSuspiciousScans') as Map);
+    return List<dynamic>.from(data['scans'] ?? const []);
+  }
+
   /// Manual and QR gate scans are stored together as attendance events.
   /// A warden uses this only when a student could not complete a QR scan.
   Future<Map<String, dynamic>> recordManualGateAttendance({

@@ -50,7 +50,7 @@ function today() {
 function rentSummary(pool, studentIds) {
   return rowsOf(pool, `WITH inv AS (
       SELECT a.student_user_id AS student_id,i.billing_month,i.due_date,i.amount,i.status,
-        GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0) AS balance
+        (CASE WHEN i.status='paid' THEN 0 ELSE GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0)-COALESCE((SELECT SUM(amount) FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL),0),0) END) AS balance
       FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id
       WHERE a.student_user_id=ANY($1::int[]) AND i.status NOT IN ('cancelled','void')),
     d AS (SELECT (NOW() AT TIME ZONE 'Asia/Karachi')::date AS today)
@@ -145,7 +145,7 @@ async function studentSnapshot(pool, userId) {
   const hostelId = stays.find((s) => s.booking_status === "confirmed")?.hostel_id || stays[0]?.hostel_id || 0;
   const [rent, penalties, complaints, leave, roomChange, attendance, announcements, notifications, guardians, sharing, emergencies, wardens] = await Promise.all([
     rowsOf(pool, `SELECT i.id AS invoice_id,to_char(i.billing_month,'Mon YYYY') AS month,${PK_DATE("i.due_date")} AS due,i.amount AS amount_pkr,
-        GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0) AS balance_pkr,i.status
+        (CASE WHEN i.status='paid' THEN 0 ELSE GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0)-COALESCE((SELECT SUM(amount) FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL),0),0) END) AS balance_pkr,i.status
       FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id WHERE a.student_user_id=$1 AND i.status<>'cancelled'
       ORDER BY i.billing_month DESC LIMIT 6`, [userId]),
     rowsOf(pool, `SELECT id AS penalty_id,reason,amount AS amount_pkr,status,${PK_DATE("penalty_date")} AS date FROM warden_penalties
@@ -209,7 +209,7 @@ async function parentSnapshot(pool, userId) {
         ${PK_TIME("e.occurred_at")} AS time,ROW_NUMBER() OVER (PARTITION BY e.student_user_id ORDER BY e.occurred_at DESC) AS n
       FROM attendance_events e WHERE e.student_user_id=ANY($1::int[])) x WHERE n<=3`, [ids]),
     rowsOf(pool, `SELECT a.student_user_id AS student_id,i.id AS invoice_id,to_char(i.billing_month,'Mon YYYY') AS month,${PK_DATE("i.due_date")} AS due,
-        i.amount AS amount_pkr,GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0) AS balance_pkr,i.status
+        i.amount AS amount_pkr,(CASE WHEN i.status='paid' THEN 0 ELSE GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0)-COALESCE((SELECT SUM(amount) FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL),0),0) END) AS balance_pkr,i.status
       FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id WHERE a.student_user_id=ANY($1::int[]) AND i.status<>'cancelled'
       ORDER BY i.billing_month DESC LIMIT 8`, [ids]),
     rowsOf(pool, `SELECT student_user_id AS student_id,reason,amount AS amount_pkr,status,${PK_DATE("penalty_date")} AS date FROM warden_penalties
@@ -233,6 +233,9 @@ async function parentSnapshot(pool, userId) {
   return {
     ...today(),
     my_profile: profile || {},
+    // Round 20: the count helps the model cover every child.
+    number_of_children: children.length,
+    children_names: children.map((c) => c.name),
     children: children.map((child) => ({
       ...child,
       rent_overview: (({ student_id, ...rest }) => rest)(rentOverview.find((r) => r.student_id === child.student_id) || {}),
@@ -259,7 +262,7 @@ async function wardenSnapshot(pool, userId, message) {
     WHERE wa.warden_user_id=$1 ORDER BY h.id`, [userId]);
   const ids = hostels.map((h) => h.hostel_id);
   if (!ids.length) return { my_hostels: [] };
-  const [students, pending, complaints, leave, roomChange, receipts, unpaid, emergencies, penalties, announcements, present, rooms] = await Promise.all([
+  const [students, pending, complaints, leave, roomChange, receipts, unpaid, emergencies, penalties, announcements, present, rooms, paid] = await Promise.all([
     staffStudents(pool, ids),
     rowsOf(pool, `SELECT b.id AS booking_id,u.name AS student,${PK_TIME("b.created_at")} AS requested FROM bookings b JOIN users u ON u.id=b.user_id
       WHERE b.hostel_id=ANY($1::int[]) AND b.status='pending' ORDER BY b.created_at DESC LIMIT 8`, [ids]),
@@ -283,8 +286,9 @@ async function wardenSnapshot(pool, userId, message) {
     rowsOf(pool, `SELECT title,left(body,160) AS body,${PK_TIME("created_at")} AS posted FROM announcements WHERE hostel_id=ANY($1::int[]) ORDER BY created_at DESC LIMIT ${about(message, "announcements") ? 10 : 3}`, [ids]),
     about(message, "presence") ? presence(pool, ids) : null,
     about(message, "rooms") && !/\b(how (?:do|can|to)|steps?)\b/i.test(message) ? roomOverview(pool, ids, message) : {},
+    paidThisMonth(pool, ids),
   ]);
-  return { ...today(), my_hostels: hostels, ...(present ? { residents_present_now: present } : {}), ...rooms, residents: await withGuardians(focusList(students, message, briefStudent), message), pending_bookings: pending, open_complaints: complaints,
+  return { ...today(), my_hostels: hostels, ...(present ? { residents_present_now: present } : {}), ...rooms, rent_paid_this_month: paid, residents: await withGuardians(focusList(students, message, briefStudent), message), pending_bookings: pending, open_complaints: complaints,
     pending_leave_requests: leave, pending_room_change_requests: roomChange, receipts_waiting_review: receipts, unpaid_rent: unpaid,
     open_emergencies: emergencies, penalties, latest_announcements: announcements };
 }
@@ -302,7 +306,7 @@ async function ownerSnapshot(pool, userId, message) {
   if (!/\b(address|contact|phone|city|located|location|where|type|boys|girls)\b/i.test(String(message || "")))
     for (const h of hostels) for (const k of ["address", "contact_phone", "city", "hostel_type"]) delete h[k];
   const askedComplaints = /\b(complain\w*|issues?|problems?)\b/i.test(String(message || ""));
-  const [students, wardens, pending, unpaid, complaints, emergencies, revenue, present, rooms, announcements] = await Promise.all([
+  const [students, wardens, pending, unpaid, complaints, emergencies, revenue, present, rooms, announcements, paid] = await Promise.all([
     staffStudents(pool, ids),
     rowsOf(pool, `SELECT u.id AS warden_user_id,u.name,u.phone,u.email AS login_email,u.account_status,h.name AS hostel FROM warden_assignments wa
       JOIN users u ON u.id=wa.warden_user_id JOIN hostels h ON h.id=wa.hostel_id WHERE wa.hostel_id=ANY($1::int[]) ORDER BY h.name,u.name`, [ids]),
@@ -324,9 +328,11 @@ async function ownerSnapshot(pool, userId, message) {
     about(message, "rooms") && !/\b(how (?:do|can|to)|steps?)\b/i.test(message) ? roomOverview(pool, ids, message) : {},
     about(message, "announcements") ? rowsOf(pool, `SELECT h.name AS hostel,a.title,left(a.body,160) AS body,${PK_TIME("a.created_at")} AS posted FROM announcements a JOIN hostels h ON h.id=a.hostel_id
       WHERE a.hostel_id=ANY($1::int[]) ORDER BY a.created_at DESC LIMIT 8`, [ids]) : null,
+    /\b(paid|payments?|collected|received|rent|fees?|dues?)\b/i.test(String(message || "")) ? paidThisMonth(pool, ids) : null,
   ]);
   return { ...today(), my_hostels: hostels, ...(present ? { residents_present_now: present } : {}), ...rooms,
     ...(announcements ? { latest_announcements: announcements } : {}),
+    ...(paid ? { rent_paid_this_month: paid } : {}),
     students: await withGuardians(focusList(students, message, briefStudent), message), wardens, pending_bookings: pending,
     unpaid_rent: unpaid, open_complaints: complaints, open_emergencies: emergencies, rent_collected_this_month: revenue[0] || {} };
 }
@@ -344,10 +350,27 @@ function staffStudents(pool, hostelIds) {
 }
 function unpaidInvoices(pool, hostelIds) {
   return rowsOf(pool, `SELECT i.id AS invoice_id,u.name AS student,to_char(i.billing_month,'Mon YYYY') AS month,${PK_DATE("i.due_date")} AS due,
-      GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0) AS balance_pkr,i.status
+      (CASE WHEN i.status='paid' THEN 0 ELSE GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0)-COALESCE((SELECT SUM(amount) FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL),0),0) END) AS balance_pkr,i.status
     FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id JOIN hostel_fee_schedules s ON s.id=a.schedule_id
     JOIN users u ON u.id=a.student_user_id
     WHERE s.hostel_id=ANY($1::int[]) AND i.status NOT IN ('paid','cancelled','void') ORDER BY i.due_date,i.id LIMIT 12`, [hostelIds]);
+}
+
+// Round 20: every rent payment counted for this month (verified receipts, cash or
+// other recorded payments, and bills marked paid), so "who paid rent this month" is complete.
+function paidThisMonth(pool, hostelIds) {
+  return rowsOf(pool, `WITH d AS (SELECT date_trunc('month',(NOW() AT TIME ZONE 'Asia/Karachi')::date) AS m),
+    x AS (
+      SELECT a.invoice_id,a.amount,(a.allocated_at AT TIME ZONE 'Asia/Karachi')::date AS paid_on,'Receipt (verified)' AS method FROM fee_receipt_allocations a
+      UNION ALL SELECT c.invoice_id,c.amount,c.received_on,COALESCE(c.payment_method,'Cash') FROM warden_cash_fee_payments c WHERE c.voided_at IS NULL
+      UNION ALL SELECT i.id,i.amount,(i.updated_at AT TIME ZONE 'Asia/Karachi')::date,'Marked paid' FROM fee_invoices i
+        WHERE i.status='paid' AND NOT EXISTS (SELECT 1 FROM fee_receipt_allocations WHERE invoice_id=i.id)
+          AND NOT EXISTS (SELECT 1 FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL))
+    SELECT u.name AS student,h.name AS hostel,x.amount AS amount_pkr,to_char(x.paid_on,'DD Mon YYYY') AS paid_on,x.method,to_char(i.billing_month,'Mon YYYY') AS rent_for
+      FROM x JOIN fee_invoices i ON i.id=x.invoice_id JOIN student_fee_assignments fa ON fa.id=i.assignment_id
+      JOIN hostel_fee_schedules s ON s.id=fa.schedule_id JOIN hostels h ON h.id=s.hostel_id JOIN users u ON u.id=fa.student_user_id, d
+     WHERE s.hostel_id=ANY($1::int[]) AND (date_trunc('month',x.paid_on)=d.m OR date_trunc('month',i.billing_month)=d.m)
+     ORDER BY x.paid_on DESC,u.name LIMIT 25`, [hostelIds]);
 }
 
 async function snapshot(pool, user, message) {
@@ -356,6 +379,18 @@ async function snapshot(pool, user, message) {
   const build = builders[user.role];
   if (!build) return null;
   const data = await build(pool, user.id, message);
+  // Round 20: every role sees who they are signed in as ("what is my name?").
+  const [account] = await rowsOf(pool, `SELECT u.name,u.email AS login_email,u.phone,u.role,${PK_TIME("u.created_at")} AS account_created
+    FROM users u WHERE u.id=$1`, [user.id]);
+  data.me = { ...(account || {}), ...(data.me || {}) };
+  if (data.me.role === "parent") data.me.role = "guardian";
+  if (data.me.role === "student") data.me.role = "resident";
+  // Round 20: a resident's full guardian list (father, mother, brother...), including guardians without a login.
+  if (user.role === "student" && guardianDetailsFn) {
+    const list = await guardianDetailsFn(user.id).catch(() => null);
+    if (Array.isArray(list) && list.length) data.my_guardians = list.map((g) => ({ name: g.name, relation: g.relation, phone: g.phone, email: g.email,
+      cnic: g.cnic, city: g.city, primary: g.is_primary, has_login: g.has_login }));
+  }
   return { type: "my_dashboard", records: [data],
     note: `Everything this ${user.role} can see on their own StayBuddy dashboard, read live just now. Answer any question about it directly. Ids are for actions only: do not show them unless the user needs one.` };
 }
@@ -383,6 +418,7 @@ const CATALOG = {
     add_penalty: "student_id, reason, amount", mark_penalty_paid: "penalty_id, method (Cash|Online)",
     update_emergency: "emergency_id, status (acknowledged|resolved), note?",
     message_student: "student_id, message", message_parent: "student_id, message",
+    set_meal_menu: "day (Monday..Sunday), meal (breakfast|lunch|dinner), menu (the food text, e.g. Tea/Bread)",
   },
   student: {
     submit_complaint: "description, category? (maintenance|cleanliness|food|security|noise|internet|other)",
@@ -511,6 +547,17 @@ function build(role, name, args, d, find) {
     case "owner:reset_warden_password": { const w = find(d.wardens, "warden_user_id", args.warden_user_id); if (!w) return null;
       return api({ id: `reset_warden:${w.warden_user_id}`, target: name, label: `Reset the password for warden ${w.name}`,
         method: "POST", path: `/api/owner/wardens/${w.warden_user_id}/reset-password`, body: {}, success_message: `New temporary password created for ${w.name}.` }); }
+    case "warden:set_meal_menu": {
+      const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+      const dayText = String(args.day || "").trim().toLowerCase();
+      const day = days.findIndex((x) => x === dayText || x.slice(0, 3) === dayText.slice(0, 3)) + 1;
+      const meal = String(args.meal || "").trim().toLowerCase();
+      const menu = str(args.menu, 500);
+      if (!day || !["breakfast", "lunch", "dinner"].includes(meal) || !menu || menu.length < 2) return null;
+      const dayName = days[day - 1][0].toUpperCase() + days[day - 1].slice(1);
+      return api({ id: `meal_menu:${day}:${meal}`, target: "set_meal_menu", label: `Set ${dayName} ${meal} to "${menu}"`,
+        method: "PUT", path: "/api/warden/meal-timetable", body: { day_of_week: day, meal_key: meal, menu_text: menu },
+        success_message: `${dayName} ${meal} updated.` }); }
     case "owner:post_announcement": case "warden:post_announcement": {
       const h = role === "owner" ? find(d.my_hostels, "hostel_id", args.hostel_id) || (d.my_hostels?.length === 1 ? d.my_hostels[0] : null) : d.my_hostels?.[0];
       const title = str(args.title, 120), body = str(args.body, 2000);

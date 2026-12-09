@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:speech_to_text/speech_to_text.dart' as speech_to_text;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
 import '../../theme.dart';
@@ -562,6 +563,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     bool autoListenStarted = false;
     List<Map<String, dynamic>> voiceActions = [];
     StateSetter? updateSheet;
+    // Round 20: the parent picks English or Urdu; listening, the reply and the spoken
+    // answer all use that language.
+    String voiceLang = 'en';
 
     Widget? screenRequested(String value) {
       final text = value.toLowerCase();
@@ -597,7 +601,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       try {
         await tts.stop();
         await tts.awaitSpeakCompletion(true);
-        await tts.setLanguage('en-US');
+        final urdu = RegExp(r'[\u0600-\u06FF]').hasMatch(answer);
+        await tts.setLanguage(urdu ? 'ur-PK' : 'en-US');
         await tts.setSpeechRate(.46);
         if (updateSheet != null) updateSheet!(() => speaking = true);
         final result = await tts.speak(answer);
@@ -645,7 +650,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         _voiceSessionId ??= (Map<String, dynamic>.from(
                 (await Api().createChatSession(title: 'Voice assistant'))['session'] as Map? ?? const {}))['id']
             ?.toString();
-        final result = await Api().sendChatMessage(sessionId: _voiceSessionId!, message: spokenText);
+        final result = await Api().sendChatMessage(sessionId: _voiceSessionId!, message: spokenText, language: voiceLang);
         final assistant = Map<String, dynamic>.from(result['assistant_message'] as Map? ?? const {});
         final meta = result['metadata'] is Map
             ? Map<String, dynamic>.from(result['metadata'] as Map)
@@ -657,7 +662,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             voiceActions = actions
                 .whereType<Map>()
                 .map((a) => Map<String, dynamic>.from(a))
-                .where((a) => a['type'] == 'api' || _parentScreenFor(a['target']?.toString()) != null)
+                .where((a) => a['type'] == 'api' || a['type'] == 'call' || _parentScreenFor(a['target']?.toString()) != null)
                 .take(4)
                 .toList();
             loadingAnswer = false;
@@ -675,6 +680,12 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     }
 
     Future<void> runVoiceAction(BuildContext sheetContext, Map<String, dynamic> action) async {
+      // Round 20: "call my child / the warden" by voice opens the phone dialer.
+      if (action['type'] == 'call') {
+        final phone = (action['phone'] ?? '').toString().replaceAll(RegExp(r'[^0-9+]'), '');
+        if (phone.isNotEmpty) await launchUrl(Uri.parse('tel:$phone'));
+        return;
+      }
       if (action['type'] != 'api') {
         final screen = _parentScreenFor(action['target']?.toString());
         if (screen == null) return;
@@ -775,7 +786,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       });
       try {
         await speech.listen(
-          localeId: 'en_US',
+          localeId: voiceLang == 'ur' ? 'ur_PK' : 'en_US',
           listenFor: const Duration(seconds: 20),
           pauseFor: const Duration(seconds: 3),
           onResult: (result) {
@@ -872,7 +883,33 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'en', label: Text('English')),
+                        ButtonSegment(value: 'ur', label: Text('اردو')),
+                      ],
+                      selected: {voiceLang},
+                      showSelectedIcon: false,
+                      style: ButtonStyle(
+                        foregroundColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? darkTeal : Colors.white),
+                        backgroundColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? mint : Colors.transparent),
+                        side: WidgetStatePropertyAll(BorderSide(color: mint.withOpacity(.6))),
+                      ),
+                      onSelectionChanged: (value) async {
+                        await speech.stop();
+                        setSheetState(() {
+                          voiceLang = value.first;
+                          listening = false;
+                          transcript = '';
+                          answer = '';
+                          voiceActions = [];
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 18),
                   Center(
                     child: InkWell(
                       onTap: listening
@@ -999,11 +1036,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                         for (final action in voiceActions)
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: action['type'] == 'api' ? mint : Colors.white.withOpacity(.14),
+                              backgroundColor: action['type'] == 'api' ? mint : action['type'] == 'call' ? teal : Colors.white.withOpacity(.14),
                               foregroundColor: action['type'] == 'api' ? darkTeal : Colors.white,
                             ),
                             onPressed: () => runVoiceAction(context, action),
-                            icon: Icon(action['type'] == 'api' ? Icons.check_circle_outline_rounded : Icons.open_in_new_rounded, size: 16),
+                            icon: Icon(action['type'] == 'api' ? Icons.check_circle_outline_rounded : action['type'] == 'call' ? Icons.call_rounded : Icons.open_in_new_rounded, size: 16),
                             label: Text(action['label']?.toString() ?? 'Open', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700)),
                           ),
                       ],

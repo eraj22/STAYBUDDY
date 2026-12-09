@@ -299,7 +299,8 @@ function registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isVal
        ) c ON true
       WHERE e.hostel_id=$1
         AND ($2::date IS NULL OR (COALESCE(c.corrected_occurred_at,e.occurred_at) AT TIME ZONE 'Asia/Karachi')::date=$2::date)
-      ORDER BY COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC LIMIT 30`, [hostelId, selectedDate]
+      ORDER BY COALESCE(c.corrected_occurred_at,e.occurred_at) DESC,e.id DESC
+      LIMIT CASE WHEN $2::date IS NULL THEN 30 ELSE 5000 END`, [hostelId, selectedDate]
     );
     const dailyAttendance = selectedDate == null ? { rows: [] } : await pool.query(
       `WITH effective AS (

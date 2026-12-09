@@ -7,6 +7,7 @@ const scope = require("./chat_scope");
 const agent = require("./assistant_agent");
 const routeCatalog = require("./route_catalog");
 const appGuide = require("./app_guide");
+const nameCheck = require("./name_check");
 
 function cleanText(value, maximum = 4000) {
   return String(value || "").trim().slice(0, maximum);
@@ -86,7 +87,7 @@ async function buildStudentContext(pool, userId, intent, message = "") {
   // "what is my room?" or "do I owe rent?" can be answered for any intent.
   const stay = await pool.query(
     `SELECT h.id AS hostel_id,h.name AS hostel_name,h.city,r.floor_label,r.room_number,b.bed_number,b.status AS booking_status,b.check_in,b.check_out,
-            (SELECT COALESCE(SUM(GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0),0)),0)
+            (SELECT COALESCE(SUM((CASE WHEN i.status='paid' THEN 0 ELSE GREATEST(i.amount-COALESCE((SELECT SUM(amount) FROM fee_receipt_allocations WHERE invoice_id=i.id),0)-COALESCE((SELECT SUM(amount) FROM warden_cash_fee_payments WHERE invoice_id=i.id AND voided_at IS NULL),0),0) END)),0)
                FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id
               WHERE a.student_user_id=b.user_id AND i.status NOT IN ('paid','cancelled','void')) AS outstanding_rent_pkr,
             (SELECT COUNT(*)::int FROM complaints c WHERE c.user_id=b.user_id AND c.status NOT IN ('resolved','closed')) AS open_complaints
@@ -350,10 +351,14 @@ async function buildLiveContext(pool,user,plan,message="") {
     if(!context.some(c=>c.type==="owner_hostels")) context.push(...await buildOwnerContext(pool,user.id,plan.intent,message));
     context.unshift({type:"owner_scope",records:[],note:"This owner may only get information about the hostels in my_dashboard.my_hostels (also listed in owner_hostels). If they ask about any other hostel (by name, area or a search), say you can only share details about their own hostels and do not describe or compare other hostels. If they say \"my hostel\" without naming one and own several, briefly cover each of their hostels by name instead of asking which one; never ask for an ID."});
   }
-  else if(plan.intent==="hostel_search") context.push(await buildHostelContext(pool,plan.filters));
+  // Round 20: public hostel search only for visitors and residents; wardens and
+  // guardians only ever see their own hostel ("how many rooms are empty?").
+  else if(plan.intent==="hostel_search" && (!user || user.role==="student")) context.push(await buildHostelContext(pool,plan.filters));
   if(!user && plan.needs_personal_data) context.push({type:"access",records:[],note:"Guest: sign in for account information."});
   // Round 18: the assistant always sees the user's whole dashboard (own role only).
-  const dashboard=await agent.snapshot(pool,user,message).catch(()=>null);
+  // Round 20: Urdu questions also carry the planner's English keywords, so the same records are found.
+  const lookup=plan.language&&plan.language!=='en'&&plan.query?`${message} ${plan.query}`:message;
+  const dashboard=await agent.snapshot(pool,user,lookup).catch(()=>null);
   if(dashboard) context.unshift(dashboard);
   return context;
 }
@@ -564,6 +569,10 @@ async function replyFor(pool,user,message,history,previous,body,signal,auth) {
   const howTo=user && /\b(how (?:do|can|should|would|to)|steps? (?:to|for)|where (?:do|can) i|what(?:'s| is) the (?:way|process))\b/i.test(message);
   if(howTo && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'app_help'};
   if(aboutOwnRecords && plan.intent==='general_knowledge') plan={...plan,intent:'general_support',needs_personal_data:true};
+  // Round 20: a signed-in user's question is only refused here when it is clearly off topic.
+  // Anything else ("what is my father's name", "change Monday breakfast") goes to the model
+  // with the user's full dashboard, and the model applies the same StayBuddy-only scope.
+  if(user && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'general_support',needs_personal_data:true};
   if(plan.intent==='general_knowledge' || scope.isClearlyOffTopic(message)) {
     const generated={reply:scope.outOfScopeReply(plan.language,user?.role||"guest"),provider:"scope_guard",model:null,
       unavailable:false,confidence:null,escalation:false,grounded:true,answer_kind:"out_of_scope",uncertain:false,used:[],intent:plan.intent};
@@ -572,6 +581,19 @@ async function replyFor(pool,user,message,history,previous,body,signal,auth) {
       live_context_types:[],actions:[],escalation_recommended:false,discrepancy_reported:false,search_results:[],
       search_filters:null,planner:plan.provider,duration_ms:Date.now()-started};
     return {generated,metadata,plan:{...plan,intent:"general_support"},chunks:[]};
+  }
+  // Round 20: a person the user names who is not in their records ("Umair Ali" when only
+  // Umair Khan and Ali Ahmed exist) gets a clear "not found" with close matches, never a guess.
+  if(user && ["owner","warden","parent"].includes(user.role)) {
+    const missing=nameCheck.unknownNames(message,await nameCheck.peopleFor(pool,user));
+    if(missing.length) {
+      const generated={reply:nameCheck.notFoundReply(missing,plan.language),provider:"name_check",model:null,unavailable:false,confidence:null,
+        escalation:false,grounded:true,answer_kind:"grounded",uncertain:false,used:[],intent:plan.intent};
+      const metadata={provider:"name_check",llm_model:null,service_unavailable:false,grounded:true,answer_kind:"grounded",uncertain:false,
+        confidence:null,intent:plan.intent,language:plan.language,citations:[],retrieved_sources:[],live_context_types:[],actions:[],
+        escalation_recommended:false,discrepancy_reported:false,search_results:[],search_filters:null,planner:plan.provider,duration_ms:Date.now()-started};
+      return {generated,metadata,plan,chunks:[]};
+    }
   }
   let chunks=await retrieveKnowledge(pool,plan.query,user?.role||"all",4,plan.intent);
   if(plan.provider==='faq_router') chunks=chunks.filter(c=>(reasoning.CATEGORIES[plan.intent]||[]).includes(c.category));
@@ -582,7 +604,8 @@ async function replyFor(pool,user,message,history,previous,body,signal,auth) {
   // question, read now with their own login (reads need no confirmation).
   if(user && auth && !(howTo || appGuide.isHowTo(message))) {
     const dash=liveContext.find(c=>c.type==="my_dashboard")?.records?.[0];
-    const extra=await routeCatalog.fetchExtra({role:user.role,message,dash,auth,port:process.env.PORT||5000,signal}).catch(()=>null);
+    const lookup=plan.language&&plan.language!=='en'&&plan.query?`${message} ${plan.query}`:message;
+    const extra=await routeCatalog.fetchExtra({role:user.role,message:lookup,dash,auth,port:process.env.PORT||5000,signal}).catch(()=>null);
     if(extra) liveContext.splice(liveContext[0]?.type==="my_dashboard"?1:0,0,extra);
   }
   if(process.env.CHAT_DEBUG==='1') console.log('chat context:',plan.intent,plan.needs_personal_data,liveContext.map(c=>`${c.type}:${(c.records||[]).length}:${JSON.stringify(c).length}`).join(','));

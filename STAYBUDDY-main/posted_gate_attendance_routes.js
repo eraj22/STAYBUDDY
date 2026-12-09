@@ -208,6 +208,76 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
   const canManage = (req, hostelId) => req.user.role === "warden"
     ? wardenHasHostel(pool, req.user.id, hostelId)
     : req.user.role === "owner" && ownerHasHostel(pool, req.user.id, hostelId);
+  // Round 21: failed gate scans are kept for the warden's "Suspicious scans"
+  // list, and system-created gate codes have no creating user.
+  const failureTableReady = pool.query(`
+    CREATE TABLE IF NOT EXISTS attendance_gate_scan_failures (
+      id BIGSERIAL PRIMARY KEY,
+      student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      gate_hostel_id INTEGER REFERENCES hostels(id) ON DELETE CASCADE,
+      student_hostel_id INTEGER REFERENCES hostels(id) ON DELETE CASCADE,
+      reason VARCHAR(40) NOT NULL,
+      direction VARCHAR(3),
+      distance_m INTEGER,
+      latitude NUMERIC(10,8),
+      longitude NUMERIC(11,8),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS attendance_gate_scan_failures_gate_idx ON attendance_gate_scan_failures(gate_hostel_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS attendance_gate_scan_failures_home_idx ON attendance_gate_scan_failures(student_hostel_id, created_at DESC);
+    ALTER TABLE hostel_gate_qr_codes ALTER COLUMN created_by_user_id DROP NOT NULL;
+  `).catch((error) => console.error("Gate scan failure table setup failed", error.message));
+
+  async function studentHomeHostel(studentId) {
+    const r = await pool.query(`SELECT b.hostel_id FROM bookings b WHERE b.user_id=$1 AND b.status='confirmed'
+      AND b.room_id IS NOT NULL AND NULLIF(TRIM(COALESCE(b.bed_number,'')),'') IS NOT NULL
+      ORDER BY b.updated_at DESC,b.id DESC LIMIT 1`, [studentId]);
+    return r.rows[0]?.hostel_id ?? null;
+  }
+
+  async function logScanFailure({ studentId, gateHostelId = null, reason, direction = null, distance = null, location = null }) {
+    try {
+      await failureTableReady;
+      const home = await studentHomeHostel(studentId);
+      await pool.query(`INSERT INTO attendance_gate_scan_failures
+        (student_user_id,gate_hostel_id,student_hostel_id,reason,direction,distance_m,latitude,longitude)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [studentId, gateHostelId, home, reason, ["in", "out"].includes(direction) ? direction : null,
+        Number.isFinite(distance) ? Math.round(distance) : null,
+        Number.isFinite(location?.latitude) ? location.latitude : null,
+        Number.isFinite(location?.longitude) ? location.longitude : null]);
+    } catch (error) { console.error("Could not log gate scan failure", error.message); }
+  }
+
+  function gateScanUrl(secret, base) {
+    const parsed = new URL(base);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("Invalid origin");
+    const target = new URL('/attendance-gate', parsed);
+    target.hash = `code=${encodeURIComponent(secret)}`;
+    return target.toString();
+  }
+
+  // Every hostel gets its own random gate code; the database keeps only its
+  // hash, and code_hash is UNIQUE, so no two hostels can share a QR.
+  async function ensureHostelGateQr(hostelId, base) {
+    await failureTableReady;
+    const existing = await pool.query("SELECT 1 FROM hostel_gate_qr_codes WHERE hostel_id=$1 AND active=true LIMIT 1", [hostelId]);
+    if (existing.rowCount) return;
+    const secret = crypto.randomBytes(32).toString("base64url");
+    const qrImage = await QRCode.toDataURL(gateScanUrl(secret, base), { width: 480, margin: 2 });
+    await pool.query(`INSERT INTO hostel_gate_qr_codes(hostel_id,gate_label,code_hash,qr_image,created_by_user_id)
+      VALUES($1,'Main Gate',$2,$3,NULL) ON CONFLICT DO NOTHING`, [hostelId, hash(secret), qrImage]);
+  }
+
+  // Startup backfill: only when the public app URL is configured, so printed
+  // QRs open the right site.  Otherwise each hostel gets its QR the first time
+  // its warden opens the Gate QR screen.
+  if (process.env.ATTENDANCE_PUBLIC_BASE_URL) {
+    pool.query("SELECT id FROM hostels ORDER BY id").then(async ({ rows }) => {
+      for (const row of rows) await ensureHostelGateQr(row.id, process.env.ATTENDANCE_PUBLIC_BASE_URL).catch(() => {});
+    }).catch((error) => console.error("Gate QR backfill failed", error.message));
+  }
+
   const policyFields = ["earliest_exit_time", "curfew_time", "grace_minutes", "escalation_minutes", "consecutive_warning_days", "attendance_fine_amount", "timezone", "enabled"];
 
   app.get("/api/warden/assigned-hostel", requireAuth, requireRole("warden"), async (req, res) => {
@@ -300,6 +370,9 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
   app.get("/api/warden/hostels/:id/gate-qr", requireAuth, requireRole("warden"), async (req, res) => {
     const hostelId = Number(req.params.id);
     if (!isValidInt(hostelId) || !await wardenHasHostel(pool, req.user.id, hostelId)) return res.status(404).json({ error: "Hostel not found" });
+    try {
+      await ensureHostelGateQr(hostelId, String(process.env.ATTENDANCE_PUBLIC_BASE_URL || `${req.protocol}://${req.get("host") || ""}`));
+    } catch (error) { console.error("Could not create the hostel gate QR", error.message); }
     const result = await pool.query("SELECT id,hostel_id,gate_label,active,created_at,revoked_at,CASE WHEN active THEN qr_image ELSE NULL END AS qr_image FROM hostel_gate_qr_codes WHERE hostel_id=$1 ORDER BY id DESC", [hostelId]);
     res.json({ gates: result.rows });
   });
@@ -377,11 +450,26 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
     try {
       await client.query("BEGIN");
       const gate = await client.query("SELECT g.id,g.hostel_id,g.gate_label,h.latitude,h.longitude,b.boundary AS attendance_boundary FROM hostel_gate_qr_codes g JOIN hostels h ON h.id=g.hostel_id LEFT JOIN hostel_attendance_geofences b ON b.hostel_id=h.id AND b.enabled=true WHERE g.code_hash=$1 AND g.active=true FOR SHARE OF g,h", [hash(code)]);
-      if (!gate.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Gate QR is invalid or revoked" }); }
+      if (!gate.rowCount) {
+        await client.query("ROLLBACK");
+        await logScanFailure({ studentId: req.user.id, reason: "invalid_qr", direction, location });
+        return res.status(404).json({ error: "Gate QR is invalid or revoked" });
+      }
       const { id: gateId, hostel_id: hostelId } = gate.rows[0];
+      // Round 21: the student must be registered (confirmed room and bed) at
+      // the hostel this QR belongs to.
+      const registered = await client.query(`SELECT 1 FROM bookings b WHERE b.user_id=$1 AND b.hostel_id=$2 AND b.status='confirmed'
+        AND b.room_id IS NOT NULL AND NULLIF(TRIM(COALESCE(b.bed_number,'')),'') IS NOT NULL LIMIT 1`, [req.user.id, hostelId]);
+      if (!registered.rowCount) {
+        await client.query("ROLLBACK");
+        const home = await studentHomeHostel(req.user.id);
+        await logScanFailure({ studentId: req.user.id, gateHostelId: hostelId, reason: home ? "wrong_hostel" : "not_registered", direction, location });
+        return res.status(403).json({ error: home ? "This QR code belongs to another hostel" : "You are not registered as a resident of this hostel" });
+      }
       const radiusMeters = Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS || 200);
       if (location == null || gate.rows[0].latitude == null || gate.rows[0].longitude == null) {
         await client.query("ROLLBACK");
+        if (location == null) await logScanFailure({ studentId: req.user.id, gateHostelId: hostelId, reason: "no_location", direction });
         return res.status(403).json({ error: "Location permission and a configured hostel location are required for QR attendance" });
       }
       const boundary = parseAttendanceBoundary(gate.rows[0].attendance_boundary);
@@ -394,10 +482,12 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
       const tolerance = Math.min(Number(location.accuracy_m), 50);
       if (boundary != null && !insideBoundary) {
         await client.query("ROLLBACK");
+        await logScanFailure({ studentId: req.user.id, gateHostelId: hostelId, reason: "outside_boundary", direction, distance, location });
         return res.status(403).json({ error: "You must be inside the hostel building, gate, or entrance attendance boundary to scan this QR code" });
       }
       if (boundary == null && distance > radiusMeters + tolerance) {
         await client.query("ROLLBACK");
+        await logScanFailure({ studentId: req.user.id, gateHostelId: hostelId, reason: "outside_boundary", direction, distance, location });
         return res.status(403).json({ error: `You must be within ${radiusMeters}m of the hostel to scan this QR code` });
       }
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`attendance-gate-key:${req.user.id}:${idempotencyKey}`]);
@@ -448,6 +538,26 @@ function registerPostedGateAttendanceRoutes({ app, pool, requireAuth, requireRol
     const result = await pool.query(`SELECT id,hostel_id,direction,submitted_at,expires_at,status,reviewed_at,review_reason,attendance_event_id
       FROM attendance_gate_requests WHERE student_user_id=$1 ORDER BY submitted_at DESC LIMIT 50`, [req.user.id]);
     res.json({ requests: result.rows });
+  });
+
+  app.get("/api/warden/attendance/suspicious-scans", requireAuth, requireRole("warden"), async (req, res) => {
+    const hostelId = Number(req.query.hostel_id);
+    const date = req.query.date == null ? null : String(req.query.date).trim();
+    if (!isValidInt(hostelId) || !await wardenHasHostel(pool, req.user.id, hostelId)) return res.status(404).json({ error: "Hostel not found" });
+    if (date != null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "date must use YYYY-MM-DD format" });
+    await failureTableReady;
+    const result = await pool.query(`SELECT f.id,f.student_user_id,u.name AS student_name,f.reason,f.direction,f.distance_m,f.created_at,
+        gh.name AS gate_hostel,sh.name AS student_hostel,
+        COALESCE(r.floor_label,'Ground Floor') AS floor_label,r.room_number,b.bed_number
+      FROM attendance_gate_scan_failures f JOIN users u ON u.id=f.student_user_id
+      LEFT JOIN hostels gh ON gh.id=f.gate_hostel_id LEFT JOIN hostels sh ON sh.id=f.student_hostel_id
+      LEFT JOIN LATERAL (SELECT * FROM bookings x WHERE x.user_id=f.student_user_id AND x.status='confirmed' AND x.room_id IS NOT NULL
+        ORDER BY x.updated_at DESC,x.id DESC LIMIT 1) b ON true
+      LEFT JOIN rooms r ON r.id=b.room_id
+      WHERE (f.gate_hostel_id=$1 OR f.student_hostel_id=$1)
+        AND ($2::date IS NULL OR (f.created_at AT TIME ZONE 'Asia/Karachi')::date=$2::date)
+      ORDER BY f.created_at DESC LIMIT 500`, [hostelId, date]);
+    res.json({ scans: result.rows });
   });
 
   app.get("/api/warden/attendance/gate-requests", requireAuth, requireRole("warden"), async (req, res) => {

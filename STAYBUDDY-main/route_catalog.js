@@ -26,7 +26,8 @@ function load() {
   ROUTES = [];
   const dir = __dirname;
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".js") && f !== "route_catalog.js");
-  const re = /app\.(get|post|put|patch|delete)\(\s*"(\/api\/[^"]+)"/g;
+  // Round 20: routes written with single or double quotes.
+  const re = /\bapp\.(get|post|put|patch|delete)\(\s*["'`](\/api\/[^"'`]+)["'`]/g;
   for (const file of files) {
     let src;
     try { src = fs.readFileSync(path.join(dir, file), "utf8"); } catch (_) { continue; }
@@ -39,7 +40,7 @@ function load() {
       const head = body.slice(0, 400);
       if (!/requireAuth/.test(head)) return; // public or unauthenticated routes are not needed here
       const roleMatch = head.match(/requireRole\(([^)]*)\)/);
-      const roles = roleMatch ? [...roleMatch[1].matchAll(/"(\w+)"/g)].map((r) => r[1]) : ["*"];
+      const roles = roleMatch ? [...roleMatch[1].matchAll(/["'](\w+)["']/g)].map((r) => r[1]) : ["*"];
       const fields = new Set();
       for (const f of body.matchAll(/req\.body\??\.(\w+)/g)) fields.add(f[1]);
       for (const f of body.matchAll(/req\.body\[["'](\w+)["']\]/g)) fields.add(f[1]);

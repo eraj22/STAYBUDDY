@@ -204,7 +204,6 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                           Text(
                             [
                               titleCase(g['relation'] ?? 'guardian'),
-                              if ((asInt(g['linked_students']) ?? 1) > 1) 'follows ${g['linked_students']} students',
                             ].join(' • '),
                             style: GoogleFonts.dmSans(fontSize: 12, color: FX.sub),
                           ),
@@ -220,7 +219,6 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                     KeyValueRow('CNIC', _or(g['cnic'])),
                     KeyValueRow('City', _or(g['city'])),
                     KeyValueRow('Login', '${g['login_email'] ?? '—'}'),
-                    KeyValueRow('Residents followed', '${asInt(g['linked_students']) ?? 1}'),
                     Wrap(spacing: 4, children: [
                       // Round 18: no Call button here.
                       if (!_staff && g['is_primary'] != true)

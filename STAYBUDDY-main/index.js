@@ -4350,6 +4350,22 @@ app.put("/api/student/profile", requireAuth, requireRole("student"), async (req,
     if (personalEmail) {
       await pool.query("UPDATE warden_student_records SET personal_email=$2, updated_at=NOW() WHERE student_user_id=$1", [req.user.id, personalEmail]).catch(() => {});
     }
+    // Round 20: owner/warden screens read the booking form copy first, so keep it in step
+    // with what the resident saves on their own profile.
+    const cleanPhone = phone == null ? "" : String(phone).replace(/[\s-]/g, "");
+    const cleanName = name == null ? "" : String(name).trim();
+    if (cleanPhone || cleanName || university || department) {
+      await pool.query(
+        `UPDATE booking_applications ba SET
+            student_phone=COALESCE(NULLIF($2,''),ba.student_phone),
+            student_name=COALESCE(NULLIF($3,''),ba.student_name),
+            university=COALESCE(NULLIF($4,''),ba.university),
+            department=COALESCE(NULLIF($5,''),ba.department),
+            updated_at=NOW()
+          FROM bookings b WHERE b.id=ba.booking_id AND b.user_id=$1`,
+        [req.user.id, cleanPhone, cleanName, university ? String(university).trim() : "", department ? String(department).trim() : ""],
+      ).catch(() => {});
+    }
     res.json({ success: true, profile: result.rows[0] });
   } catch (error) { res.status(500).json({ error: "Failed to update resident profile" }); }
 });
@@ -4502,10 +4518,18 @@ app.get("/api/parent/children", requireAuth, requireRole("parent"), async (req, 
   try {
     await operationalTablesReady;
     const children = await pool.query(
-      `SELECT u.id, u.name, u.email, u.phone, sp.university, sp.department, l.accepted_at
+      `SELECT u.id, u.name, u.email, u.phone, sp.university, sp.department, l.accepted_at,
+              bk.room_number, bk.floor_label, bk.bed_number, bk.hostel_name
        FROM parent_student_links l
        JOIN users u ON u.id=l.student_user_id
        LEFT JOIN student_profiles sp ON sp.user_id=u.id
+       -- Round 20: the child's current room, so parent screens can show floor/room/bed.
+       LEFT JOIN LATERAL (
+         SELECT r.room_number, COALESCE(r.floor_label,'Ground Floor') AS floor_label, b.bed_number, h.name AS hostel_name
+           FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN hostels h ON h.id=r.hostel_id
+          WHERE b.user_id=u.id AND b.status='confirmed'
+          ORDER BY b.id DESC LIMIT 1
+       ) bk ON TRUE
        WHERE l.parent_user_id=$1 AND l.status='active' ORDER BY u.name`,
       [req.user.id]
     );

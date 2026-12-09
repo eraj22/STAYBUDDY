@@ -184,6 +184,26 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
     return '${days[d.weekday - 1]}, ${fmtDate(d)} • $time';
   }
 
+  Widget _respondButton(IconData icon, String label, Color color, VoidCallback? onTap) {
+    return SizedBox(
+      width: 280,
+      height: 52,
+      child: FilledButton.icon(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: color.withOpacity(.6),
+          disabledForegroundColor: Colors.white70,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+        icon: Icon(icon, size: 20),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
+
   Widget _info(IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -211,7 +231,9 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
           final status = e['status']?.toString() ?? 'active';
           final open = ['active', 'acknowledged', 'escalated'].contains(status);
           final lat = e['latitude'], lng = e['longitude'];
-          return ListView(
+          return Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
               FeatureCard(
@@ -259,25 +281,29 @@ class _EmergencyDetailScreenState extends State<EmergencyDetailScreen> {
                 ]),
               ),
               if (widget.staff) ...[
-                const SectionTitle('Respond'),
-                Wrap(spacing: 8, runSpacing: 8, children: [
+                // Round 20: larger, centred response buttons with white text on solid colours.
+                const SizedBox(height: 18),
+                Center(child: Text('Respond', style: GoogleFonts.dmSans(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800))),
+                const SizedBox(height: 12),
+                Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 12, children: [
                   if ((e['student_phone'] ?? '').toString().trim().isNotEmpty)
-                    FilledButton.icon(onPressed: () => _call(e['student_phone']), icon: const Icon(Icons.call_rounded), label: const Text('Call resident')),
-                  ...guardians.map((g) => FilledButton.tonalIcon(
-                        onPressed: () => _call(g['phone']),
-                        icon: const Icon(Icons.family_restroom_rounded),
-                        label: Text('Call ${(g['relation'] ?? 'guardian').toString().toLowerCase()} (${g['name']})'),
+                    _respondButton(Icons.call_rounded, 'Call resident', const Color(0xFF0E7C7B), () => _call(e['student_phone'])),
+                  ...guardians.map((g) => _respondButton(
+                        Icons.family_restroom_rounded,
+                        'Call ${(g['relation'] ?? 'guardian').toString().toLowerCase()} (${g['name']})',
+                        const Color(0xFF0E7C7B),
+                        () => _call(g['phone']),
                       )),
                   if (guardians.isEmpty)
-                    FilledButton.tonalIcon(onPressed: null, icon: const Icon(Icons.family_restroom_rounded), label: const Text('No guardian phone on file')),
-                  OutlinedButton.icon(onPressed: () => _sms(e, guardians), icon: const Icon(Icons.sms_rounded), label: const Text('SMS')),
+                    _respondButton(Icons.family_restroom_rounded, 'No guardian phone on file', const Color(0xFF3B5B5B), null),
+                  _respondButton(Icons.sms_rounded, 'Send SMS', const Color(0xFF2F5D8A), () => _sms(e, guardians)),
                   if (open)
-                    FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: FX.ok), onPressed: _resolve, icon: const Icon(Icons.check_circle_rounded), label: const Text('Resolve')),
+                    _respondButton(Icons.check_circle_rounded, 'Resolve', const Color(0xFF15803D), _resolve),
                 ]),
               ],
               // Round 19: status timeline removed from this screen.
             ],
-          );
+          )));
         },
       ),
     );

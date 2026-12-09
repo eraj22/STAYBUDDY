@@ -91,9 +91,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   Future<void> _voiceInput() async {
     final text = await showVoiceInputSheet(
       context,
-      title: _language == 'ur' || _language == 'roman_ur' ? 'بولیں' : 'Ask by voice',
-      hint: _language == 'ur' || _language == 'roman_ur' ? 'مثال: میری بکنگ کا اسٹیٹس کیا ہے؟' : 'e.g. What is the status of my booking?',
-      localeId: _language == 'ur' || _language == 'roman_ur' ? 'ur_PK' : 'en_US',
+      title: _language == 'ur' ? 'بولیں' : 'Ask by voice',
+      hint: _language == 'ur' ? 'مثال: میری بکنگ کا اسٹیٹس کیا ہے؟' : 'e.g. What is the status of my booking?',
+      localeId: _language == 'ur' ? 'ur_PK' : 'en_US',
       confirmLabel: 'Send',
     );
     if (text == null || !mounted) return;
@@ -533,14 +533,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         ]),
         actions: [
           // 10.15: reply language. Auto answers in the language the user
-          // writes in (English, اردو or Roman Urdu); the others force one.
+          // writes in (English or اردو); the others force one. Round 20: Roman Urdu removed.
           PopupMenuButton<String>(
             tooltip: 'Reply language',
             initialValue: _language,
             color: const Color(0xFF063B3D),
             onSelected: (value) => setState(() => _language = value),
             itemBuilder: (_) => [
-              for (final o in const [('auto', 'Auto (same as my message)'), ('en', 'English'), ('ur', 'اردو (Urdu)'), ('roman_ur', 'Roman Urdu')])
+              for (final o in const [('auto', 'Auto (same as my message)'), ('en', 'English'), ('ur', 'اردو (Urdu)')])
                 PopupMenuItem(value: o.$1, child: Text(o.$2, style: GoogleFonts.dmSans(color: Colors.white, fontSize: 14, fontWeight: o.$1 == _language ? FontWeight.w800 : FontWeight.w500))),
             ],
             child: Padding(
@@ -548,7 +548,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.translate_rounded, size: 17, color: Colors.white),
                 const SizedBox(width: 5),
-                Text(switch (_language) { 'en' => 'EN', 'ur' => 'اردو', 'roman_ur' => 'Roman', _ => 'Auto' }, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                Text(switch (_language) { 'en' => 'EN', 'ur' => 'اردو', _ => 'Auto' }, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
               ]),
             ),
           ),

@@ -435,11 +435,15 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
           children: [
             _buildHeader(),
             Expanded(
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [_buildPersonalStep(), _buildGuardianStep()],
-              ),
+              // Round 20: the form fields sit in a narrower, centred column.
+              child: Center(child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: PageView(
+                  controller: _pageController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [_buildPersonalStep(), _buildGuardianStep()],
+                ),
+              )),
             ),
             _buildBottomNavigation(),
           ],
@@ -1560,7 +1564,10 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             ),
           ],
         ),
-        child: Row(
+        // Round 20: a narrower button, centred under the form.
+        child: Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Row(
           children: [
             if (_currentStep > 0) ...[
               SizedBox(
@@ -1631,6 +1638,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             ),
           ],
         ),
+        )),
       ),
     );
   }

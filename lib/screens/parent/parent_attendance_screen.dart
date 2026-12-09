@@ -64,7 +64,14 @@ class _ParentAttendanceScreenState extends State<ParentAttendanceScreen> {
   bool get _selectedIsToday => DateUtils.isSameDay(_selectedDate, DateTime.now());
   Map<String, dynamic>? get _latestEvent => _events.isEmpty ? null : _events.first;
   String get _childName => _child['name']?.toString() ?? 'Linked resident';
-  String get _university => _child['university']?.toString().trim().isNotEmpty == true ? _child['university'].toString() : 'University not provided';
+  // Round 20: the header shows where the child stays instead of the university.
+  String get _university {
+    final room = _child['room_number']?.toString().trim() ?? '';
+    if (room.isEmpty) return 'Room not assigned yet';
+    final floor = _child['floor_label']?.toString().trim() ?? '';
+    final bed = _child['bed_number']?.toString().trim() ?? '';
+    return '${floor.isEmpty ? 'Floor —' : floor} · Room $room · Bed ${bed.isEmpty ? '—' : bed}';
+  }
 
   @override
   void dispose() {

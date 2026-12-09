@@ -1,17 +1,17 @@
 // LLM output is an untrusted query proposal. Only these filters reach fixed SQL.
 const INTENTS = new Set(['general_support','general_knowledge','booking','cancellation','fees','complaint_status','attendance','hostel_search','parent_access','human_support','policies','app_help']);
 const PERSONAL_INTENTS = new Set(['booking','cancellation','fees','complaint_status','attendance','parent_access']);
-const LANGUAGES = new Set(['en','ur','hi','roman_ur']);
+// Round 20: Roman Urdu replies removed; answers are in English or Urdu script.
+const LANGUAGES = new Set(['en','ur','hi']);
 const CATEGORIES = {booking:['booking'], cancellation:['booking'], fees:['fees'], complaint_status:['complaints'], attendance:['attendance'], parent_access:['parents'], human_support:['support'], policies:['policies','booking'], app_help:['app','parents']};
 const text = (value, max=4000) => typeof value === 'string' ? value.trim().slice(0,max) : '';
 
 function languageFor(message, history=[], requested) {
   if (LANGUAGES.has(requested)) return requested;
-  if (/roman\s*urdu/i.test(message)) return 'roman_ur';
+  if (requested === 'roman_ur') return 'en';
   if (/\b(in|speak|reply|answer)\s+(?:in\s+)?english\b/i.test(message)) return 'en';
   if (/\burdu\b/i.test(message) || /[؀-ۿ]/.test(message)) return 'ur';
   if (/\bhindi\b/i.test(message) || /[ऀ-ॿ]/.test(message)) return 'hi';
-  if (/\b(kaise|kya|mujhe|mera|meri|chahiye|batao|hain|hai)\b/i.test(message)) return 'roman_ur';
   if (/^(yes|no|ok|okay|thanks|please|and that\??)$/i.test(message.trim())) {
     const previous = history.filter(h=>h.role==='user').at(-1);
     if (previous) return languageFor(previous.content);

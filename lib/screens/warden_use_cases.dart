@@ -1572,6 +1572,14 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
   bool _loading = true;
   List<Map<String, dynamic>> _events = [];
   List<Map<String, dynamic>> _hostelLocations = [];
+  // Round 21: live inside/outside counts, failed-scan count and the extra
+  // time and IN/OUT filters.
+  Map<String, dynamic> _summary = {};
+  int? _hostelId;
+  int _suspiciousCount = 0;
+  TimeOfDay? _fromTime;
+  TimeOfDay? _toTime;
+  String _direction = 'All';
 
   String get _dateKey =>
       '${_selectedDate.year.toString().padLeft(4, '0')}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';
@@ -1641,10 +1649,51 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
       final name = event['student_name']?.toString().toLowerCase() ?? '';
       final floor = event['floor_label']?.toString() ?? '';
       final room = event['room_number']?.toString() ?? '';
+      final direction = event['direction']?.toString().toLowerCase() ?? '';
+      final time = _eventTime(event);
+      final minute = time == null ? null : time.hour * 60 + time.minute;
+      final from = _fromTime == null ? null : _fromTime!.hour * 60 + _fromTime!.minute;
+      final to = _toTime == null ? null : _toTime!.hour * 60 + _toTime!.minute;
       return (search.isEmpty || name.contains(search)) &&
           (_selectedFloor == 'All' || floor == _selectedFloor) &&
-          (_selectedRoom == 'All' || room == _selectedRoom);
+          (_selectedRoom == 'All' || room == _selectedRoom) &&
+          (_direction == 'All' || direction == _direction.toLowerCase()) &&
+          (from == null || (minute != null && minute >= from)) &&
+          (to == null || (minute != null && minute <= to));
     }).toList();
+  }
+
+  String _clockLabel(TimeOfDay? time, String fallback) {
+    if (time == null) return fallback;
+    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+    return '$hour:${time.minute.toString().padLeft(2, '0')} ${time.hour >= 12 ? 'PM' : 'AM'}';
+  }
+
+  Future<void> _chooseTime({required bool from}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: (from ? _fromTime : _toTime) ??
+          (from ? const TimeOfDay(hour: 0, minute: 0) : const TimeOfDay(hour: 23, minute: 59)),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: Color(0xFF0A6B6E),
+            onPrimary: Colors.white,
+            surface: Color(0xFFF2F5F5),
+            onSurface: Colors.black87,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (from) {
+        _fromTime = picked;
+      } else {
+        _toTime = picked;
+      }
+    });
   }
 
   Future<void> _loadAttendance() async {
@@ -1671,8 +1720,15 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
       final locations = List<dynamic>.from(
         dashboard['locations'] as List? ?? const [],
       );
+      var suspicious = 0;
+      try {
+        suspicious = (await Api().getSuspiciousScans(hostelId, date: _dateKey)).length;
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
+        _hostelId = hostelId;
+        _summary = Map<String, dynamic>.from(dashboard['summary'] as Map? ?? const {});
+        _suspiciousCount = suspicious;
         _students = residents.whereType<Map>().map((row) {
           final item = Map<String, dynamic>.from(row);
           final daily = dailyByStudent[item['student_id'].toString()];
@@ -1808,6 +1864,16 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
   }
 
   Future<void> _downloadPdf() async {
+    final rows = _visibleEvents;
+    final filters = [
+      'Date: $_dateKey',
+      '${_clockLabel(_fromTime, '12:00 AM')} to ${_clockLabel(_toTime, '11:59 PM')}',
+      'Floor: ${_selectedFloor == 'All' ? 'All' : _floorDisplayLabel(_selectedFloor)}',
+      'Room: $_selectedRoom',
+      if (_direction != 'All') '$_direction only',
+      if (_studentSearchController.text.trim().isNotEmpty) 'Name: ${_studentSearchController.text.trim()}',
+      '${rows.length} ${rows.length == 1 ? 'entry' : 'entries'}',
+    ].join('  |  ');
     final report = pw.Document();
     report.addPage(
       pw.MultiPage(
@@ -1817,29 +1883,37 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
-          pw.Text('${widget.hostelName} · Date: $_dateKey'),
+          pw.Text(widget.hostelName),
+          pw.SizedBox(height: 4),
+          pw.Text(filters, style: const pw.TextStyle(fontSize: 10)),
           pw.SizedBox(height: 18),
-          if (_events.isEmpty)
+          if (rows.isEmpty)
             pw.Text('No Attendance Record')
           else
             pw.Table.fromTextArray(
               headers: const [
+                '#',
                 'Resident',
                 'Floor',
                 'Room',
                 'Bed',
                 'IN/OUT',
+                'Date',
                 'Time',
               ],
-              data: _events
+              data: rows
+                  .asMap()
+                  .entries
                   .map(
-                    (event) => [
-                      event['student_name']?.toString() ?? 'Resident',
-                      event['floor_label']?.toString() ?? '-',
-                      event['room_number']?.toString() ?? '-',
-                      event['bed_number']?.toString() ?? '-',
-                      event['direction']?.toString().toUpperCase() ?? '-',
-                      _eventClock(event),
+                    (entry) => [
+                      '${entry.key + 1}',
+                      entry.value['student_name']?.toString() ?? 'Resident',
+                      entry.value['floor_label']?.toString() ?? '-',
+                      entry.value['room_number']?.toString() ?? '-',
+                      entry.value['bed_number']?.toString() ?? '-',
+                      entry.value['direction']?.toString().toUpperCase() ?? '-',
+                      _eventDay(entry.value),
+                      _eventClock(entry.value),
                     ],
                   )
                   .toList(),
@@ -1851,6 +1925,13 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
       bytes: await report.save(),
       filename: 'attendance-$_dateKey.pdf',
     );
+  }
+
+  String _eventDay(Map<String, dynamic> event) {
+    final time = _eventTime(event);
+    if (time == null) return '-';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${time.day.toString().padLeft(2, '0')} ${months[time.month - 1]} ${time.year}';
   }
 
   String _eventClock(Map<String, dynamic> event) {
@@ -1957,7 +2038,66 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _timeField(from: true)),
+              const SizedBox(width: 10),
+              Expanded(child: _timeField(from: false)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final option in const ['All', 'IN', 'OUT']) ...[
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => setState(() => _direction = option),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _direction == option ? _teal : Colors.white.withOpacity(0.06),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: _direction == option ? _teal : _mint.withOpacity(0.45)),
+                      ),
+                      child: Text(
+                        option == 'All' ? 'All' : '$option only',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+                if (option != 'OUT') const SizedBox(width: 8),
+              ],
+            ],
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _timeField({required bool from}) {
+    final value = from ? _fromTime : _toTime;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _chooseTime(from: from),
+      child: InputDecorator(
+        decoration: _inputDecoration(from ? 'From' : 'To', icon: Icons.schedule_rounded).copyWith(
+          suffixIcon: value == null
+              ? null
+              : IconButton(
+                  tooltip: 'Clear time',
+                  onPressed: () => setState(() => from ? _fromTime = null : _toTime = null),
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  color: Colors.white70,
+                ),
+        ),
+        child: Text(
+          '${from ? 'From' : 'To'} ${_clockLabel(value, from ? '12:00 AM' : '11:59 PM')}',
+          style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10),
+        ),
       ),
     );
   }
@@ -2037,8 +2177,62 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
               child: Row(
                 children: [
                   _attendanceStat('${_students.length}', 'Residents'),
+                  _attendanceStat('${_summary['inside'] ?? 0}', 'Inside now'),
+                  _attendanceStat('${_summary['outside'] ?? 0}', 'Outside now'),
                   _attendanceStat('$percentage%', 'Attendance'),
                 ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: _hostelId == null
+                  ? null
+                  : () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => WardenSuspiciousScansScreen(
+                            hostelName: widget.hostelName,
+                            hostelId: _hostelId!,
+                            date: _selectedDate,
+                          ),
+                        ),
+                      );
+                      if (mounted) _loadAttendance();
+                    },
+              child: _GlassCard(
+                padding: const EdgeInsets.all(12),
+                borderColor: _suspiciousCount > 0 ? const Color(0x99F5C451) : null,
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: _suspiciousCount > 0 ? const Color(0xFFF5C451) : _mint, size: 21),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Suspicious scans',
+                        style: GoogleFonts.dmSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: _suspiciousCount > 0 ? const Color(0xFFF5C451) : Colors.white.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$_suspiciousCount',
+                        style: GoogleFonts.dmSans(
+                          color: _suspiciousCount > 0 ? const Color(0xFF3B2A00) : Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+                  ],
+                ),
               ),
             ),
 
@@ -2138,6 +2332,14 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
               Row(children: [Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13))), Text(isIn ? 'IN' : 'OUT', style: GoogleFonts.dmSans(color: isIn ? _mint : const Color(0xFF9BD9E4), fontSize: 10, fontWeight: FontWeight.w800))]),
               const SizedBox(height: 3), Text(_eventDateTime(event), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10)),
               const SizedBox(height: 6), Text('Floor ${event['floor_label'] ?? '—'}  •  Room ${event['room_number'] ?? '—'}  •  Bed ${event['bed_number'] ?? '—'}', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700)),
+              if (event['source']?.toString() == 'qr') ...[
+                const SizedBox(height: 4),
+                Row(children: [
+                  const Icon(Icons.verified_user_outlined, size: 12, color: Color(0xFF9FE1CB)),
+                  const SizedBox(width: 4),
+                  Expanded(child: Text('Location and registration checked', style: GoogleFonts.dmSans(color: const Color(0xFF9FE1CB), fontSize: 10))),
+                ]),
+              ],
             ])),
           ],
         ),
@@ -2166,6 +2368,173 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// Round 21: gate scans that were refused (outside the hostel, another hostel's
+// QR, not a registered resident).
+class WardenSuspiciousScansScreen extends StatefulWidget {
+  final String hostelName;
+  final int hostelId;
+  final DateTime date;
+
+  const WardenSuspiciousScansScreen({
+    super.key,
+    required this.hostelName,
+    required this.hostelId,
+    required this.date,
+  });
+
+  @override
+  State<WardenSuspiciousScansScreen> createState() => _WardenSuspiciousScansScreenState();
+}
+
+class _WardenSuspiciousScansScreenState extends State<WardenSuspiciousScansScreen> {
+  List<Map<String, dynamic>> _scans = [];
+  bool _loading = true;
+
+  String get _dateKey =>
+      '${widget.date.year.toString().padLeft(4, '0')}-${widget.date.month.toString().padLeft(2, '0')}-${widget.date.day.toString().padLeft(2, '0')}';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await Api().getSuspiciousScans(widget.hostelId, date: _dateKey);
+      if (!mounted) return;
+      setState(() {
+        _scans = rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _mobileToast(context, error.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  String _reason(Map<String, dynamic> scan) {
+    switch (scan['reason']?.toString()) {
+      case 'outside_boundary':
+        return 'Outside hostel boundary';
+      case 'wrong_hostel':
+        return 'QR of another hostel';
+      case 'not_registered':
+        return 'Not a registered resident';
+      case 'no_location':
+        return 'Location turned off';
+      default:
+        return 'Invalid QR code';
+    }
+  }
+
+  String _details(Map<String, dynamic> scan) {
+    final time = DateTime.tryParse(scan['created_at']?.toString() ?? '')?.toLocal();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final parts = <String>[];
+    if (time != null) {
+      final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+      parts.add('${time.day.toString().padLeft(2, '0')} ${months[time.month - 1]} ${time.year}');
+      parts.add('$hour:${time.minute.toString().padLeft(2, '0')} ${time.hour >= 12 ? 'PM' : 'AM'}');
+    }
+    final direction = scan['direction']?.toString();
+    if (direction == 'in' || direction == 'out') parts.add(direction!.toUpperCase());
+    final distance = scan['distance_m'];
+    if (distance is num) {
+      parts.add(distance >= 1000 ? '${(distance / 1000).toStringAsFixed(1)} km away' : '${distance.round()} m away');
+    }
+    final reason = scan['reason']?.toString();
+    if (reason == 'wrong_hostel' && scan['student_hostel'] != null) {
+      parts.add('resident of ${scan['student_hostel']}');
+      if (scan['gate_hostel'] != null) parts.add('scanned ${scan['gate_hostel']} QR');
+    } else if (scan['room_number'] != null) {
+      parts.add('${scan['floor_label'] ?? 'Ground Floor'}  •  Room ${scan['room_number']}');
+    }
+    return parts.join('  •  ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _WardenPage(
+      title: 'Suspicious scans',
+      hostelName: widget.hostelName,
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+          children: [
+            _GlassCard(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.shield_outlined, color: _mint, size: 21),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Gate scans refused on ${widget.date.day}/${widget.date.month}/${widget.date.year}. A scan is only accepted when the resident is registered at this hostel and is inside the hostel boundary.',
+                      style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+            else if (_scans.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Center(
+                  child: Text('No suspicious scans', style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10)),
+                ),
+              )
+            else
+              ..._scans.map(
+                (scan) => Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: _GlassCard(
+                    padding: const EdgeInsets.all(13),
+                    borderColor: const Color(0x99F5C451),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                scan['student_name']?.toString() ?? 'Resident',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: const Color(0xFFF5C451), borderRadius: BorderRadius.circular(6)),
+                              child: Text(
+                                _reason(scan),
+                                style: GoogleFonts.dmSans(color: const Color(0xFF3B2A00), fontSize: 10, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(_details(scan), style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -6571,27 +6940,12 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                   child: _GlassCard(
                     child: Row(
                       children: [
-                        isParent
-                            // Round 18: both lines are scaled to fit inside the badge.
-                            ? Container(
-                                width: 64,
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: _teal.withOpacity(0.20),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  FittedBox(fit: BoxFit.scaleDown, child: Text('RESIDENT', maxLines: 1, style: GoogleFonts.dmSans(color: _mint.withOpacity(.75), fontSize: 8, fontWeight: FontWeight.w800))),
-                                  const SizedBox(height: 2),
-                                  FittedBox(fit: BoxFit.scaleDown, child: Text(childName.isEmpty ? 'Unknown' : childName.split(' ').first, maxLines: 1, style: GoogleFonts.dmSans(color: _mint, fontSize: 11, fontWeight: FontWeight.w800))),
-                                ]),
-                              )
-                            : CircleAvatar(
-                                radius: 22,
-                                backgroundColor: _teal.withOpacity(0.20),
-                                child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: GoogleFonts.dmSans(color: _mint, fontWeight: FontWeight.w800)),
-                              ),
+                        // Round 20: every row shows the person's initials.
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: _teal.withOpacity(0.20),
+                          child: Text(_chatInitials(name), style: GoogleFonts.dmSans(color: _mint, fontWeight: FontWeight.w800)),
+                        ),
 
                         const SizedBox(width: 11),
 
@@ -6610,7 +6964,7 @@ class _WardenChatScreenState extends State<WardenChatScreen> {
                               const SizedBox(height: 3),
 
                               Text(
-                                '${chat['recipient_type'] == 'parent' ? 'Guardian of resident · ' : 'Resident · '}${_allocationDetail(floor: chat['floor_label'], room: chat['room_number'], bed: chat['bed_number'])}',
+                                '${isParent ? 'Guardian of ${childName.isEmpty ? 'resident' : childName} · ' : 'Resident · '}${_allocationDetail(floor: chat['floor_label'], room: chat['room_number'], bed: chat['bed_number'])}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.dmSans(
@@ -7137,16 +7491,9 @@ class _WardenCleaningScheduleScreenState
     return _WardenPage(
       title: 'Cleaning Schedule',
       hostelName: widget.hostelName,
-      // Round 18: the Add button sits at the bottom centre.
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _teal,
-        foregroundColor: Colors.white,
-        onPressed: _addSchedule,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Schedule'),
-      ),
-      child: ListView.separated(
+      // Round 20: the Add button sits at the bottom right of the centred page.
+      child: Stack(children: [
+        Positioned.fill(child: ListView.separated(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
         itemCount: _loading
@@ -7294,7 +7641,19 @@ class _WardenCleaningScheduleScreenState
             ),
           );
         },
-      ),
+      )),
+        Positioned(
+          right: 18,
+          bottom: 18,
+          child: FloatingActionButton.extended(
+            backgroundColor: _teal,
+            foregroundColor: Colors.white,
+            onPressed: _addSchedule,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add Schedule'),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -7966,4 +8325,11 @@ Widget _emptyMessage(String text) {
       ],
     ),
   );
+}
+
+String _chatInitials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first[0].toUpperCase();
+  return (parts.first[0] + parts.last[0]).toUpperCase();
 }

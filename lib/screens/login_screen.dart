@@ -8,7 +8,6 @@ import '../widgets/responsive_shell.dart';
 import '../widgets/video_background.dart';
 import 'discover_hostel_home_page.dart';
 import 'student_hostel_access_screen.dart';
-import 'my_bookings_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.resume = false});
@@ -103,20 +102,16 @@ class _LoginScreenState extends State<LoginScreen>
       final access = await Api().getStudentAccess();
       final assignments = access['assignments'];
       final hasInternalAccess = assignments is List && assignments.isNotEmpty;
-      final savedBookings = hasInternalAccess ? const <dynamic>[] : await Api().getBookings();
       if (!mounted) return;
-      final hasOpenBooking = savedBookings.whereType<Map>().any((booking) {
-        final status = booking['status']?.toString().toLowerCase();
-        return status == 'pending' || status == 'confirmed';
-      });
 
+      // Round 20: every resident without a room assignment lands on the normal
+      // hostel home (map, search and menu), whether they booked themselves or
+      // the owner/warden booked for them. My bookings stays one tap away there.
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (_) => hasInternalAccess
               ? const StudentHostelAccessScreen(openHubImmediately: true)
-              : hasOpenBooking
-              ? const MyBookingsScreen()
               : const DiscoverHostelHomePage(),
         ),
       );
