@@ -1649,6 +1649,8 @@ registerRagChatRoutes({ app, pool, requireAuth, requireRole, isValidInt });
 require("./assistant_agent").registerAssistantRoutes({ app, pool, requireAuth });
 // Round 19c: the assistant sees every guardian of a resident (looked up when asked).
 require("./assistant_agent").setGuardianDetails((id) => (app.locals.guardianDetails ? app.locals.guardianDetails(id) : []));
+// Round 22: free a bed when the booking that held it ends (see bed_status_sync.js).
+require("./bed_status_sync").syncBedStatus(pool).catch((error) => console.error("Bed status sync failed:", error.message));
 require("./round9_routes").registerRound9Routes({ app, pool, requireAuth, requireRole, isValidInt, notifyUserSafe, notifyHostelStaff, releaseHostelCapacity, documentStorage: createLocalDocumentStorage() });
 require("./cnic_document_routes").registerCnicDocumentRoutes({ app, pool, requireAuth, requireRole, isValidInt, documentStorage: createLocalDocumentStorage() });
 registerQrAttendanceRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
