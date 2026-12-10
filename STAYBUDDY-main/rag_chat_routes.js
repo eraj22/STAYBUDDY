@@ -559,8 +559,11 @@ async function replyFor(pool,user,message,history,previous,body,signal,auth) {
   if(signal?.aborted) throw signal.reason;
   // "What is my room?", "do I owe rent?", "meri booking..." are about the user's own
   // records even when the planner labels them as general knowledge.
-  if(user && /\b(my|mine|me|i|meri|mera|mere|mujhe|hamara)\b/i.test(message)
-    && /(room|bed|rent|fee|booking|hostel|complaint|attendance|warden|payment|invoice|penalt|curfew|mess|bill|due|kamra|kiraya)/i.test(message)) {
+  // Round 23: whole words only (English, Urdu, and the planner's English keywords
+  // for Urdu messages), so "book a beech" or "define fine" are not read as hostel questions.
+  const topicText=plan.language&&plan.language!=='en'&&plan.query?`${message} ${plan.query}`:message;
+  const onTopic=scope.isAboutStayBuddy(topicText);
+  if(user && /\b(my|mine|me|i|meri|mera|mere|mujhe|hamara)\b/i.test(message) && onTopic) {
     // The planner's result is read-only, so build an adjusted copy.
     plan={...plan,intent:plan.intent==='general_knowledge'?'general_support':plan.intent,needs_personal_data:true};
   }
@@ -569,15 +572,15 @@ async function replyFor(pool,user,message,history,previous,body,signal,auth) {
   // and the language model is not asked.
   // Signed-in users asking about their own hostel records are never off topic,
   // even when the planner mislabels the message (round 18).
-  const aboutOwnRecords=user && /(penalt|fine|rent|student|resident|complain|message|warden|child|son|daughter|room|bed|leave|announce|invoice|receipt|booking|hostel|attendance|location|where is|profile|phone|cnic|emergenc|meeting|guardian|parent|payment|dues|notification|floor|seater|password|login|sign ?up|sign ?in|account|credential|present|inside|fee|notice|email|stud(y|ying|ies)|semester|degree|program|university|department|call|ring|contact|number|my kid|my children|roommate|schedule|curfew)/i.test(message);
+  const aboutOwnRecords=Boolean(user) && onTopic;
   // Round 19c: "how do I / how to ..." questions from signed-in users are app how-to questions.
   const howTo=user && /\b(how (?:do|can|should|would|to)|steps? (?:to|for)|where (?:do|can) i|what(?:'s| is) the (?:way|process))\b/i.test(message);
-  if(howTo && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'app_help'};
+  if(howTo && onTopic && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'app_help'};
   if(aboutOwnRecords && plan.intent==='general_knowledge') plan={...plan,intent:'general_support',needs_personal_data:true};
-  // Round 20: a signed-in user's question is only refused here when it is clearly off topic.
-  // Anything else ("what is my father's name", "change Monday breakfast") goes to the model
-  // with the user's full dashboard, and the model applies the same StayBuddy-only scope.
-  if(user && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'general_support',needs_personal_data:true};
+  // Round 20: a signed-in user's question that mentions StayBuddy things ("what is my
+  // father's name", "change Monday breakfast") goes to the model with the full dashboard.
+  // Round 23: without any StayBuddy word, the planner's "not StayBuddy" label stands.
+  if(user && onTopic && plan.intent==='general_knowledge' && !scope.isClearlyOffTopic(message)) plan={...plan,intent:'general_support',needs_personal_data:true};
   if(plan.intent==='general_knowledge' || scope.isClearlyOffTopic(message)) {
     const generated={reply:scope.outOfScopeReply(plan.language,user?.role||"guest"),provider:"scope_guard",model:null,
       unavailable:false,confidence:null,escalation:false,grounded:true,answer_kind:"out_of_scope",uncertain:false,used:[],intent:plan.intent};
@@ -626,7 +629,7 @@ async function replyFor(pool,user,message,history,previous,body,signal,auth) {
   let generated=await generateAnswer({query:message,history,role:user?.role||"guest",language:plan.language,intent:plan.intent,chunks,liveContext:answerContext,appContext,modelProvider,signal});
   // Round 19c: the model sometimes calls an app question "out of scope". When the
   // message is about the user's records or a how-to, ask once more with that made explicit.
-  if(generated.answer_kind==="out_of_scope" && !generated.unavailable && user && (aboutOwnRecords||howTo) && !scope.isClearlyOffTopic(message)) {
+  if(generated.answer_kind==="out_of_scope" && !generated.unavailable && aboutOwnRecords && !scope.isClearlyOffTopic(message)) {
     const retried=await generateAnswer({query:message,history,role:user.role,language:plan.language,intent:plan.intent,chunks,
       liveContext:[{type:"scope_check",records:[],note:"This question IS about StayBuddy (the user's own records or how to use the app). Answer it from authorized_live_data and app_guide; do not mark it out of scope."},...answerContext],
       appContext,modelProvider,signal});
