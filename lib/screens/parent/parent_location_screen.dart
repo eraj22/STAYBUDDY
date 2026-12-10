@@ -89,6 +89,16 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
         _error = null;
         _loading = false;
       });
+      // Round 22: follow the child — keep the newest position in view after
+      // every refresh (the map only used it as the starting centre before).
+      final loc = _location;
+      if (loc != null) {
+        try {
+          _mapController.move(LatLng(_number(loc['latitude']), _number(loc['longitude'])), _mapZoom);
+        } catch (_) {
+          // The map is not on screen yet on the very first load.
+        }
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {

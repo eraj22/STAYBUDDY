@@ -1,3 +1,4 @@
+import 'services/live_location_sender.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -856,6 +857,8 @@ class Api {
   }
 
   Future<void> logout() async {
+    // Round 22: logging out ends live location sending on this phone.
+    await LiveLocationSender.instance.stop();
     await AuthStore.clear();
   }
 

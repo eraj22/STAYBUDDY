@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../api.dart';
+import '../services/live_location_sender.dart';
 import '../routes.dart';
 import '../theme.dart';
 import '../utils/currency.dart';
@@ -37,6 +38,8 @@ class _StudentHostelAccessScreenState extends State<StudentHostelAccessScreen> {
   void initState() {
     super.initState();
     _loadAccess();
+    // Round 22: carry on sending live location if sharing was left on.
+    LiveLocationSender.instance.resumeIfActive();
   }
 
   Future<void> _loadAccess() async {

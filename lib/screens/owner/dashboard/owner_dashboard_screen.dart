@@ -730,6 +730,70 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   // BUILD
   // ===========================================================================
 
+  // Round 22: on phones the chips sit under the hostel name so the name has room.
+  List<Widget> _hostelHeaderChips() => [
+              if (_ownedHostels.length > 1) ...[
+                Tooltip(
+                  message: 'Switch hostel',
+                  child: InkWell(
+                    onTap: _switchHostel,
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 15),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_ownedHostels.length} hostels',
+                            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppTheme.tealMint.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.tealMint,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+
+                    const SizedBox(width: 5),
+
+                    Text(
+                      'Active',
+                      style: GoogleFonts.dmSans(
+                        color: AppTheme.tealMint,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return ResponsiveShell(
@@ -1000,7 +1064,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   children: [
                     Text(
                       widget.hostelName,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
@@ -1034,72 +1098,18 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                         ),
                       ],
                     ),
+                    if (!ResponsiveShell.isWebPreview(context)) ...[
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: _hostelHeaderChips().whereType<Widget>().where((w) => w is! SizedBox).toList()),
+                    ],
                   ],
                 ),
               ),
 
-              const SizedBox(width: 10),
-
-              if (_ownedHostels.length > 1) ...[
-                Tooltip(
-                  message: 'Switch hostel',
-                  child: InkWell(
-                    onTap: _switchHostel,
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.14),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 15),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${_ownedHostels.length} hostels',
-                            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
+              if (ResponsiveShell.isWebPreview(context)) ...[
+                const SizedBox(width: 10),
+                ..._hostelHeaderChips(),
               ],
-
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppTheme.tealMint.withOpacity(0.13),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.tealMint,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-
-                    const SizedBox(width: 5),
-
-                    Text(
-                      'Active',
-                      style: GoogleFonts.dmSans(
-                        color: AppTheme.tealMint,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),

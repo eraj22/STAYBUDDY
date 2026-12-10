@@ -107,7 +107,17 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
     setState(() => _currentIndex = 0);
   }
 
-  Widget _buildBottomNavigation() {
+  // Round 22: on wide screens the bar is centred and no wider than 720 px
+  // instead of stretching across the whole window. Phones are unchanged.
+  Widget _buildBottomNavigation() => Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: _buildBottomNavigationBar(),
+        ),
+      );
+
+  Widget _buildBottomNavigationBar() {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Container(

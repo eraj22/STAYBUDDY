@@ -26,7 +26,7 @@ const PLAN_SCHEMA = {
         max_price: { type: ["number", "null"] },
         gender: { type: ["string", "null"], enum: ["boys", "girls", null] },
         amenities: { type: "array", items: { type: "string" } },
-        sort: { type: "string", enum: ["rating", "price"] },
+        sort: { type: ["string", "null"], enum: ["rating", "price", null] },
       },
       required: ["location", "max_price", "gender", "amenities", "sort"],
     },
@@ -74,7 +74,8 @@ async function complete(messages, schema, tokens, signal, attempt = 0) {
   // repeated retries only use up more of the per-minute token budget.
   const hint429 = response.status === 429 ? Number(response.headers.get("retry-after")) : 0;
   // A long wait (e.g. the daily token limit) is not worth retrying: reply "busy" at once.
-  if (response.status === 429 && attempt < 1 && !(hint429 > 40)) {
+  // Round 22: a 429 right after a JSON retry still gets its one wait.
+  if (response.status === 429 && attempt < 2 && !(hint429 > 40)) {
     const hint = hint429;
     const wait = Math.min(40, Math.max(2, Number.isFinite(hint) && hint > 0 ? Math.ceil(hint) + 1 : 20));
     if (process.env.CHAT_DEBUG === "1") console.log("groq 429, waiting", wait, "s");
@@ -85,7 +86,11 @@ async function complete(messages, schema, tokens, signal, attempt = 0) {
     const detail = await response.text().catch(() => "");
     if (process.env.CHAT_DEBUG === "1") console.warn("groq error body:", detail.slice(0, 400));
     // The model sometimes writes JSON that misses the schema; one retry usually fixes it.
-    if (response.status === 400 && /json_validate_failed|failed_generation/i.test(detail) && attempt < 1) return complete(messages, schema, tokens, signal, attempt + 1);
+    if (response.status === 400 && /json_validate_failed|failed_generation/i.test(detail) && attempt < 1) {
+      // Round 22: long answers (e.g. a month of attendance) ran out of room; retry with more.
+      const more = /max completion tokens/i.test(detail) ? Math.ceil(Math.max(tokens, 800) * 1.8) : tokens;
+      return complete(messages, schema, more, signal, attempt + 1);
+    }
     throw new Error(`groq_http_${response.status}`);
   }
   const body = await response.json();

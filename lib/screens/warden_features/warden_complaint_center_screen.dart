@@ -371,7 +371,7 @@ class _WardenComplaintDetailScreenState extends State<WardenComplaintDetailScree
                           style: GoogleFonts.dmSans(color: FX.sub)),
                       const SizedBox(height: 8),
                       Wrap(spacing: 6, runSpacing: 6, children: [
-                        StatusChip('${c['priority'] ?? c['severity'] ?? 'medium'} priority', color: statusColor((c['priority'] ?? c['severity'])?.toString())),
+                        // Round 22: AI priority tag is not shown.
                         if (c['sla_due_at'] != null) StatusChip('SLA ${fmtDate(c['sla_due_at'], time: true)}', color: FX.sub),
                         if ((asInt(c['reopen_count']) ?? 0) > 0) const StatusChip('Reopened by resident', color: FX.orange),
                         if (data['escalation'] != null) const StatusChip('Escalated to owner', color: FX.purple),

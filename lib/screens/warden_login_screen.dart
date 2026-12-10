@@ -264,7 +264,12 @@ class _WardenLoginScreenState
                         ).bottom >
                         0;
 
-                return Padding(
+                // Round 22: the page scrolls (like the Guardian login) so the
+                // keyboard never covers the field or the Login button.
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const BouncingScrollPhysics(),
                   padding:
                       const EdgeInsets.fromLTRB(
                     18,
@@ -307,8 +312,7 @@ class _WardenLoginScreenState
                       // LOGIN CARD
                       // =======================================================
 
-                      Expanded(
-                        child: Align(
+                      Align(
                           alignment:
                               Alignment.topCenter,
                           child:
@@ -341,7 +345,6 @@ class _WardenLoginScreenState
                                   _buildLoginCard(),
                             ),
                           ),
-                        ),
                       ),
                     ],
                   ),

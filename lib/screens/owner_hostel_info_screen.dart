@@ -101,7 +101,9 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
 
   /// Pakistani cities for the drop-down. Only Islamabad has a sector list
   /// ([_cityAreas]); for the others the owner types the area.
-  static const List<String> _availableCities = _pakistanCities;
+  // Round 22: StayBuddy only lists Islamabad hostels for now, so the city is
+  // fixed (no drop-down). _pakistanCities stays for when more cities open.
+  static const List<String> _availableCities = ['Islamabad'];
 
   static const List<String> _pakistanCities = [
     'Abbottabad',
@@ -468,7 +470,8 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
                               ),
                             );
                           },
-                          child: _buildHostelCard(),
+                          // Round 22: card centred on wide screens.
+                          child: Center(child: _buildHostelCard()),
                         ),
 
                         const SizedBox(height: 20),
@@ -622,20 +625,7 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
 
           const SizedBox(height: 7),
 
-          _selectionField(
-            value: _selectedCity,
-            hint: 'Choose city',
-            icon: Icons.location_city_outlined,
-            items: _availableCities,
-            onChanged: (city) {
-              setState(() {
-                _selectedCity = city;
-                _selectedArea = null;
-                _cityCtrl.text = city ?? '';
-                _error = null;
-              });
-            },
-          ),
+          _fixedCityField(),
 
           const SizedBox(height: 14),
 
@@ -933,6 +923,35 @@ class _OwnerHostelInfoScreenState extends State<OwnerHostelInfoScreen>
   // ===========================================================================
   // INPUT FIELD
   // ===========================================================================
+
+  /// The city is always Islamabad for now: shown like the other fields,
+  /// without a drop-down.
+  Widget _fixedCityField() {
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F9F7),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFFD8E0DD), width: 0.8),
+      ),
+      child: Row(
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 15),
+            child: Icon(Icons.location_city_outlined, size: 19, color: Color(0xFF176B6D)),
+          ),
+          Text(
+            'Islamabad',
+            style: GoogleFonts.dmSans(
+              color: const Color(0xFF062F32),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _selectionField({
     required String? value,

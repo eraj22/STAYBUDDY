@@ -133,8 +133,7 @@ class _StudentComplaintDetailScreenState extends State<StudentComplaintDetailScr
                       Text('${c['hostel_name'] ?? ''}${c['room_number'] != null ? ' • Room ${c['room_number']}' : ''}', style: GoogleFonts.dmSans(color: FX.sub)),
                       const SizedBox(height: 8),
                       Wrap(spacing: 6, runSpacing: 6, children: [
-                        StatusChip('${c['severity'] ?? 'medium'} severity', color: statusColor(c['severity']?.toString())),
-                        if (c['priority'] != null) StatusChip('${c['priority']} priority', color: statusColor(c['priority']?.toString())),
+                        // Round 22: AI severity / priority tags are not shown.
                         if (escalated) StatusChip('Escalated to owner', color: FX.purple),
                         if ((asInt(c['reopen_count']) ?? 0) > 0) const StatusChip('Reopened', color: FX.orange),
                       ]),

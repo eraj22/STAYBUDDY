@@ -4673,7 +4673,9 @@ app.get("/api/parent/children/:studentId/overview", requireAuth, requireRole("pa
              LEFT JOIN LATERAL (SELECT corrected_direction,corrected_occurred_at FROM attendance_corrections ac
                WHERE ac.attendance_event_id=e.id ORDER BY ac.created_at DESC,ac.id DESC LIMIT 1) c ON true
             WHERE e.student_user_id=$1) effective
-         WHERE (occurred_at AT TIME ZONE 'Asia/Karachi')::date=(NOW() AT TIME ZONE 'Asia/Karachi')::date
+         -- Round 22: the newest scan decides inside/outside, even if it was
+         -- yesterday (a student who left last night is still outside).
+         WHERE occurred_at <= NOW() + INTERVAL '5 minutes'
          ORDER BY occurred_at DESC,id DESC LIMIT 1`,
         [studentId],
       ),

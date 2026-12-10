@@ -418,8 +418,13 @@ function personalActionSuggestions(user, plan, message, liveContext) {
     if (/\b(chat|message|talk|text)\b.*\b(child|son|daughter)\b|\b(child|son|daughter)\b.*\b(chat|message)\b/i.test(text)) actions.push(nav("parent_chat_child", "Chat with my child"));
     if (/\bnotifications?\b/i.test(text)) actions.push(nav("parent_notifications", "Open notifications"));
     if (/\bmy profile\b|\bopen (?:the )?profile\b|\bprofile (?:page|settings)\b/i.test(text)) actions.push(nav("parent_profile", "Open my profile"));
-    if (/\b(rent|fees?|dues|payments?)\b/i.test(text) && plan.intent !== "fees") actions.push(nav("parent_fees", "View rent records"));
-    if (/\b(attendance|present|absent|check[- ]?in)\b/i.test(text) && plan.intent !== "attendance") actions.push(nav("parent_attendance", "Open attendance"));
+    // Round 22: "open / show ..." (also Urdu) always offers the page, so the
+    // voice assistant can open it after speaking the answer.
+    const openCommand = /\b(open|show|go to|take me|display)\b|kholo|dikhao|کھول|دکھا/i.test(text);
+    if (/\b(rent|fees?|dues|payments?)\b|کرای|فیس/i.test(text) && (plan.intent !== "fees" || openCommand)) actions.push(nav("parent_fees", "View rent records"));
+    if (/\b(attendance|present|absent|check[- ]?in)\b|حاضری/i.test(text) && (plan.intent !== "attendance" || openCommand)) actions.push(nav("parent_attendance", "Open attendance"));
+    if (/اعلان|نوٹس/.test(text) && !actions.some(a => a.target === "parent_announcements")) actions.push(nav("parent_announcements", "Open announcements"));
+    if (/لوکیشن|مقام|کہاں ہے/.test(text) && !actions.some(a => a.target === "parent_location")) actions.push(nav("parent_location", "Open child location"));
   }
   if (user.role === "parent" && /\b(notify|alert|watch)\b.*\b(return(?:s|ed|ing)?|back)\b|\b(return(?:s|ed|ing)?|back)\b.*\b(notify|alert|watch)\b/i.test(text)) {
     const children = liveContext.find(item => item.type === "linked_children")?.records || [];

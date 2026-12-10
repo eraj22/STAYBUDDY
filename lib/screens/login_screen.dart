@@ -172,12 +172,17 @@ class _LoginScreenState extends State<LoginScreen>
           cardRadius: 32,
           child: Stack(
             children: [
+              // Round 22: like the Guardian login, the page scrolls and the big
+              // greeting steps aside while the keyboard is open, so the field
+              // being typed in and the Login button stay visible.
               SafeArea(
-                child: Column(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Top greeting
-                    Padding(
+                    if (MediaQuery.viewInsetsOf(context).bottom == 0) Padding(
                       padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,7 +241,7 @@ class _LoginScreenState extends State<LoginScreen>
 
                     // Keep the login card directly below the welcome copy instead
                     // of pushing it down to the bottom of the phone frame.
-                    const SizedBox(height: 28),
+                    SizedBox(height: MediaQuery.viewInsetsOf(context).bottom == 0 ? 28 : 12),
 
                     // Keep the login form compact in the desktop preview.
                     Center(
@@ -407,6 +412,7 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
               if (_showResetForm) _resetPasswordPanel(),

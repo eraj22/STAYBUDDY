@@ -796,16 +796,8 @@ class _WardenComplaintsScreenState extends State<WardenComplaintsScreen> {
                 _statusChip(status),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: [
-                _tinyChip('${complaint['category'] ?? 'Other'}'),
-                _tinyChip(complaint['subcategory']?.toString() ?? 'General'),
-                _tinyChip(complaint['priority']?.toString() ?? 'Medium'),
-              ],
-            ),
+            // Round 22: category / type / priority tags are for the AI
+            // complaint analysis only and are no longer shown on the card.
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -2094,9 +2086,15 @@ class _WardenAttendanceScreenState extends State<WardenAttendanceScreen> {
                   color: Colors.white70,
                 ),
         ),
-        child: Text(
-          '${from ? 'From' : 'To'} ${_clockLabel(value, from ? '12:00 AM' : '11:59 PM')}',
-          style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '${from ? 'From' : 'To'} ${_clockLabel(value, from ? '12:00 AM' : '11:59 PM')}',
+            maxLines: 1,
+            softWrap: false,
+            style: GoogleFonts.dmSans(color: Colors.white, fontSize: 10),
+          ),
         ),
       ),
     );

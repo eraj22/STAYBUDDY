@@ -36,9 +36,9 @@ class DiscoverHostelHomePage extends StatelessWidget {
                           .reduce((a, b) => a < b ? a : b);
                       // Round 19c (web): same logo size, sitting at the bottom of
                       // its area so it is close to the text below it.
-                      final web = ResponsiveShell.isWebPreview(context);
-                      return Align(
-                          alignment: web ? Alignment.bottomCenter : Alignment.center,
+                                            return Align(
+                          // Round 22: phones too keep the logo low, close to the text below.
+                          alignment: Alignment.bottomCenter,
                           child: Container(
                             width: side,
                             height: side,
@@ -73,11 +73,11 @@ class DiscoverHostelHomePage extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 25),
                     child: Transform.translate(
-                      offset: Offset(0, ResponsiveShell.isWebPreview(context) ? 0 : -46),
+                      offset: Offset.zero,
                       child: Column(
-                        mainAxisAlignment: ResponsiveShell.isWebPreview(context) ? MainAxisAlignment.start : MainAxisAlignment.center,
+                        mainAxisAlignment: MainAxisAlignment.start,
                         children: [
-                          if (ResponsiveShell.isWebPreview(context)) const SizedBox(height: 28),
+                          const SizedBox(height: 28),
                           Text(
                             "Want to discover best hostels?",
                             textAlign: TextAlign.center,

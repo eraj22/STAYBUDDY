@@ -1489,7 +1489,12 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
               colors: [_darkTeal, _deepTeal, Color(0xFF052C2F)],
             ),
           ),
+          // Round 22: on wide screens the review is centred at the same width
+          // as the other sign-up steps instead of filling the whole window.
           child: SafeArea(
+            child: Center(
+            child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1514,6 +1519,8 @@ class _OwnerStepReviewState extends State<OwnerStepReview>
                   ),
                 ),
               ],
+            ),
+            ),
             ),
           ),
         ),

@@ -142,8 +142,9 @@ class _SignupScreenState extends State<SignupScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top header
-                Padding(
+                // Top header. Round 22: steps aside while the keyboard is open
+                // (like the Guardian login) so the form gets the room.
+                if (MediaQuery.viewInsetsOf(context).bottom == 0) Padding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +189,7 @@ class _SignupScreenState extends State<SignupScreen>
                 ),
 
                 // Keep the form card directly below the welcome message.
-                const SizedBox(height: 28),
+                SizedBox(height: MediaQuery.viewInsetsOf(context).bottom == 0 ? 28 : 10),
 
                 // Round 18: the form sits below the headline, centred, and
                 // scrolls inside the remaining space instead of overlapping it.
@@ -225,6 +226,7 @@ class _SignupScreenState extends State<SignupScreen>
                           ),
                         ),
                         child: SingleChildScrollView(
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

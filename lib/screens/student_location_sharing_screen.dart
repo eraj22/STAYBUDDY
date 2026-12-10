@@ -1,3 +1,4 @@
+import '../services/live_location_sender.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -38,7 +39,10 @@ class _StudentLocationSharingScreenState
 
   @override
   void dispose() {
+    // Round 22: leaving this screen no longer stops sharing; the app-wide
+    // LiveLocationSender keeps sending until the student stops it.
     _positionSubscription?.cancel();
+    if (LiveLocationSender.instance.onSent == _onSent) LiveLocationSender.instance.onSent = null;
     super.dispose();
   }
 
@@ -96,15 +100,18 @@ class _StudentLocationSharingScreenState
     }
   }
 
+  void _onSent(DateTime _) {
+    if (mounted) setState(() => _message = 'Last location sent just now.');
+  }
+
   Future<void> _startPositionUpdates() async {
     await _positionSubscription?.cancel();
-    if (_sessionId == null) return;
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 25,
-      ),
-    ).listen((position) => _sendPosition(position));
+    _positionSubscription = null;
+    final sessionId = _sessionId;
+    if (sessionId == null) return;
+    LiveLocationSender.instance.onSent = _onSent;
+    // Expiry is enforced by the server: once it ends, the sender stops itself.
+    await LiveLocationSender.instance.start(sessionId);
   }
 
   Future<void> _sendCurrentLocation() async {
@@ -134,6 +141,7 @@ class _StudentLocationSharingScreenState
     setState(() => _saving = true);
     try {
       await Api().revokeStudentLocationSharing(sessionId);
+      await LiveLocationSender.instance.stop();
       await _positionSubscription?.cancel();
       _positionSubscription = null;
       if (mounted) {

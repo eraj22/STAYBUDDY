@@ -1,7 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:speech_to_text/speech_to_text.dart' as speech_to_text;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api.dart';
@@ -33,7 +32,23 @@ class ParentDashboardScreen extends StatefulWidget {
   State<ParentDashboardScreen> createState() => _ParentDashboardScreenState();
 }
 
-class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
+class _ParentDashboardScreenState extends State<ParentDashboardScreen> with WidgetsBindingObserver {
+  // Round 22: the IN/OUT card refreshes every 30 s and when the app comes back
+  // to the front, so a new gate scan shows up without reopening the app.
+  Timer? _statusRefresh;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadLinkedChild();
+  }
+
+  @override
+  void dispose() {
+    _statusRefresh?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   final GlobalKey<NavigatorState> _parentNavigatorKey =
       GlobalKey<NavigatorState>();
 
@@ -54,8 +69,13 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadLinkedChild();
     _loadUnread();
+    _statusRefresh = Timer.periodic(const Duration(seconds: 30), (_) {
+      _loadLinkedChild();
+      _loadUnread();
+    });
     ParentPushNotifications.instance.initialize().catchError((_) {});
   }
 
@@ -167,8 +187,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
       _todayAttendance?['direction']?.toString().toLowerCase() ?? '';
   bool get _hasAttendanceScan => _attendanceDirection == 'in' || _attendanceDirection == 'out';
   bool get _isInsideHostel => _attendanceDirection == 'in';
-
-  String? _voiceSessionId;
 
   /// Screens the assistant's "open" buttons can lead to from the parent portal.
   Widget? _parentScreenFor(String? target) => switch (target) {
@@ -383,16 +401,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                               'Guardian Services',
                               'Stay connected to your child’s hostel life',
                               actions: [
-                                _dashboardAction(
-                                  icon: Icons.mic_none_rounded,
-                                  tooltip: 'Ask or give a command by voice',
-                                  // Round 18: the voice assistant has its own panel.
-                                  // It uses the same assistant as the chatbot (same
-                                  // answers and confirm-first actions) but never
-                                  // opens the chatbot screen.
-                                  onTap: _startVoiceCommandPanel,
-                                ),
-                                const SizedBox(width: 8),
+                                // Round 22: voice assistant removed from the
+                                // guardian portal; the chatbot stays.
                                 _dashboardAction(
                                   icon: Icons.smart_toy_outlined,
                                   tooltip: 'Ask about your child',
@@ -498,570 +508,6 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     );
   }
 
-  // ignore: unused_element
-  Future<void> _startVoiceCommand() async {
-    final speech = speech_to_text.SpeechToText();
-    final tts = FlutterTts();
-    String transcript = '';
-    bool handled = false;
-
-    Widget? screenRequested(String value) {
-      final text = value.toLowerCase();
-      if (RegExp(r'(live location|open location|location open)').hasMatch(text)) return const ParentLocationScreen();
-      if (RegExp(r'(attendance|attendence).*(open|show)|open (the )?(attendance|attendence)').hasMatch(text)) return const ParentAttendanceScreen();
-      if (RegExp(r'(rent|fees).*(open|show)|open (the )?(rent|fees)').hasMatch(text)) return const ParentFeesScreen();
-      if (RegExp(r'(child details).*(open|show)|open (the )?child details').hasMatch(text)) return const ParentChildDetailsScreen();
-      if (RegExp(r'(announcements|hostel notices).*(open|show)|open (the )?(announcements|hostel notices)').hasMatch(text)) return const ParentAnnouncementsScreen();
-      if (RegExp(r'(emergency alerts).*(open|show)|open (the )?emergency alerts').hasMatch(text)) return const ParentEmergencyScreen();
-      if (RegExp(r'(chat with (the )?warden).*(open|show)|open (the )?chat with (the )?warden').hasMatch(text)) return const ParentWardenChatScreen();
-      if (RegExp(r'(chat with (my )?child).*(open|show)|open (the )?chat with (my )?child').hasMatch(text)) return const ParentChildChatScreen();
-      if (RegExp(r'(notifications).*(open|show)|open (the )?notifications').hasMatch(text)) return const ParentNotificationsScreen();
-      if (RegExp(r'(profile).*(open|show)|open (the )?profile').hasMatch(text)) return const ParentProfileScreen();
-      return null;
-    }
-
-    final available = await speech.initialize();
-    if (!mounted) return;
-    if (!available) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Allow microphone access to use voice commands.')));
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Listening… say “Open attendance” or “Open live location.”')));
-    await speech.listen(
-      localeId: 'en_US',
-      listenFor: const Duration(seconds: 8),
-      pauseFor: const Duration(seconds: 2),
-      onResult: (result) async {
-        transcript = result.recognizedWords;
-        if (!result.finalResult || handled || transcript.trim().isEmpty) return;
-        handled = true;
-        await speech.stop();
-        final destination = screenRequested(transcript);
-        if (!mounted) return;
-        if (destination != null) {
-          _openScreen(destination);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('I didn’t recognise that screen. Try “Open attendance” or “Open rent.”')));
-          await tts.setLanguage('en-US');
-          await tts.speak('I didn’t recognise that screen. Please say open attendance, open rent, or open live location.');
-        }
-      },
-    );
-  }
-
-  Future<void> _startVoiceCommandPanel() async {
-    final speech = speech_to_text.SpeechToText();
-    final tts = FlutterTts();
-    String transcript = '';
-    String answer = '';
-    String speechNotice = '';
-    bool listening = false;
-    bool loadingAnswer = false;
-    bool commandSubmitted = false;
-    bool speaking = false;
-    bool autoListenStarted = false;
-    List<Map<String, dynamic>> voiceActions = [];
-    StateSetter? updateSheet;
-    // Round 20: the parent picks English or Urdu; listening, the reply and the spoken
-    // answer all use that language.
-    String voiceLang = 'en';
-
-    Widget? screenRequested(String value) {
-      final text = value.toLowerCase();
-      if (RegExp(r'(live location|location (open|open karo)|open location)').hasMatch(text)) {
-        return const ParentLocationScreen();
-      }
-      if (RegExp(r'(attendance.*(open|open karo)|open attendance)').hasMatch(text)) {
-        return const ParentAttendanceScreen();
-      }
-      if (RegExp(r'((rent|fees).*(open|open karo)|open (rent|fees))').hasMatch(text)) {
-        return const ParentFeesScreen();
-      }
-      if (RegExp(r'(child details.*(open|open karo)|open child details)').hasMatch(text)) {
-        return const ParentChildDetailsScreen();
-      }
-      if (RegExp(r'(announcements.*(open|open karo)|open announcements)').hasMatch(text)) {
-        return const ParentAnnouncementsScreen();
-      }
-      if (RegExp(r'(emergency alerts.*(open|open karo)|open emergency alerts)').hasMatch(text)) {
-        return const ParentEmergencyScreen();
-      }
-      if (RegExp(r'(chat with warden.*(open|open karo)|open chat with warden)').hasMatch(text)) {
-        return const ParentWardenChatScreen();
-      }
-      if (RegExp(r'(chat with child.*(open|open karo)|open chat with child)').hasMatch(text)) {
-        return const ParentChildChatScreen();
-      }
-      return null;
-    }
-
-    Future<void> speakAnswer() async {
-      if (answer.isEmpty) return;
-      try {
-        await tts.stop();
-        await tts.awaitSpeakCompletion(true);
-        final urdu = RegExp(r'[\u0600-\u06FF]').hasMatch(answer);
-        await tts.setLanguage(urdu ? 'ur-PK' : 'en-US');
-        await tts.setSpeechRate(.46);
-        if (updateSheet != null) updateSheet!(() => speaking = true);
-        final result = await tts.speak(answer);
-        if (result == 0 && updateSheet != null) {
-          updateSheet!(() {
-            speaking = false;
-            speechNotice = 'Speech is unavailable on this device.';
-          });
-        }
-      } catch (_) {
-        if (updateSheet != null) {
-          updateSheet!(() {
-            speaking = false;
-            speechNotice = 'Could not play audio. Check your device sound settings.';
-          });
-        }
-      }
-    }
-
-    Future<void> submitTranscript() async {
-      final spokenText = transcript.trim();
-      if (spokenText.isEmpty || updateSheet == null || commandSubmitted) return;
-      commandSubmitted = true;
-      final requestedScreen = screenRequested(spokenText);
-      if (requestedScreen != null) {
-        updateSheet!(() {
-          listening = false;
-          loadingAnswer = false;
-        });
-        await speech.stop();
-        if (context.mounted) {
-          Navigator.of(context).pop();
-          _openScreen(requestedScreen);
-        }
-        return;
-      }
-      updateSheet!(() {
-        listening = false;
-        loadingAnswer = true;
-        answer = '';
-        speechNotice = '';
-      });
-      try {
-        // Same assistant as the chatbot, in a private "Voice assistant" chat.
-        _voiceSessionId ??= (Map<String, dynamic>.from(
-                (await Api().createChatSession(title: 'Voice assistant'))['session'] as Map? ?? const {}))['id']
-            ?.toString();
-        final result = await Api().sendChatMessage(sessionId: _voiceSessionId!, message: spokenText, language: voiceLang);
-        final assistant = Map<String, dynamic>.from(result['assistant_message'] as Map? ?? const {});
-        final meta = result['metadata'] is Map
-            ? Map<String, dynamic>.from(result['metadata'] as Map)
-            : assistant['metadata'] is Map ? Map<String, dynamic>.from(assistant['metadata'] as Map) : <String, dynamic>{};
-        final actions = (meta['actions'] ?? result['actions']) as List? ?? const [];
-        if (updateSheet != null) {
-          updateSheet!(() {
-            answer = _plainAnswer(assistant['content']?.toString() ?? 'I could not find an answer for that question.');
-            voiceActions = actions
-                .whereType<Map>()
-                .map((a) => Map<String, dynamic>.from(a))
-                .where((a) => a['type'] == 'api' || a['type'] == 'call' || _parentScreenFor(a['target']?.toString()) != null)
-                .take(4)
-                .toList();
-            loadingAnswer = false;
-          });
-          if (answer.isNotEmpty) await speakAnswer();
-        }
-      } catch (error) {
-        if (updateSheet != null) {
-          updateSheet!(() {
-            answer = 'I could not answer that right now. Please try again.';
-            loadingAnswer = false;
-          });
-        }
-      }
-    }
-
-    Future<void> runVoiceAction(BuildContext sheetContext, Map<String, dynamic> action) async {
-      // Round 20: "call my child / the warden" by voice opens the phone dialer.
-      if (action['type'] == 'call') {
-        final phone = (action['phone'] ?? '').toString().replaceAll(RegExp(r'[^0-9+]'), '');
-        if (phone.isNotEmpty) await launchUrl(Uri.parse('tel:$phone'));
-        return;
-      }
-      if (action['type'] != 'api') {
-        final screen = _parentScreenFor(action['target']?.toString());
-        if (screen == null) return;
-        Navigator.of(sheetContext).pop();
-        _openScreen(screen);
-        return;
-      }
-      final body = action['body'] is Map ? Map<String, dynamic>.from(action['body'] as Map) : <String, dynamic>{};
-      final prefill = action['prefill'] is Map ? Map<String, dynamic>.from(action['prefill'] as Map) : const <String, dynamic>{};
-      for (final field in List<String>.from(action['required_fields'] as List? ?? const [])) {
-        final controller = TextEditingController(text: prefill[field]?.toString() ?? '');
-        final value = await showDialog<String>(
-          context: sheetContext,
-          builder: (dialogContext) => AlertDialog(
-            title: Text('Enter ${field.replaceAll('_', ' ')}'),
-            content: TextField(controller: controller, autofocus: true, maxLines: 3,
-                style: const TextStyle(color: Colors.black87)),
-            actionsAlignment: MainAxisAlignment.spaceBetween,
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Continue')),
-            ],
-          ),
-        );
-        if (value == null || value.isEmpty) return;
-        body[field] = value;
-      }
-      final label = action['label']?.toString() ?? 'do this';
-      final confirmed = await showDialog<bool>(
-        context: sheetContext,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Please confirm'),
-          content: Text('Do you want me to ${label.isEmpty ? label : label[0].toLowerCase() + label.substring(1)}?'),
-          actionsAlignment: MainAxisAlignment.spaceBetween,
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm')),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
-      try {
-        await Api().executeAssistantAction({...action, 'body': body});
-        if (updateSheet != null) {
-          updateSheet!(() {
-            answer = action['success_message']?.toString() ?? 'Done.';
-            voiceActions = [];
-          });
-          await speakAnswer();
-        }
-      } catch (error) {
-        if (updateSheet != null) {
-          updateSheet!(() => answer = 'That could not be done: ${error.toString().replaceFirst('Exception: ', '')}');
-        }
-      }
-    }
-
-    final available = await speech.initialize(
-      onStatus: (status) {
-        if (status != 'done' && status != 'notListening') return;
-        if (updateSheet == null) return;
-        updateSheet!(() => listening = false);
-        if (transcript.trim().isNotEmpty) submitTranscript();
-      },
-      onError: (error) {
-        if (updateSheet == null) return;
-        updateSheet!(() {
-          listening = false;
-          loadingAnswer = false;
-          answer = 'Your speech could not be recognised. Check microphone permission and try again.';
-        });
-      },
-    );
-    if (!mounted) return;
-    if (!available) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Microphone or speech recognition is unavailable. Please allow microphone access and try again.',
-            style: GoogleFonts.dmSans(),
-          ),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: darkTeal,
-        ),
-      );
-      return;
-    }
-
-    Future<void> beginListening() async {
-      if (updateSheet == null) return;
-      updateSheet!(() {
-        listening = true;
-        transcript = '';
-        voiceActions = [];
-        answer = '';
-        speechNotice = '';
-        commandSubmitted = false;
-      });
-      try {
-        await speech.listen(
-          localeId: voiceLang == 'ur' ? 'ur_PK' : 'en_US',
-          listenFor: const Duration(seconds: 20),
-          pauseFor: const Duration(seconds: 3),
-          onResult: (result) {
-            if (updateSheet == null) return;
-            updateSheet!(() {
-              transcript = result.recognizedWords;
-              listening = !result.finalResult;
-            });
-            if (result.finalResult) submitTranscript();
-          },
-          onSoundLevelChange: (_) {},
-        );
-      } catch (_) {
-        if (updateSheet == null) return;
-        updateSheet!(() {
-          listening = false;
-          answer = 'Speech recognition is unavailable in this browser. Please check microphone permission and try again.';
-        });
-      }
-    }
-
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          updateSheet = setSheetState;
-          if (!autoListenStarted) {
-            autoListenStarted = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (sheetContext.mounted) beginListening();
-            });
-          }
-          return SafeArea(
-            child: Container(
-              margin: const EdgeInsets.all(12),
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              decoration: BoxDecoration(
-                color: const Color(0xFF063E40),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: mint.withOpacity(.22)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 52,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: teal.withOpacity(.20),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          listening ? Icons.graphic_eq_rounded : Icons.mic_none_rounded,
-                          color: mint,
-                        ),
-                      ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 96),
-                        child: Center(
-                          child: Text(
-                            'Ask about your child',
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            style: GoogleFonts.dmSans(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'en', label: Text('English')),
-                        ButtonSegment(value: 'ur', label: Text('اردو')),
-                      ],
-                      selected: {voiceLang},
-                      showSelectedIcon: false,
-                      style: ButtonStyle(
-                        foregroundColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? darkTeal : Colors.white),
-                        backgroundColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? mint : Colors.transparent),
-                        side: WidgetStatePropertyAll(BorderSide(color: mint.withOpacity(.6))),
-                      ),
-                      onSelectionChanged: (value) async {
-                        await speech.stop();
-                        setSheetState(() {
-                          voiceLang = value.first;
-                          listening = false;
-                          transcript = '';
-                          answer = '';
-                          voiceActions = [];
-                        });
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Center(
-                    child: InkWell(
-                      onTap: listening
-                          ? () async {
-                              await speech.stop();
-                              if (transcript.trim().isNotEmpty) submitTranscript();
-                            }
-                          : beginListening,
-                      borderRadius: BorderRadius.circular(42),
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: listening ? red : teal,
-                          border: Border.all(color: mint.withOpacity(.65), width: 2),
-                        ),
-                        child: Icon(
-                          listening ? Icons.stop_rounded : Icons.mic_rounded,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Center(
-                    child: Text(
-                      listening
-                          ? 'Listening… tap to stop'
-                          : (speaking ? 'Speaking answer…' : 'Ready to listen'),
-                      style: GoogleFonts.dmSans(
-                        color: mint,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (transcript.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'You said',
-                        style: GoogleFonts.dmSans(
-                          color: Colors.white60,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Align(
-                      alignment: RegExp(r'[\u0600-\u06FF]').hasMatch(transcript)
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Text(
-                        transcript,
-                        textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(transcript)
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
-                        textAlign: RegExp(r'[\u0600-\u06FF]').hasMatch(transcript)
-                            ? TextAlign.right
-                            : TextAlign.left,
-                        style: GoogleFonts.dmSans(
-                          color: Colors.white,
-                          fontSize: 13,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (loadingAnswer) ...[
-                    const SizedBox(height: 18),
-                    const Center(child: CircularProgressIndicator(color: mint)),
-                  ],
-                  if (answer.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(.24),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            answer,
-                            textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(answer)
-                                ? TextDirection.rtl
-                                : TextDirection.ltr,
-                            textAlign: RegExp(r'[\u0600-\u06FF]').hasMatch(answer)
-                                ? TextAlign.right
-                                : TextAlign.left,
-                            style: GoogleFonts.dmSans(
-                              color: Colors.white,
-                              fontSize: 12,
-                              height: 1.45,
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: IconButton(
-                              tooltip: 'Listen to answer',
-                              onPressed: speakAnswer,
-                              icon: const Icon(
-                                Icons.volume_up_rounded,
-                                color: mint,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (voiceActions.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final action in voiceActions)
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: action['type'] == 'api' ? mint : action['type'] == 'call' ? teal : Colors.white.withOpacity(.14),
-                              foregroundColor: action['type'] == 'api' ? darkTeal : Colors.white,
-                            ),
-                            onPressed: () => runVoiceAction(context, action),
-                            icon: Icon(action['type'] == 'api' ? Icons.check_circle_outline_rounded : action['type'] == 'call' ? Icons.call_rounded : Icons.open_in_new_rounded, size: 16),
-                            label: Text(action['label']?.toString() ?? 'Open', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700)),
-                          ),
-                      ],
-                    ),
-                  ],
-                  if (speechNotice.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(speechNotice, textAlign: TextAlign.center,
-                      style: GoogleFonts.dmSans(color: Colors.white70, fontSize: 11)),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    await speech.stop();
-    await tts.stop();
-  }
-
   Widget _dashboardAction({
     required IconData icon,
     required String tooltip,
@@ -1114,11 +560,20 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   // =========================================================
 
   Widget _buildChildCard() {
+    final scanAt = DateTime.tryParse('${_todayAttendance?['occurred_at'] ?? ''}')?.toLocal();
+    String since = '';
+    if (scanAt != null) {
+      final now = DateTime.now();
+      final h = scanAt.hour % 12 == 0 ? 12 : scanAt.hour % 12;
+      final time = '$h:${scanAt.minute.toString().padLeft(2, '0')} ${scanAt.hour >= 12 ? 'PM' : 'AM'}';
+      final sameDay = scanAt.year == now.year && scanAt.month == now.month && scanAt.day == now.day;
+      since = sameDay ? ' since $time' : ' since ${scanAt.day}/${scanAt.month} $time';
+    }
     final attendanceLabel = !_hasAttendanceScan
-        ? 'No attendance scan today'
+        ? 'No attendance scan yet'
         : _isInsideHostel
-        ? 'Currently inside hostel'
-        : 'Currently outside hostel';
+        ? 'Currently inside hostel$since'
+        : 'Currently outside hostel$since';
     final attendanceBadge = !_hasAttendanceScan
         ? 'NO SCAN'
         : _isInsideHostel
