@@ -7,8 +7,9 @@ const crypto = require("node:crypto");
 
 const RELATIONS = ["father", "mother", "guardian", "brother", "sister", "uncle", "aunt", "grandparent", "other"];
 
-function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification }) {
+function registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification, tablesReady }) {
   const ready = (async () => {
+    await tablesReady; // parent_profiles is created at start-up on a new database
     await pool.query("ALTER TABLE parent_student_links ADD COLUMN IF NOT EXISTS relation VARCHAR(40)");
     await pool.query("ALTER TABLE parent_student_links ADD COLUMN IF NOT EXISTS is_primary BOOLEAN NOT NULL DEFAULT false");
     await pool.query("ALTER TABLE parent_profiles ADD COLUMN IF NOT EXISTS city VARCHAR(80)");

@@ -1,11 +1,11 @@
 {
-    "name": "staybuddy_student",
-    "short_name": "staybuddy_student",
+    "name": "StayBuddy",
+    "short_name": "StayBuddy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B7C80",
+    "theme_color": "#0B7C80",
+    "description": "Find, book and live in student hostels in Islamabad.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

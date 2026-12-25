@@ -5,7 +5,7 @@ const { runDueJobs, enqueueRecurringJobs } = require("../operational_job_worker"
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 async function main() {
-  const pool = new Pool({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
+  const pool = new Pool(process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : undefined } : { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
   try {
     await enqueueRecurringJobs(pool);
     const results = await runDueJobs(pool, { limit: Number(process.env.OPERATIONAL_JOB_LIMIT || 25) });

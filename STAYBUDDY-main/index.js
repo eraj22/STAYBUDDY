@@ -16,7 +16,7 @@ const { Pool } = require("pg");
 // previous day when converted to UTC (Pakistan is UTC+5).
 require("pg").types.setTypeParser(1082, (value) => value);
 const nodemailer = require("nodemailer");
-const { applicationDefault, getApps, initializeApp } = require("firebase-admin/app");
+const { applicationDefault, cert, getApps, initializeApp } = require("firebase-admin/app");
 const { getMessaging } = require("firebase-admin/messaging");
 const { registerAttendanceRoutes } = require("./attendance_routes");
 const { registerEmergencyRoutes } = require("./emergency_routes");
@@ -33,6 +33,8 @@ const { registerStudentCompletionRoutes } = require("./student_completion_routes
 const { registerWardenCompletionRoutes } = require("./warden_completion_routes");
 const { registerParentCompletionRoutes } = require("./parent_completion_routes");
 const { registerGuardianRoutes } = require("./guardian_routes");
+const { registerHostelMedia } = require("./hostel_media");
+const { startBackgroundJobs } = require("./background_jobs");
 const { registerBookingDocumentRoutes } = require("./booking_document_routes");
 const { registerAiRecommendRoutes } = require("./ai_recommend_routes");
 const { registerRagChatRoutes } = require("./rag_chat_routes");
@@ -45,8 +47,12 @@ const { analyzeCsvComplaint } = require("./complaint_csv_model");
 
 let firebaseMessaging = null;
 try {
-  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-    const firebaseApp = getApps()[0] || initializeApp({ credential: applicationDefault() });
+  // Hosts without a file system for secrets (Railway) hold the whole service
+  // account JSON in FIREBASE_SERVICE_ACCOUNT_JSON instead of a file path.
+  const serviceAccountJson = String(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim();
+  if (serviceAccountJson || process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    const credential = serviceAccountJson ? cert(JSON.parse(serviceAccountJson)) : applicationDefault();
+    const firebaseApp = getApps()[0] || initializeApp({ credential });
     if (firebaseApp) {
       firebaseMessaging = getMessaging(firebaseApp);
     }
@@ -54,7 +60,7 @@ try {
       console.log("Firebase push notifications ready");
     }
   } else {
-    console.warn("Firebase push notifications are disabled: GOOGLE_APPLICATION_CREDENTIALS is not set");
+    console.warn("Firebase push notifications are disabled: set FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS");
   }
 } catch (error) {
   console.error("Firebase push initialization failed:", error.message);
@@ -70,6 +76,10 @@ const {
 } = require("./recommender");
 
 const app = express();
+app.disable("x-powered-by");
+// The host's proxy sits in front of the API. Without this every visitor has the
+// proxy's address, so all users would share one request limit.
+app.set("trust proxy", 1);
 app.use(cors());
 app.post("/api/payments/webhook/stripe", express.raw({ type: "application/json" }), (_req, res) => {
   res.status(410).json({ error: "In-app payment processing is disabled; submit a payment receipt instead" });
@@ -97,6 +107,9 @@ const pool = new Pool(process.env.DATABASE_URL
 pool.on("connect", (client) => {
   client.query("SET search_path TO public");
 });
+
+// An idle connection dropped by the database must not stop the whole server.
+pool.on("error", (error) => console.error("Idle database connection error:", error.message));
 
 // Test DB connection on startup
 pool.connect((err, client, release) => {
@@ -1365,7 +1378,7 @@ function isValidInt(n) {
   return Number.isInteger(n) && n > 0;
 }
 function generateOtp() {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return crypto.randomInt(1000, 10000).toString();
 }
 function isValidDateInput(value) {
   return !Number.isNaN(Date.parse(value));
@@ -1502,20 +1515,37 @@ async function findSimilarRoomComplaints(client, { userId, hostelId, roomId, des
 }
 
 const sensitiveRequestBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of sensitiveRequestBuckets) if (bucket.resetAt <= now) sensitiveRequestBuckets.delete(key);
+}, 5 * 60 * 1000).unref();
 app.use((req, res, next) => {
+  const ownerCode = req.path === "/api/owner/send-otp" || req.path === "/api/owner/verify-otp";
   const sensitive = req.method === "POST" && (
-    req.path.startsWith("/api/auth/") || req.path.includes("/invitations") ||
+    req.path.startsWith("/api/auth/") || ownerCode || req.path.includes("/invitations") ||
     req.path.includes("/documents") || req.path.includes("/evidence") ||
     req.path.includes("/attachments") || req.path.includes("/receipt-submissions") ||
     req.path.includes("/favorite-shares") || req.path.includes("/attendance/qr")
   );
   if (!sensitive) return next();
-  const now = Date.now(); const windowMs = 15 * 60 * 1000; const maximum = 30;
-  const key = `${req.ip}:${req.path}`; const prior = sensitiveRequestBuckets.get(key);
-  const bucket = !prior || prior.resetAt <= now ? { count: 0, resetAt: now + windowMs } : prior;
-  bucket.count += 1; sensitiveRequestBuckets.set(key, bucket);
-  res.setHeader("RateLimit-Limit", maximum); res.setHeader("RateLimit-Remaining", Math.max(0, maximum - bucket.count));
-  if (bucket.count > maximum) return res.status(429).json({ error: "Too many sensitive requests; try again later" });
+  const now = Date.now(); const windowMs = 15 * 60 * 1000;
+  // A whole hostel often shares one Wi-Fi address, so the limit follows the
+  // signed-in user, or the email being typed, and not only the address.
+  const token = String(req.headers.authorization || "").replace("Bearer ", "").trim();
+  const signedIn = token ? verifyAuthToken(token) : null;
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase().slice(0, 254) : "";
+  const count = (key, maximum) => {
+    const prior = sensitiveRequestBuckets.get(key);
+    const bucket = !prior || prior.resetAt <= now ? { count: 0, resetAt: now + windowMs } : prior;
+    bucket.count += 1; sensitiveRequestBuckets.set(key, bucket);
+    return { left: Math.max(0, maximum - bucket.count), blocked: bucket.count > maximum };
+  };
+  const maximum = ownerCode ? 10 : 30;
+  const who = signedIn ? `user:${signedIn.id}` : email ? `email:${email}` : `ip:${req.ip}`;
+  const own = count(`${who}:${req.path}`, maximum);
+  const address = signedIn ? null : count(`address:${req.ip}:${req.path}`, 300);
+  res.setHeader("RateLimit-Limit", maximum); res.setHeader("RateLimit-Remaining", own.left);
+  if (own.blocked || address?.blocked) return res.status(429).json({ error: "Too many attempts. Please wait 15 minutes and try again." });
   next();
 });
 
@@ -1544,6 +1574,8 @@ async function studentGender(userId) {
     return gender === "male" || gender === "female" ? gender : null;
   } catch (_) { return null; }
 }
+registerHostelMedia({ app, pool });
+
 app.use(async (req, res, next) => {
   if (req.method !== "GET" || !/^\/api\/(hostels|student\/hostels|student\/recommendations)/.test(req.path)) return next();
   const token = String(req.headers.authorization || "").replace("Bearer ", "").trim();
@@ -1603,7 +1635,7 @@ registerComplaintRoutes({ app, pool, requireAuth, requireRole, isValidInt, owner
 registerStudentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, createNotification });
 registerWardenCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt, wardenHasHostel, createNotification });
 registerParentCompletionRoutes({ app, pool, requireAuth, requireRole, isValidInt });
-registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification });
+registerGuardianRoutes({ app, pool, requireAuth, requireRole, isValidInt, hashPassword, createNotification, tablesReady: operationalTablesReady });
 // Caste is no longer collected for roommate matching; clear any stored values.
 pool.query("UPDATE student_room_preferences SET caste_preference=NULL WHERE caste_preference IS NOT NULL").catch(() => {});
 // There is no admin role: a hostel is live as soon as its owner registers it.
@@ -2253,10 +2285,13 @@ app.post("/api/owner/send-otp", async (req, res) => {
     otpStore.set(cleanEmail, {
       otp,
       passwordHash,
+      wrongAttempts: 0,
       expiresAt: Date.now() + 10 * 60 * 1000,
     });
 
-    console.log(`OTP for ${cleanEmail}: ${otp}`);
+    // Sign-up codes are secrets: only a local development server prints them.
+    const localServer = process.env.NODE_ENV !== "production";
+    if (localServer) console.log(`OTP for ${cleanEmail}: ${otp}`);
 
     let emailDelivered = true;
     await transporter.sendMail({
@@ -2273,11 +2308,13 @@ app.post("/api/owner/send-otp", async (req, res) => {
         </div>
       `,
     }).catch((mailError) => {
-      // Keep registration usable when SMTP is unavailable: the code is
-      // printed in the backend console above.
       emailDelivered = false;
-      console.error("Owner OTP email failed (use the code printed above):", mailError.message);
+      console.error("Owner OTP email failed:", mailError.message);
     });
+    if (!emailDelivered && !localServer) {
+      otpStore.delete(cleanEmail);
+      return res.status(503).json({ error: "We could not send the verification email. Please try again in a few minutes." });
+    }
 
     return res.json({
       success: true,
@@ -2330,6 +2367,12 @@ app.post("/api/owner/verify-otp", async (req, res) => {
     }
 
     if (record.otp !== otp) {
+      // A 4-digit code can be guessed, so it stops working after 5 wrong tries.
+      record.wrongAttempts += 1;
+      if (record.wrongAttempts >= 5) {
+        otpStore.delete(cleanEmail);
+        return res.status(400).json({ error: "Too many wrong codes. Please request a new one." });
+      }
       return res.status(400).json({
         error: "Incorrect OTP. Please try again.",
       });
@@ -2398,41 +2441,8 @@ app.post("/api/owner/verify-otp", async (req, res) => {
   }
 });
 
-// POST /api/owner/login
-app.post("/api/owner/login", async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ error: "email is required" });
-
-    const result = await pool.query(
-      "SELECT id, full_name, email, city, is_verified FROM owners WHERE email=$1",
-      [email]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: "No owner account found with this email." });
-    }
-    if (!result.rows[0].is_verified) {
-      return res.status(403).json({ error: "Account not verified. Please complete OTP verification." });
-    }
-
-    res.json({ success: true, owner: result.rows[0] });
-  } catch (err) {
-    res.status(500).json({ error: "Login failed" });
-  }
-});
-
-// GET /api/owners (view all owners)
-app.get("/api/owners", async (req, res) => {
-  try {
-    const result = await pool.query(
-      "SELECT id, full_name, email, cnic, city, phone, is_verified, created_at FROM owners ORDER BY created_at DESC"
-    );
-    res.json(result.rows);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch owners" });
-  }
-});
+// /api/owner/login and /api/owners were removed: they returned owner details
+// (including CNIC and phone) without a login. Owners sign in with /api/auth/login.
 
 // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 //  EXISTING ROUTES
@@ -8293,11 +8303,14 @@ if (require.main === module) {
   server.on("close", () => {
     console.warn("Server listener closed.");
   });
+  const stopBackgroundJobs = process.env.RUN_BACKGROUND_JOBS === "true"
+    ? startBackgroundJobs(pool, { ready: operationalTablesReady }) : () => {};
   let shuttingDown = false;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.once(signal, () => {
       if (shuttingDown) return;
       shuttingDown = true;
+      stopBackgroundJobs();
       console.warn(`Received ${signal}; shutting down server.`);
       server.close(async () => {
         await pool.end();
@@ -8308,4 +8321,13 @@ if (require.main === module) {
   }
 }
 
-module.exports = { app, pool };
+// Every table the server creates for itself; used by scripts/setup_database.js.
+async function createStartupTables() {
+  await Promise.all([operationalTablesReady, ownersTableReady, passwordResetTableReady, authSessionsReady]);
+  await ensureHostelAccessCredentialTable();
+  await ensureStudentHubTables();
+  await ensureBookingApplicationTable();
+  await ensureParentStudentLinkTable();
+}
+
+module.exports = { app, pool, createStartupTables };

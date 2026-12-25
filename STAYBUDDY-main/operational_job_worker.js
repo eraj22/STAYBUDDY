@@ -17,7 +17,7 @@ async function processDelivery(client, job, table, idColumn) {
           JOIN emergency_incidents e ON e.id=d.incident_id
           LEFT JOIN emergency_contacts ec ON ec.id=d.contact_id LEFT JOIN users u ON u.id=d.recipient_user_id
           WHERE d.id=$1 FOR UPDATE OF d`
-      : `SELECT d.*, u.name AS user_name, u.email AS user_email, i.amount, i.currency, i.due_date FROM fee_reminder_deliveries d
+      : `SELECT d.*, u.name AS user_name, u.email AS user_email, i.amount, i.currency, to_char(i.due_date,'DD Mon YYYY') AS due_date FROM fee_reminder_deliveries d
           JOIN users u ON u.id=d.recipient_user_id JOIN fee_invoices i ON i.id=d.invoice_id
           WHERE d.id=$1 FOR UPDATE OF d`,
     [deliveryId]
@@ -56,7 +56,7 @@ async function processFeeInvoiceGeneration(client) {
 }
 
 async function processFeeReminderCheck(client) {
-  const invoices = await client.query(`SELECT i.id,i.amount,i.currency,i.due_date,a.student_user_id,s.hostel_id,(CURRENT_DATE-i.due_date)::int AS days_from_due
+  const invoices = await client.query(`SELECT i.id,i.amount,i.currency,i.due_date,to_char(i.due_date,'DD Mon YYYY') AS due_text,a.student_user_id,s.hostel_id,(CURRENT_DATE-i.due_date)::int AS days_from_due
     FROM fee_invoices i JOIN student_fee_assignments a ON a.id=i.assignment_id JOIN hostel_fee_schedules s ON s.id=a.schedule_id
     WHERE i.status IN ('pending','overdue') AND (CURRENT_DATE-i.due_date) IN (-7,-5,-3,-1,0,1,3,7)`);
   let sent = 0;
@@ -66,7 +66,7 @@ async function processFeeReminderCheck(client) {
     if (!event.rowCount) continue;
     const phase = invoice.days_from_due > 0 ? `is overdue by ${invoice.days_from_due} day(s)` : invoice.days_from_due === 0 ? "is due today" : `is due in ${Math.abs(invoice.days_from_due)} day(s)`;
     const recipients = await client.query("SELECT $1::int AS user_id UNION SELECT parent_user_id FROM parent_student_links WHERE student_user_id=$1 AND status='active' UNION SELECT warden_user_id FROM warden_assignments WHERE hostel_id=$2", [invoice.student_user_id, invoice.hostel_id]);
-    for (const recipient of recipients.rows) await client.query("INSERT INTO notifications (user_id,type,title,body,data) SELECT $1,'fee_reminder','Rent Reminder',$2,$3::jsonb WHERE COALESCE((SELECT fee_reminders FROM notification_preferences WHERE user_id=$1),true)", [recipient.user_id, `Rent payment of PKR ${invoice.amount} ${phase}. Due date: ${invoice.due_date}.`, JSON.stringify({ invoice_id: invoice.id, due_date: invoice.due_date, reminder_code: code })]);
+    for (const recipient of recipients.rows) await client.query("INSERT INTO notifications (user_id,type,title,body,data) SELECT $1,'fee_reminder','Rent Reminder',$2,$3::jsonb WHERE COALESCE((SELECT fee_reminders FROM notification_preferences WHERE user_id=$1),true)", [recipient.user_id, `Rent payment of PKR ${invoice.amount} ${phase}. Due date: ${invoice.due_text}.`, JSON.stringify({ invoice_id: invoice.id, due_date: invoice.due_date, reminder_code: code })]);
     sent += recipients.rowCount;
   }
   return { delivered: true, detail: `${sent} fee reminder notification(s) created`, sent };
@@ -245,14 +245,23 @@ async function processAttendanceCurfewCheck(client) {
   return { delivered:true, detail:`${created} curfew exception(s) created; ${notified} guardian notification(s) queued`, created, notified };
 }
 
+// A job that throws is rolled back, then put back with a delay (and given up
+// after its last attempt), so one broken job cannot block all the others.
+async function recordJobError(pool, job, error) {
+  const attemptNumber = Number(job.attempt_count) + 1, dead = attemptNumber >= Number(job.max_attempts);
+  await pool.query("UPDATE operational_jobs SET status=$1,attempt_count=$2,run_at=$3,locked_at=NULL,locked_by=NULL,last_error=$4,updated_at=NOW() WHERE id=$5",
+    [dead ? "dead" : "queued", attemptNumber, dead ? new Date() : retryAt(attemptNumber), error.message, job.id]);
+  return { id: job.id, type: job.job_type, delivered: false, error: error.message };
+}
+
 async function processOneJob(pool, workerId) {
-  const client = await pool.connect();
+  const client = await pool.connect(); let failedJob = null;
   try {
     await client.query("BEGIN");
     const claimed = await client.query(`WITH candidate AS (SELECT id FROM operational_jobs WHERE status='queued' AND run_at<=NOW() ORDER BY run_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
       UPDATE operational_jobs j SET status='processing',locked_at=NOW(),locked_by=$1,updated_at=NOW() FROM candidate WHERE j.id=candidate.id RETURNING j.*`, [workerId]);
     if (!claimed.rowCount) { await client.query("COMMIT"); return null; }
-    const job = claimed.rows[0]; let outcome;
+    const job = claimed.rows[0]; failedJob = job; let outcome;
     if (job.job_type === "emergency_delivery") outcome = await processDelivery(client, job, "emergency_delivery_attempts", "id");
     else if (job.job_type === "fee_reminder_delivery") outcome = await processDelivery(client, job, "fee_reminder_deliveries", "id");
     else if (job.job_type === "condition_deadline_check") outcome = await processConditionDeadlineCheck(client);
@@ -277,7 +286,11 @@ async function processOneJob(pool, workerId) {
       await client.query("INSERT INTO operational_job_attempts (job_id,attempt_number,outcome,details) VALUES ($1,$2,$3,$4::jsonb)", [job.id, attemptNumber, dead ? "dead" : "failed", JSON.stringify(outcome)]);
     }
     await client.query("COMMIT"); return { id: job.id, type: job.job_type, ...outcome };
-  } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  } catch (error) {
+    await client.query("ROLLBACK");
+    if (!failedJob) throw error;
+    return await recordJobError(pool, failedJob, error);
+  } finally { client.release(); }
 }
 
 async function runDueJobs(pool, options = {}) {

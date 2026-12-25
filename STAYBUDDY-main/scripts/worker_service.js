@@ -2,7 +2,7 @@ const http = require("node:http");
 const { Pool } = require("pg");
 const { runDueJobs, enqueueRecurringJobs } = require("../operational_job_worker");
 
-const pool = new Pool({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
+const pool = new Pool(process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : undefined } : { host: process.env.DB_HOST, port: Number(process.env.DB_PORT), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME });
 let state = { healthy: false, running: false, last_run_at: null, last_error: null, processed: 0 };
 
 async function cycle() {

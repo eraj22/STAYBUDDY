@@ -164,6 +164,7 @@ function registerFeeRoutes({ app, pool, requireAuth, requireRole, isValidInt, ow
     const billingMonth=String(req.query.billing_month||"");
     if(!isBillingMonth(billingMonth)) return res.status(400).json({error:"billing_month must be YYYY-MM-01"});
     try {
+      await ensurePaymentProofs(); // adds payment_method on a new database
       const rows=await pool.query(`SELECT b.id AS booking_id,b.user_id AS student_id,u.name AS student_name,
           r.room_number,COALESCE(r.floor_label,'Ground Floor') AS floor_label,b.bed_number,
           COALESCE(r.monthly_rent,0) AS room_monthly_rent,

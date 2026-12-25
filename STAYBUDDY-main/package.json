@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "test": "node --test",
+    "db:setup": "node scripts/setup_database.js",
     "test:db": "node scripts/run_db_integration_tests.js",
     "seed:demo": "node scripts/seed_demo_data.js --confirm-demo",
     "jobs": "node scripts/run_operational_jobs.js",
